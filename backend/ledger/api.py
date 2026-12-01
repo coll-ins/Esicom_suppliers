@@ -1105,6 +1105,9 @@ def document_credit_note(request, pk):
             and not can_set_exempt(request.user)
         ):
             raise ValueError(f"{it.description}: only the owner can credit a line as VAT exempt.")
+    if not d.lines.filter(vat_exempt=False).exists():  # nothing was taxed, so nothing can be credited with VAT
+        for it in items:
+            it.vat_exempt = True
     reason = clean_text(data.get("reason"), "Reason", min_len=3, max_len=200)
     overpay = data.get("overpay") or "refund"
     cn = services.credit_note(request.user, d, items, reason, overpay=overpay)
