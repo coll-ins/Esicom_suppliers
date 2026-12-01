@@ -245,6 +245,7 @@ def test_cash_sale_with_receipt_over_api(staff_client, paper):
             "items": [{"product_id": paper.pk, "qty": 2}, {"description": "Lamination", "qty": 2, "unit_price": 50}],
             "paid_now": {"amount": 1700, "method": "mpesa", "reference": "tkb7xy12ab"},
             "receipt": True,
+            "with_vat": True,
         },
     )
     assert r.status_code == 201, r.content
@@ -499,6 +500,17 @@ def test_staff_cannot_set_pack_cost(staff_client, owner):
     assert r.status_code == 200 and r.json()["on_hand"] == 10
 
 
+def test_sale_has_no_vat_unless_customer_asks_for_it(staff_client, paper):
+    def sale(amount, **extra):
+        body = {"walk_in": True, "items": [{"product_id": paper.pk, "qty": 1}], "paid_now": {"amount": amount, "method": "cash"}}
+        r = post(staff_client, "/api/ledger/sales/", {**body, **extra})
+        assert r.status_code == 201, r.content
+        return r.json()["invoice"]
+
+    assert sale(650)["total"] == 650 and sale(650)["vat"] == 0
+    assert sale(754, with_vat=True)["total"] == 754
+
+
 def test_quick_sale_endpoint_is_just_a_normal_walk_in_sale(staff_client, paper):
     r = post(
         staff_client,
@@ -506,7 +518,7 @@ def test_quick_sale_endpoint_is_just_a_normal_walk_in_sale(staff_client, paper):
         {
             "walk_in": True,
             "items": [{"product_id": paper.pk, "qty": 1}],
-            "paid_now": {"amount": 754, "method": "cash"},
+            "paid_now": {"amount": 650, "method": "cash"},
         },
     )
     assert r.status_code == 201, r.content

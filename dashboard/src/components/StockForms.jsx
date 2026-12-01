@@ -95,7 +95,7 @@ export function QuickSaleDialog({ product, onClose, onDone }) {
   const [saveKey] = useState(newKey)
   if (!product) return null
   const q = wholeQty(qty, 'Quantity sold')
-  const totals = saleTotals([{ qty: q.value || 1, unitPrice: product.price, vatExempt: product.vat_exempt }], me.vat_percent)
+  const totals = saleTotals([{ qty: q.value || 1, unitPrice: product.price, vatExempt: true }], me.vat_percent)
 
   const save = async () => {
     const e = {}

@@ -369,7 +369,7 @@ def can_set_exempt(user) -> bool:
     return is_owner(user) or BusinessSettings.load().staff_can_set_vat_exempt
 
 
-def parse_items(raw_items, *, allow_restock=False, can_exempt=True) -> list[Item]:
+def parse_items(raw_items, *, allow_restock=False, can_exempt=True, with_vat=True) -> list[Item]:
     if not isinstance(raw_items, list) or not raw_items:
         raise ValueError("Add at least one item.")
     if len(raw_items) > 200:
@@ -401,6 +401,9 @@ def parse_items(raw_items, *, allow_restock=False, can_exempt=True) -> list[Item
                     f"Line {n}: only the owner can mark a line VAT exempt. The owner can allow staff in Settings."
                 )
             items.append(Item(desc, qty, price, exempt))
+    if not with_vat:  # VAT is charged only when the customer asks for an eTIMS invoice
+        for it in items:
+            it.vat_exempt = True
     return items
 
 
@@ -968,7 +971,7 @@ def buy_list(request):
 @ledger_view(["POST"])
 def sales(request):
     data = body(request)
-    items = parse_items(data.get("items"), can_exempt=can_set_exempt(request.user))
+    items = parse_items(data.get("items"), can_exempt=can_set_exempt(request.user), with_vat=flag(data.get("with_vat")))
     paid_now = parse_payment(data.get("paid_now"), required=False)
     due_on = parse_date(data.get("due_on"), "Due date")
     if due_on and due_on < services.today():
@@ -995,7 +998,7 @@ def sales(request):
 @ledger_view(["POST"])
 def quotations(request):
     data = body(request)
-    items = parse_items(data.get("items"), can_exempt=can_set_exempt(request.user))
+    items = parse_items(data.get("items"), can_exempt=can_set_exempt(request.user), with_vat=flag(data.get("with_vat")))
     valid_until = parse_date(data.get("valid_until"), "Valid until")
     lead = None
     if data.get("lead_id"):
@@ -1102,6 +1105,9 @@ def document_credit_note(request, pk):
             and not can_set_exempt(request.user)
         ):
             raise ValueError(f"{it.description}: only the owner can credit a line as VAT exempt.")
+    if not d.lines.filter(vat_exempt=False).exists():  # nothing was taxed, so nothing can be credited with VAT
+        for it in items:
+            it.vat_exempt = True
     reason = clean_text(data.get("reason"), "Reason", min_len=3, max_len=200)
     overpay = data.get("overpay") or "refund"
     cn = services.credit_note(request.user, d, items, reason, overpay=overpay)
