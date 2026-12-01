@@ -17,6 +17,7 @@ export default function Sell({ mode }) {
   const quotation = mode === 'quotation'
   const { me } = useAuth()
   const percent = me.vat_percent
+  const [withVat, setWithVat] = useState(false)
   const [params] = useSearchParams()
   const leadId = params.get('lead')
   const [products] = useLoad(() => get('/products/'))
@@ -49,7 +50,7 @@ export default function Sell({ mode }) {
   // Quantities and prices are typed as text; parse once for totals and checks.
   const parsed = lines.map((l) => ({ ...l, q: wholeQty(l.qty), p: wholeKes(l.unitPrice, 'Unit price') }))
   const valid = parsed.filter((l) => l.q.value && l.p.value !== undefined)
-  const totals = saleTotals(valid.map((l) => ({ qty: l.q.value, unitPrice: l.p.value, vatExempt: l.vatExempt })), percent)
+  const totals = saleTotals(valid.map((l) => ({ qty: l.q.value, unitPrice: l.p.value, vatExempt: l.vatExempt || !withVat })), percent)
 
   const stockProblems = useMemo(() => {
     if (quotation) return {}
@@ -130,10 +131,10 @@ export default function Sell({ mode }) {
           : { description: l.description, qty: l.q.value, unit_price: l.p.value, vat_exempt: l.vatExempt },
       )
       if (quotation) {
-        const doc = await post('/quotations/', { ...customerBody(), items, valid_until: validUntil || undefined, lead_id: lead?.id })
+        const doc = await post('/quotations/', { ...customerBody(), items, with_vat: withVat, valid_until: validUntil || undefined, lead_id: lead?.id })
         setResult({ quotation: doc })
       } else {
-        const body = { ...customerBody(), items, due_on: effectivePay === 'credit' && dueOn ? dueOn : undefined }
+        const body = { ...customerBody(), items, with_vat: withVat, due_on: effectivePay === 'credit' && dueOn ? dueOn : undefined }
         if (effectivePay === 'now') {
           body.paid_now = { amount: amount.value, method: pay.method, reference: pay.reference.trim(), overpay: pay.overpay }
           body.receipt = pay.receipt
@@ -310,6 +311,7 @@ export default function Sell({ mode }) {
         <aside className="grid gap-3 lg:sticky lg:top-6">
           <Card className="grid gap-3">
             <h2 className="text-[18px]">{quotation ? 'Quotation total' : 'Sale total'}</h2>
+            <Check label={`Add VAT (${percent}%)`} hint="Tick when the customer asks for an eTIMS invoice." checked={withVat} onChange={setWithVat} />
             <TotalsRows rows={[['Subtotal', totals.subtotal], totals.showVat && [`VAT (${percent}%)`, totals.vat]]} />
             <Band label="Total" amount={totals.total} sub={`${lines.length} ${lines.length === 1 ? 'line' : 'lines'}`} />
             {step === 'review' ? (
