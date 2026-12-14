@@ -34,6 +34,7 @@ jobs:
       ESICOM_TEST_PG_USER: esicom_test
       ESICOM_TEST_PG_PASSWORD: postgres-test-password
       ESICOM_TEST_PG_ALLOWED_HOSTS: 127.0.0.1
+      ESICOM_TEST_PG_ALLOWED_SERVER_ADDRESSES: 127.0.0.1
       ESICOM_TEST_PG_DEFAULT_DB: esicom_test_default
       ESICOM_TEST_PG_NEON_DB: esicom_test_neon
       DATABASE_URL: ""
@@ -64,6 +65,14 @@ jobs:
 
       - name: Verify PostgreSQL health
         run: pg_isready --host=127.0.0.1 --port=5432 --username=esicom_test --dbname=postgres
+
+      - name: Allow only the PostgreSQL service address
+        run: |
+          container_id="$(docker ps --filter ancestor=postgres:16 --format '{{.ID}}' | head -n 1)"
+          test -n "$container_id"
+          service_address="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{println .IPAddress}}{{end}}' "$container_id")"
+          test -n "$service_address"
+          echo "ESICOM_TEST_PG_ALLOWED_SERVER_ADDRESSES=$service_address" >> "$GITHUB_ENV"
 
       - name: Create separate disposable alias databases
         env:

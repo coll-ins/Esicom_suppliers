@@ -112,6 +112,7 @@ def postgres_environment(**overrides):
         "ESICOM_TEST_PG_USER": "esicom_test",
         "ESICOM_TEST_PG_PASSWORD": "test-only-password",
         "ESICOM_TEST_PG_ALLOWED_HOSTS": "127.0.0.1",
+        "ESICOM_TEST_PG_ALLOWED_SERVER_ADDRESSES": "127.0.0.1",
         "ESICOM_TEST_PG_DEFAULT_DB": "esicom_test_default",
         "ESICOM_TEST_PG_NEON_DB": "esicom_test_neon",
     }
@@ -124,9 +125,17 @@ def test_postgres_test_config_requires_explicit_disposable_targets():
     assert config["default_database"] == "esicom_test_default"
     assert config["neon_database"] == "esicom_test_neon"
     assert config["default_database"] != config["neon_database"]
+    assert config["allowed_server_addresses"] == {"127.0.0.1"}
 
     with pytest.raises(ImproperlyConfigured, match="configuration is incomplete"):
         load_postgres_test_config({})
+
+
+def test_postgres_test_config_allows_only_explicit_private_server_addresses():
+    config = load_postgres_test_config(
+        postgres_environment(ESICOM_TEST_PG_ALLOWED_SERVER_ADDRESSES="127.0.0.1,172.18.0.2")
+    )
+    assert config["allowed_server_addresses"] == {"127.0.0.1", "172.18.0.2"}
 
 
 @pytest.mark.parametrize(
@@ -136,6 +145,8 @@ def test_postgres_test_config_requires_explicit_disposable_targets():
         {"NEON_DATABASE_URL": "postgresql://user:pass@db.example.com/esicom"},
         {"ESICOM_TEST_PG_HOST": "ep-example.neon.tech"},
         {"ESICOM_TEST_PG_ALLOWED_HOSTS": "ep-example.neon.tech"},
+        {"ESICOM_TEST_PG_ALLOWED_SERVER_ADDRESSES": "db.example.com"},
+        {"ESICOM_TEST_PG_ALLOWED_SERVER_ADDRESSES": "8.8.8.8"},
         {"ESICOM_TEST_PG_DEFAULT_DB": "esicom_production"},
         {"ESICOM_TEST_PG_DEFAULT_DB": "esicom_test_live"},
         {"ESICOM_TEST_PG_NEON_DB": "esicom_test_default"},

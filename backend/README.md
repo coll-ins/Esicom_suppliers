@@ -61,6 +61,7 @@ $env:ESICOM_TEST_PG_PORT = "5432"
 $env:ESICOM_TEST_PG_USER = "esicom_test"
 $env:ESICOM_TEST_PG_PASSWORD = "<local test-user password>"
 $env:ESICOM_TEST_PG_ALLOWED_HOSTS = "127.0.0.1"
+$env:ESICOM_TEST_PG_ALLOWED_SERVER_ADDRESSES = "127.0.0.1"
 $env:ESICOM_TEST_PG_DEFAULT_DB = "esicom_test_default"
 $env:ESICOM_TEST_PG_NEON_DB = "esicom_test_neon"
 $env:PGPASSWORD = $env:ESICOM_TEST_PG_PASSWORD
@@ -69,7 +70,7 @@ createdb --no-password --host=127.0.0.1 --port=5432 --username=esicom_test esico
 Remove-Item Env:PGPASSWORD
 ```
 
-The settings reject inherited database URLs, remote hosts, non-loopback hosts, invalid or shared target names, and a missing configuration. They also verify that PostgreSQL reports a loopback server address before Django can create test databases. The `default` and `neon` aliases use separate PostgreSQL databases. Redis, Cloudinary, email, media, and daily jobs remain isolated as in the SQLite test configuration.
+The settings reject inherited database URLs, remote hosts, invalid or shared target names, and missing configuration. Connections must go through a loopback client host, and the server's reported address must exactly match an explicitly allowed private or loopback IP address. For local PostgreSQL, use `127.0.0.1`; CI resolves and allows only its disposable service-container address. The `default` and `neon` aliases use separate PostgreSQL databases. Redis, Cloudinary, email, media, and daily jobs remain isolated as in the SQLite test configuration.
 
 Run the complete PostgreSQL checks from `backend/`:
 
@@ -81,7 +82,7 @@ python manage.py makemigrations --check --dry-run --settings=config.settings_tes
 python manage.py verify_postgres_backup --settings=config.settings_test_postgres
 ```
 
-`ledger/tests/postgres_tests.py` exercises real PostgreSQL row locking and concurrent duplicate-sale requests. The management command creates uniquely named synthetic source and restore databases on loopback only, uses `pg_dump` and `pg_restore`, checks records and relationships, constraints, indexes, and sequence advancement, then drops only the databases it created. It does not back up application data. A normal command failure reports the failing utility/check and attempts cleanup; if the process is forcibly terminated, inspect any uniquely prefixed temporary database before removing it. Never use these settings or this verifier with a production database.
+`ledger/tests/postgres_tests.py` exercises real PostgreSQL row locking and concurrent duplicate-sale requests. The management command creates uniquely named synthetic source and restore databases on an explicitly permitted server, uses `pg_dump` and `pg_restore`, checks records and relationships, constraints, indexes, and sequence advancement, then drops only the databases it created. It does not back up application data. A normal command failure reports the failing utility/check and attempts cleanup; if the process is forcibly terminated, inspect any uniquely prefixed temporary database before removing it. Never use these settings or this verifier with a production database.
 
 ### Production backup and isolated recovery
 

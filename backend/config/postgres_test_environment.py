@@ -11,6 +11,7 @@ _REQUIRED_ENVIRONMENT = (
     "ESICOM_TEST_PG_USER",
     "ESICOM_TEST_PG_PASSWORD",
     "ESICOM_TEST_PG_ALLOWED_HOSTS",
+    "ESICOM_TEST_PG_ALLOWED_SERVER_ADDRESSES",
     "ESICOM_TEST_PG_DEFAULT_DB",
     "ESICOM_TEST_PG_NEON_DB",
 )
@@ -49,6 +50,22 @@ def load_postgres_test_config(environment=None):
             "ESICOM_TEST_PG_HOST must be an explicitly allowed loopback host; remote databases are forbidden."
         )
 
+    allowed_server_addresses = set()
+    for value in environment["ESICOM_TEST_PG_ALLOWED_SERVER_ADDRESSES"].split(","):
+        try:
+            address = ipaddress.ip_address(value.strip())
+        except ValueError as exc:
+            raise ImproperlyConfigured(
+                "ESICOM_TEST_PG_ALLOWED_SERVER_ADDRESSES must contain explicit private or loopback IP addresses."
+            ) from exc
+        if not (address.is_loopback or address.is_private):
+            raise ImproperlyConfigured(
+                "ESICOM_TEST_PG_ALLOWED_SERVER_ADDRESSES must contain only private or loopback IP addresses."
+            )
+        allowed_server_addresses.add(str(address))
+    if not allowed_server_addresses:
+        raise ImproperlyConfigured("ESICOM_TEST_PG_ALLOWED_SERVER_ADDRESSES must not be empty.")
+
     try:
         port = int(environment["ESICOM_TEST_PG_PORT"])
     except ValueError as exc:
@@ -81,12 +98,13 @@ def load_postgres_test_config(environment=None):
         "user": user,
         "password": environment["ESICOM_TEST_PG_PASSWORD"],
         "allowed_hosts": allowed_hosts,
+        "allowed_server_addresses": allowed_server_addresses,
         "default_database": default_database,
         "neon_database": neon_database,
     }
 
 
-def verify_local_postgres_server(config):
+def verify_permitted_postgres_server(config):
     try:
         with psycopg.connect(
             host=config["host"],
@@ -102,7 +120,9 @@ def verify_local_postgres_server(config):
                 server_address = cursor.fetchone()[0]
     except psycopg.Error:
         raise ImproperlyConfigured(
-            "Could not verify the local PostgreSQL test server; check its availability and test-user access."
+            "Could not verify the configured PostgreSQL test server; check its availability and test-user access."
         ) from None
-    if server_address is None or not ipaddress.ip_address(server_address).is_loopback:
-        raise ImproperlyConfigured("The PostgreSQL test server must report a loopback server address.")
+    if server_address is None or server_address not in config["allowed_server_addresses"]:
+        raise ImproperlyConfigured(
+            "The PostgreSQL test server must report an explicitly permitted private or loopback server address."
+        )

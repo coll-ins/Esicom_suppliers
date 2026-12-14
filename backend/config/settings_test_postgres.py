@@ -1,9 +1,9 @@
 """Fail-closed PostgreSQL settings for tests; all external services stay disabled."""
 
-from .postgres_test_environment import load_postgres_test_config, verify_local_postgres_server
+from .postgres_test_environment import load_postgres_test_config, verify_permitted_postgres_server
 
 _postgres_test = load_postgres_test_config()
-verify_local_postgres_server(_postgres_test)
+verify_permitted_postgres_server(_postgres_test)
 
 from .settings_test import *  # noqa: F403,E402
 
