@@ -7,7 +7,7 @@ from django.core.management import call_command
 from django.test import override_settings
 
 from ledger import gmail_backend, services
-from ledger.models import Document
+from ledger.models import Customer, Document
 
 from .conftest import item
 
@@ -19,6 +19,8 @@ def test_move_database_copies_everything_once(owner, customer, paper, capsys):
     assert "copied" in capsys.readouterr().out
     assert Document.objects.using("neon").count() == Document.objects.count() == 1
     assert get_user_model().objects.using("neon").get(email=owner.email).check_password  # same user rows
+    copied_customer = Customer.objects.using("neon").create(name="Sequence check")
+    assert copied_customer.pk > customer.pk
     call_command("move_database")
     assert "already has data" in capsys.readouterr().out
     assert Document.objects.using("neon").count() == 1

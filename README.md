@@ -237,12 +237,15 @@ Test it: on the dashboard login page use **Forgot password**; the code should ar
 
 ## Backups and restore test
 
-The database is Neon PostgreSQL. Neon keeps point-in-time history (the window depends on the Neon plan). Test a restore before launch and every few months:
+The deployment uses Neon PostgreSQL, but this repository does not establish the production server version or the project's configured history window. Check the actual plan and history-window setting in the Neon Console rather than assuming a retention period.
 
-1. In Neon, create a branch from a past time (for example one hour ago).
-2. Point a local backend at that branch's connection string (`DATABASE_URL=...`, `DJANGO_DEBUG=true`) and run `python manage.py check`.
-3. Open the dashboard locally and confirm the latest invoices, payments and stock before that time are there.
-4. Delete the test branch.
+For a recovery exercise, create an isolated Neon branch from the intended historical timestamp or LSN and use only that branch's connection string. Run the Django system check and migration consistency check against the isolated branch, then validate expected records and relationships and exercise the application locally. Do not point production at the recovery branch or run an instant restore against the production branch as part of a test. Keep the recovered branch isolated until the results have been reviewed.
+
+Neon's instant restore is a full overwrite of the selected branch's database timeline, not a merge; it applies to all databases on that branch. Collect the project/branch identifiers, recovery timestamp or LSN, configured history window, checks performed, and results. The actual history window and production recovery procedure have not been verified by this repository's CI.
+
+The CI backup verifier uses synthetic records and performs a real PostgreSQL `pg_dump`/`pg_restore` round trip into a separate disposable database. It does not test production Neon point-in-time recovery. Database dumps and Neon database recovery do not automatically protect Cloudinary media, uploaded documents or other files outside PostgreSQL, application secrets, or other external assets; protect those separately.
+
+See the [backend database test and recovery procedures](backend/README.md#database-tests-and-backup-verification), and Neon's documentation for [instant restore](https://neon.com/docs/postgres/backup-restore/branch-restore), the [history window](https://neon.com/docs/postgres/backup-restore/history-window), and [branching](https://neon.com/docs/introduction/branching).
 
 Uploaded customer files are stored on the backend's disk, not in the database. Attach a Render persistent disk at `/var/data` and set `DJANGO_MEDIA_ROOT=/var/data/media`, or files are lost on each deploy. Every file is also emailed to Esicom when sent.
 

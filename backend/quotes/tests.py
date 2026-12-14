@@ -4,12 +4,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import pymupdf as fitz
-from PIL import Image
-from django.core.cache import cache
+from django.contrib.auth import get_user_model
 from django.core import mail
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
-from django.contrib.auth import get_user_model
+from PIL import Image
+
 from .models import FileSubmission, PageContent, PageSection, QuoteRequest, SitePhoto, VisualEdit
 
 
@@ -34,7 +35,6 @@ class QuoteAPITests(TestCase):
             public_response = self.client.get('/media/pages/hero.png')
             self.assertEqual(public_response.status_code, 200)
             self.assertEqual(b''.join(public_response.streaming_content), b'public image')
-            public_response.close()
 
             self.assertEqual(self.client.get('/media/private/file-submissions/customer.png').status_code, 404)
             self.assertEqual(self.client.get('/media/pages/../private/file-submissions/customer.png').status_code, 404)
@@ -234,7 +234,12 @@ class QuoteAPITests(TestCase):
         self.assertEqual(QuoteRequest.objects.count(), 0)
 
     def test_honeypot_does_not_save_quote(self):
-        payload = {'website': 'bot-filled-this', 'name': 'Bot User', 'phone': '0728942669', 'needs': 'Spam enquiry details'}
+        payload = {
+            'website': 'bot-filled-this',
+            'name': 'Bot User',
+            'phone': '0728942669',
+            'needs': 'Spam enquiry details',
+        }
         response = self.client.post('/api/quote/', data=json.dumps(payload), content_type='application/json')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(QuoteRequest.objects.count(), 0)
@@ -298,7 +303,10 @@ class FileSubmissionAPITests(TestCase):
         self.assertNotIn('catalogue', html.lower())
 
     def test_upload_is_saved_private_and_emailed_to_esicom(self):
-        response = self.client.post('/api/file-submissions/', {'file': self.png_file(), 'name': 'Jane', 'phone': '0712345678'})
+        response = self.client.post(
+            '/api/file-submissions/',
+            {'file': self.png_file(), 'name': 'Jane', 'phone': '0712345678'},
+        )
         self.assertEqual(response.status_code, 201, response.content)
         self.assertTrue(response.json()['reference'].startswith('ES-F'))
         submission = FileSubmission.objects.get()
@@ -313,7 +321,8 @@ class FileSubmissionAPITests(TestCase):
 
     def test_public_download_link_and_qr_are_gone(self):
         submission = FileSubmission.objects.create(original_filename='a.png', uploaded_file=self.png_file())
-        self.assertEqual(self.client.get(f'/api/file-submissions/{submission.download_token}/download/').status_code, 404)
+        download_url = f'/api/file-submissions/{submission.download_token}/download/'
+        self.assertEqual(self.client.get(download_url).status_code, 404)
         self.assertEqual(self.client.get('/api/file-upload-qr/').status_code, 404)
 
     def test_email_failure_still_keeps_the_file(self):
@@ -367,7 +376,10 @@ class FileSubmissionAPITests(TestCase):
         self.assertIn('Print 200 copies', text)
 
     def test_file_type_must_match_actual_image_content(self):
-        response = self.client.post('/api/file-submissions/', {'file': SimpleUploadedFile('fake.jpg', b'%PDF-not-a-jpeg')})
+        response = self.client.post(
+            '/api/file-submissions/',
+            {'file': SimpleUploadedFile('fake.jpg', b'%PDF-not-a-jpeg')},
+        )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(FileSubmission.objects.count(), 0)
 
@@ -413,7 +425,6 @@ class FileSubmissionAPITests(TestCase):
         self.client.force_login(staff)
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
-        response.close()
 
     def test_upload_attempts_are_rate_limited_per_forwarded_client_ip(self):
         for _ in range(200):

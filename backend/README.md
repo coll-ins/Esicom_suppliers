@@ -40,3 +40,57 @@ On Windows, stop any existing backend server with Ctrl+C, then start a Gmail-con
 - Configure real SMTP delivery and test receipt at `esicomsuppliers@gmail.com`.
 - Add production security settings (secure cookies, HTTPS redirect, HSTS) at the hosting/proxy layer once HTTPS is confirmed.
 - The public form endpoint is intentionally CSRF-exempt because it accepts cross-origin JSON from a public site; it validates inputs, includes a honeypot, and applies basic IP throttling. Put stronger edge rate limiting/WAF in front for production.
+
+## Database tests and backup verification
+
+The regular backend suite uses the fail-closed in-memory SQLite settings:
+
+```powershell
+python -m pytest -q
+python manage.py check --settings=config.settings_test
+python manage.py makemigrations --check --dry-run --settings=config.settings_test
+```
+
+PostgreSQL CI uses PostgreSQL 16. The repository does not identify the PostgreSQL major version used by production, so 16 is a pinned CI test baseline, not a claim about the deployed server. Local PostgreSQL must provide `createdb`, `dropdb`, `pg_dump`, and `pg_restore`; use a local server/user with permission to create and drop databases. The application dependency `psycopg[binary]` is already in `requirements.txt`.
+
+Configure PostgreSQL tests with dedicated local-only targets. These names are used as database names for test-only connections; create them once with `createdb` and a test-only user, then Django creates separate databases prefixed with `test_` for each suite run. Both target database names must be distinct and begin with `esicom_test_`. The user must be able to create databases. Do not set `DATABASE_URL` or `NEON_DATABASE_URL`:
+
+```powershell
+$env:ESICOM_TEST_PG_HOST = "127.0.0.1"
+$env:ESICOM_TEST_PG_PORT = "5432"
+$env:ESICOM_TEST_PG_USER = "esicom_test"
+$env:ESICOM_TEST_PG_PASSWORD = "<local test-user password>"
+$env:ESICOM_TEST_PG_ALLOWED_HOSTS = "127.0.0.1"
+$env:ESICOM_TEST_PG_DEFAULT_DB = "esicom_test_default"
+$env:ESICOM_TEST_PG_NEON_DB = "esicom_test_neon"
+$env:PGPASSWORD = $env:ESICOM_TEST_PG_PASSWORD
+createdb --no-password --host=127.0.0.1 --port=5432 --username=esicom_test esicom_test_default
+createdb --no-password --host=127.0.0.1 --port=5432 --username=esicom_test esicom_test_neon
+Remove-Item Env:PGPASSWORD
+```
+
+The settings reject inherited database URLs, remote hosts, non-loopback hosts, invalid or shared target names, and a missing configuration. They also verify that PostgreSQL reports a loopback server address before Django can create test databases. The `default` and `neon` aliases use separate PostgreSQL databases. Redis, Cloudinary, email, media, and daily jobs remain isolated as in the SQLite test configuration.
+
+Run the complete PostgreSQL checks from `backend/`:
+
+```powershell
+python -m pytest -q
+python -m pytest -q ledger/tests/postgres_tests.py
+python manage.py check --settings=config.settings_test_postgres
+python manage.py makemigrations --check --dry-run --settings=config.settings_test_postgres
+python manage.py verify_postgres_backup --settings=config.settings_test_postgres
+```
+
+`ledger/tests/postgres_tests.py` exercises real PostgreSQL row locking and concurrent duplicate-sale requests. The management command creates uniquely named synthetic source and restore databases on loopback only, uses `pg_dump` and `pg_restore`, checks records and relationships, constraints, indexes, and sequence advancement, then drops only the databases it created. It does not back up application data. A normal command failure reports the failing utility/check and attempts cleanup; if the process is forcibly terminated, inspect any uniquely prefixed temporary database before removing it. Never use these settings or this verifier with a production database.
+
+### Production backup and isolated recovery
+
+Use the database provider's supported backup facilities and/or a separately controlled logical dump process for production. A logical dump can be created with PostgreSQL's `pg_dump` in custom format; protect credentials using a private `PGPASSFILE` or the provider's recommended secret mechanism, write only to a new restricted backup path, and verify it with `pg_restore --list` before moving it to protected off-site storage. Do not put dump files in the repository. Restore only into a separately created, isolated database after checking the exact target host and database; never use `pg_restore --clean` or `--create` against an unknown target. The CI verifier is deliberately synthetic and does not create, access, or restore production backups.
+
+For Neon recovery, first check the actual project's configured history window and plan in the Neon Console; this repository cannot verify either. Neon documents instant restore from history (using a timestamp or LSN), branches from a past point, and Time Travel queries. Create a separate recovery branch from the desired historical point and connect only to that branch to validate data and the application. Do not target the production branch with an instant restore: Neon describes instant restore as a full overwrite of the selected branch's database timeline, and it applies across databases on that branch. Keep the recovered branch isolated until checks are complete.
+
+Record the project and source/target branch identifiers, timestamp or LSN, history-window setting, relevant row counts/relationships, migration and Django check output, application smoke-test results, and the operator/time. Decide whether and how to promote recovered data only through a separately approved production change. A successful CI dump/restore round trip proves only the logical procedure against synthetic PostgreSQL data; no production Neon recovery drill has been performed.
+
+PostgreSQL dumps and point-in-time recovery do not protect Cloudinary media, uploaded documents or other files outside PostgreSQL, application secrets, or other external assets. Back those up separately and test their recovery independently.
+
+Neon references: [Instant restore](https://neon.com/docs/postgres/backup-restore/branch-restore), [history window](https://neon.com/docs/postgres/backup-restore/history-window), and [branching](https://neon.com/docs/introduction/branching).
