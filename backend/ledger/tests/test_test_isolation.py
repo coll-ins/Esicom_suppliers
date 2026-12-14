@@ -12,6 +12,7 @@ pytestmark = pytest.mark.django_db
 
 def test_default_database_is_disposable_in_memory_sqlite():
     assert settings.DATABASES["default"]["ENGINE"] == "django.db.backends.sqlite3"
+    assert settings.DATABASES["neon"]["ENGINE"] == "django.db.backends.sqlite3"
     default_name = str(settings.DATABASES["default"]["NAME"])
     neon_name = str(settings.DATABASES["neon"]["NAME"])
     assert "memory" in default_name.lower()
@@ -41,7 +42,12 @@ def test_cloudinary_and_remote_storage_are_disabled():
 
 def test_email_is_in_memory():
     assert settings.EMAIL_BACKEND == "django.core.mail.backends.locmem.EmailBackend"
+    assert settings.EMAIL_HOST == ""
+    assert settings.EMAIL_HOST_USER == ""
+    assert settings.EMAIL_HOST_PASSWORD == ""
     assert not settings.BREVO_API_KEY
+    assert not settings.GMAIL_CLIENT_ID
+    assert not settings.GMAIL_CLIENT_SECRET
     assert not settings.GMAIL_REFRESH_TOKEN
 
 
@@ -75,6 +81,12 @@ def test_production_environment_variables_are_not_inherited():
         "CLOUDINARY_URL",
         "DJANGO_MEDIA_ROOT",
         "DJANGO_EMAIL_BACKEND",
+        "EMAIL_HOST",
+        "EMAIL_PORT",
+        "EMAIL_USE_TLS",
+        "EMAIL_HOST_USER",
+        "EMAIL_HOST_PASSWORD",
+        "DEFAULT_FROM_EMAIL",
         "GMAIL_CLIENT_ID",
         "GMAIL_CLIENT_SECRET",
         "GMAIL_REFRESH_TOKEN",
