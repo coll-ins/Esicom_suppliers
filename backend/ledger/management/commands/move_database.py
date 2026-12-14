@@ -7,6 +7,7 @@ database that already holds data, so it can never overwrite or duplicate anythin
 
 import tempfile
 from io import StringIO
+from pathlib import Path
 
 from django.apps import apps
 from django.conf import settings
@@ -29,18 +30,19 @@ class Command(BaseCommand):
         if User.objects.using("neon").exists():
             self.stdout.write("move_database: the new database already has data. Not copying again.")
             return
-        with tempfile.NamedTemporaryFile(suffix=".json") as dump:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            dump_path = Path(temp_dir) / "database.json"
             call_command(
                 "dumpdata",
                 exclude=SKIP,
                 natural_foreign=True,
                 natural_primary=True,
-                output=dump.name,
+                output=str(dump_path),
                 database="default",
                 verbosity=0,
             )
             with transaction.atomic(using="neon"):
-                call_command("loaddata", dump.name, database="neon", verbosity=0)
+                call_command("loaddata", str(dump_path), database="neon", verbosity=0)
         self._reset_sequences()
         problems = []
         for model in apps.get_models():
