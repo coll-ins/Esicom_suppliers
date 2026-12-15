@@ -9,6 +9,7 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.db import models
 from django.db.models import Q, Sum
 from django.db.models.functions import Coalesce, Lower, Upper
+from django.utils import timezone
 
 USER = settings.AUTH_USER_MODEL
 
@@ -144,6 +145,9 @@ class StockMovement(models.Model):
     sale_line = models.ForeignKey("SaleLine", null=True, blank=True, on_delete=models.PROTECT, related_name="movements")
     created_by = models.ForeignKey(USER, null=True, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
+    # Blueprint Appendix D.3: occurrence time and recording time (UTC).
+    occurred_at = models.DateTimeField(null=True, blank=True)
+    recorded_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
         ordering = ["-created_at", "-id"]
@@ -173,6 +177,9 @@ class SaleLine(models.Model):
     unit_cost = models.PositiveIntegerField(null=True, blank=True)  # cost at time of sale, for profit
     invoice = models.ForeignKey("Document", null=True, blank=True, on_delete=models.PROTECT, related_name="sale_lines")
     voided = models.BooleanField(default=False)
+    # Blueprint Appendix D.3: sold time and per-line VAT flag (G-07).
+    sold_at = models.DateTimeField(null=True, blank=True)
+    apply_vat = models.BooleanField(default=False)
     created_by = models.ForeignKey(USER, null=True, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -258,6 +265,8 @@ class DocumentLine(models.Model):
     qty = models.PositiveIntegerField()
     unit_price = models.PositiveIntegerField()
     vat_exempt = models.BooleanField(default=False)
+    # Blueprint Appendix D.3: per-line VAT flag (default OFF, G-07).
+    apply_vat = models.BooleanField(default=False)
     amount = models.PositiveIntegerField()  # qty x unit price, excluding VAT
     vat = models.PositiveIntegerField()
     restock = models.BooleanField(default=False)  # credit notes: item came back into stock
@@ -278,6 +287,8 @@ class Payment(models.Model):
     method = models.CharField(max_length=12, choices=Method.choices)
     reference = models.CharField(max_length=60, blank=True)
     received_on = models.DateField()
+    # Blueprint Appendix D.3: time the payment was taken (UTC).
+    paid_at = models.DateTimeField(null=True, blank=True)
     refunded = models.PositiveIntegerField(default=0)
     refund_note = models.CharField(max_length=200, blank=True)
     source_document = models.ForeignKey(Document, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
@@ -384,3 +395,7 @@ class RequestKey(models.Model):
     user = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="+")
     response = models.JSONField(default=dict, encoder=DjangoJSONEncoder)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+# Blueprint Appendix D tables live in a separate module; importing them here registers them.
+from . import blueprint_models  # noqa: E402,F401
