@@ -1,6 +1,7 @@
 """Dashboard API under /api/ledger/. Every endpoint needs a logged-in owner or staff user,
 except login, CSRF and password reset."""
 
+import hashlib
 import json
 import logging
 from datetime import date, timedelta
@@ -121,23 +122,53 @@ def body(request) -> dict:
     return data
 
 
+def request_fingerprint(request) -> str:
+    data = request.data
+    if hasattr(data, "dict"):
+        data = data.dict()
+    payload = json.dumps(
+        {"method": request.method, "path": request.path, "data": data},
+        sort_keys=True,
+        default=str,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
 def once(request, make):
-    """Run make() once per Idempotency-Key. A retry of a request that already saved gets the
-    first answer back instead of recording the sale or payment a second time."""
+    """Run make() once per Idempotency-Key (per user). A retry with the same payload gets the
+    first answer back. Reusing the key with a different payload is rejected and audited."""
     key = str(request.headers.get("Idempotency-Key") or "").strip()[:64]
     if not key:
         with transaction.atomic():
             return Response(make(), status=201)
+    fingerprint = request_fingerprint(request)
     try:
         with transaction.atomic():
-            rk = RequestKey.objects.create(key=key, user=request.user)  # a concurrent retry waits here
+            rk = RequestKey.objects.create(
+                key=key, user=request.user, fingerprint=fingerprint
+            )  # a concurrent retry waits here
             data = make()
             rk.response = json.loads(json.dumps(data, cls=DjangoJSONEncoder))
             rk.save(update_fields=["response"])
     except IntegrityError:
-        prev = RequestKey.objects.filter(key=key, user=request.user).first()
-        if prev is None:
-            raise
+        with transaction.atomic():
+            prev = RequestKey.objects.filter(key=key, user=request.user).first()
+            if prev is None:
+                raise
+            if prev.fingerprint and prev.fingerprint != fingerprint:
+                services.audit(
+                    request.user,
+                    "idempotency_conflict",
+                    "request_key",
+                    prev.pk,
+                    "Rejected reuse of a save key with a different payload",
+                    after={"path": request.path[:120], "fingerprint": fingerprint},
+                )
+                return Response(
+                    {"detail": "This save key was used for a different request. Refresh the page and try again."},
+                    status=409,
+                )
         return Response(
             prev.response or {"detail": "Already saved. Refresh to see it."}, status=201 if prev.response else 409
         )
@@ -435,7 +466,7 @@ def customer_from(data, request) -> Customer:
     if isinstance(data.get("new_customer"), dict):
         fields = parse_customer_fields(data["new_customer"], owner=is_owner(request.user))
         c = Customer.objects.create(**fields)
-        services.audit(request.user, "create", "customer", c.pk, f"Added customer {c.name}")
+        services.audit(request.user, "create", "customer", c.pk, f"Added customer {c.name}", after=fields)
         return c
     raise ValueError("Pick a customer, add a new one, or choose Walk-in.")
 
@@ -597,9 +628,18 @@ def remove_user(request, pk):
     if user.ledger_profile.is_owner:
         raise ValueError("The owner account cannot be removed.")
     user.is_active = False
-    user.save(update_fields=["is_active"])
-    auth.end_all_sessions(user)
-    services.audit(request.user, "remove", "user", user.pk, f"Removed staff member {user.email}")
+    with transaction.atomic():
+        user.save(update_fields=["is_active"])
+        auth.end_all_sessions(user)
+        services.audit(
+            request.user,
+            "remove",
+            "user",
+            user.pk,
+            f"Removed staff member {user.email}",
+            before={"is_active": True},
+            after={"is_active": False},
+        )
     return Response(user_json(user))
 
 
@@ -607,8 +647,17 @@ def remove_user(request, pk):
 def restore_user(request, pk):
     user = get_object_or_404(User, pk=pk, ledger_profile__isnull=False)
     user.is_active = True
-    user.save(update_fields=["is_active"])
-    services.audit(request.user, "restore", "user", user.pk, f"Restored staff member {user.email}")
+    with transaction.atomic():
+        user.save(update_fields=["is_active"])
+        services.audit(
+            request.user,
+            "restore",
+            "user",
+            user.pk,
+            f"Restored staff member {user.email}",
+            before={"is_active": False},
+            after={"is_active": True},
+        )
     return Response(user_json(user))
 
 
@@ -642,6 +691,7 @@ def settings_view(request):
     s = BusinessSettings.load()
     if request.method == "PUT":
         data = body(request)
+        before = settings_json(s)
         for key, (label, n) in SETTINGS_TEXT.items():
             if key in data:
                 setattr(s, key, clean_text(data[key], label, max_len=n))
@@ -660,8 +710,17 @@ def settings_view(request):
         for key in ("staff_can_void", "staff_can_set_vat_exempt"):
             if key in data:
                 setattr(s, key, flag(data[key]))
-        s.save()
-        services.audit(request.user, "update", "settings", 1, "Changed business settings")
+        with transaction.atomic():
+            s.save()
+            services.audit(
+                request.user,
+                "update",
+                "settings",
+                1,
+                "Changed business settings",
+                before=before,
+                after=settings_json(s),
+            )
     return Response(settings_json(s))
 
 
@@ -689,10 +748,20 @@ def customer_detail(request, pk):
     c = get_object_or_404(Customer, pk=pk)
     if request.method == "PATCH":
         fields = parse_customer_fields(body(request), partial=True, owner=is_owner(request.user))
+        before = {k: getattr(c, k) for k in fields}
         for k, v in fields.items():
             setattr(c, k, v)
-        c.save()
-        services.audit(request.user, "update", "customer", c.pk, f"Changed customer {c.name}: {', '.join(fields)}")
+        with transaction.atomic():
+            c.save()
+            services.audit(
+                request.user,
+                "update",
+                "customer",
+                c.pk,
+                f"Changed customer {c.name}: {', '.join(fields)}",
+                before=before,
+                after={k: getattr(c, k) for k in fields},
+            )
     tab = c.tabs.filter(closed_at__isnull=True).first()
     lines = services.unbilled_lines(c)
     docs = services.invoices_with_balance().filter(customer=c).select_related("customer")[:100]
@@ -857,10 +926,20 @@ def product_detail(request, pk):
         fields = parse_product_fields(data, partial=True)
         if "name" in fields and _name_taken(fields["name"], exclude=p.pk):
             raise ValueError("A product with this name already exists.")
+        before = {k: getattr(p, k) for k in fields}
         for k, v in fields.items():
             setattr(p, k, v)
-        p.save()
-        services.audit(request.user, "update", "product", p.pk, f"Changed product {p.name}: {', '.join(fields)}")
+        with transaction.atomic():
+            p.save()
+            services.audit(
+                request.user,
+                "update",
+                "product",
+                p.pk,
+                f"Changed product {p.name}: {', '.join(fields)}",
+                before=before,
+                after={k: getattr(p, k) for k in fields},
+            )
     moves = p.movements.select_related("created_by")[:100]
     return Response(
         {
@@ -1126,6 +1205,7 @@ def document_update(request, pk):
     """Only fields that do not change money: eTIMS number, and part-payment permission (owner)."""
     d = _doc(pk)
     data = body(request)
+    before = {"etims_number": d.etims_number, "allow_partial": d.allow_partial}
     changed = []
     if "etims_number" in data:
         d.etims_number = clean_text(data["etims_number"], "eTIMS number", max_len=40)
@@ -1137,8 +1217,17 @@ def document_update(request, pk):
         changed.append("part payments")
     if set(data) - {"etims_number", "allow_partial"}:
         raise ValueError("Issued documents cannot be edited. Void it or issue a credit note.")
-    d.save(update_fields=["etims_number", "allow_partial"])
-    services.audit(request.user, "update", "document", d.pk, f"Changed {d.number}: {', '.join(changed)}")
+    with transaction.atomic():
+        d.save(update_fields=["etims_number", "allow_partial"])
+        services.audit(
+            request.user,
+            "update",
+            "document",
+            d.pk,
+            f"Changed {d.number}: {', '.join(changed)}",
+            before=before,
+            after={"etims_number": d.etims_number, "allow_partial": d.allow_partial},
+        )
     return Response(document_json(d, detail=True))
 
 
@@ -1432,9 +1521,19 @@ def lead_detail(request, pk):
     status = body(request).get("status")
     if status not in dict(QuoteRequest.STATUS_CHOICES):
         raise ValueError("Status must be New, Contacted, Quoted or Closed.")
+    before = {"status": q.status}
     q.status = status
-    q.save(update_fields=["status", "updated_at"])
-    services.audit(request.user, "update", "lead", q.pk, f"Lead from {q.name} marked {status}")
+    with transaction.atomic():
+        q.save(update_fields=["status", "updated_at"])
+        services.audit(
+            request.user,
+            "update",
+            "lead",
+            q.pk,
+            f"Lead from {q.name} marked {status}",
+            before=before,
+            after={"status": status},
+        )
     return Response(lead_json(q))
 
 
@@ -1510,6 +1609,11 @@ def audit_log(request):
                 "entity": a.entity,
                 "entity_id": a.entity_id,
                 "summary": a.summary,
+                "role": a.role,
+                "before": a.before,
+                "after": a.after,
+                "reason": a.reason,
+                "request_id": a.request_id,
             }
             for a in qs[:500]
         ]

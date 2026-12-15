@@ -33,7 +33,7 @@ Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to star
 | 04 | Requirements traceability and acceptance-test plan | DONE | `docs/blueprint/test-plan.md`; no gate-blocked tests |
 | 05 | Application configuration, environments and safe secrets | DONE | Commit `315c598` |
 | 06 | Database schema, constraints and migration baseline | DONE | `docs/blueprint/step06-schema.md`; migration `0005_blueprint_schema` |
-| 07 | Audit log, idempotency, document sequences and immutable records | NOT STARTED | Blocked: Step 03; G-16, G-25 |
+| 07 | Audit log, idempotency, document sequences and immutable records | DONE | `docs/blueprint/step07-controls.md`; migration `0006_step07_controls` |
 | 08 | Authentication, customer accounts and recovery | NOT STARTED | Blocked: Step 03; G-14, G-21 |
 | 09 | Role-based access control and approval workflow | NOT STARTED | Blocked: Step 03; G-09, G-10 |
 | 10 | Chart of accounts and accounting-period controls | NOT STARTED | Blocked: Step 03; G-02, G-03 |
@@ -225,3 +225,28 @@ Steps 00–04 DONE. All 30 gates closed. All requirements mapped. Next step is 0
 - **Issues:** none. Migration test ran on disposable SQLite test database; PostgreSQL CI will run the same migration on push.
 - **Second-pass review:** Re-read Step 06. Re-ran tests and migration checks from fresh processes: 14 passed, no pending model changes, Django check clean, Ruff clean. PASS.
 - **Commit:** `87d6198`
+
+## Step 07 — Audit log, idempotency, document sequences and immutable records
+
+- **Step ID and title:** 07 — Audit log, idempotency, document sequences and immutable records
+- **Status:** DONE
+- **Objective:** Build the shared controls every business module uses: audit trail, payload-checked idempotency, approved G-16 document numbers, immutable posted records and reversal links.
+- **Checks:**
+  - Sensitive actions generate an audit event with correct before/after values: PASS. Audit event stores user, role, action, entity/id, before, after, reason, timestamp and request ID; product update, document void, payment, refund, credit note, settings, customer and user actions tested.
+  - Duplicate identical retry returns the original result without duplicate journal/stock/payment: PASS. Same key + same payload returns the first response; stock and documents are not duplicated.
+  - Same idempotency key with different payload is rejected: PASS. Returns 409, saves nothing, writes an `idempotency_conflict` audit event; keys are scoped per user with a database unique constraint.
+  - Posted financial records cannot be edited or deleted through API, UI or direct service path: PASS. Model save, instance delete, queryset update/delete and API PATCH/DELETE paths reject changes with `ImmutableRecordError` or 400/405; only approved void/status transitions work.
+  - Reversals preserve the original and link to it: PASS. `controls.reverse_journal` creates a swapped-line reversal with `reversal_of` link; original stays unchanged; retry returns the same reversal; self-reversal and second reversal are blocked.
+  - Audit failures prevent the sensitive action from being reported as successful: PASS. Audit write failure rolls back the sale, invoice, stock and payment records.
+  - G-16 numbering formats supported with safe sequences: PASS. All nine prefixes (`INV`, `RCP`, `QTN`, `CN`, `PUR`, `JOB`, `ORD`, `RET`, `JRN`) increment per year; failed transaction rolls back the counter; unknown prefixes rejected.
+- **Evidence:** `docs/blueprint/step07-controls.md`; tests in `backend/ledger/tests/test_step07_controls.py`; migration `backend/ledger/migrations/0006_step07_controls.py`.
+  - `python -m pytest -q ledger/tests/test_step07_controls.py` — exit 0; **11 passed** (41.44s).
+  - `python -m pytest -q` — **198 passed, 8 failed** in 329.65s; the 8 failures are the same baseline WeasyPrint/Pango (`libgobject-2.0-0`) failures recorded in Step 01. No new failures.
+  - `python manage.py makemigrations --check --dry-run --settings=config.settings_test` — exit 0; `No changes detected`.
+  - `python manage.py check --settings=config.settings_test` — `System check identified no issues (0 silenced).`
+  - `python -m ruff check` on changed ledger files — `All checks passed!`.
+- **Files changed:** added `backend/ledger/immutability.py`, `backend/ledger/request_context.py`, `backend/ledger/controls.py`, `backend/ledger/migrations/0006_step07_controls.py`, `backend/ledger/tests/test_step07_controls.py`, `docs/blueprint/step07-controls.md`; changed `backend/ledger/models.py`, `backend/ledger/blueprint_models.py`, `backend/ledger/services.py`, `backend/ledger/api.py`, `backend/ledger/money.py`, `backend/ledger/middleware.py`, `backend/config/settings.py`, `backend/ledger/tests/test_step06_schema.py` (fixture tidy).
+- **Migrations:** `0006_step07_controls` — adds audit fields, request fingerprint, per-user key constraint and one-reversal constraint; reversible and keeps existing rows.
+- **Issues:** G-25 audit export is still owner-only at the API now; admin role and shared export come with Steps 09, 41 and 43.
+- **Second-pass review:** Re-read Step 07. Re-ran focused tests and checks from fresh processes: 11 passed, no pending model changes, Django check clean, Ruff clean. PASS.
+- **Commit:** `SEE_COMMIT_07`

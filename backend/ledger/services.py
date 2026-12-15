@@ -31,6 +31,7 @@ from .models import (
     StockMovement,
     Tab,
 )
+from .request_context import get_request_id
 
 
 class LedgerError(Exception):
@@ -56,13 +57,34 @@ def walk_in_customer() -> Customer:
     return obj
 
 
-def audit(user, action: str, entity: str, entity_id, summary: str) -> None:
+def audit(
+    user,
+    action: str,
+    entity: str,
+    entity_id,
+    summary: str,
+    *,
+    before: dict | None = None,
+    after: dict | None = None,
+    reason: str = "",
+    role: str = "",
+) -> None:
+    """Write one audit event. The caller runs this in the same transaction as the action."""
+    actor = user if user and user.is_authenticated else None
+    if actor and not role:
+        profile = getattr(actor, "ledger_profile", None)
+        role = profile.role if profile else ""
     AuditLog.objects.create(
-        user=user if user and user.is_authenticated else None,
+        user=actor,
+        role=role[:20],
         action=action,
         entity=entity,
         entity_id=str(entity_id or ""),
         summary=summary[:300],
+        before=before or {},
+        after=after or {},
+        reason=reason[:300],
+        request_id=get_request_id()[:64],
     )
 
 
@@ -165,6 +187,8 @@ def stock_levels(product_ids) -> dict[int, int]:
 def next_number(doc_type: str, on: date) -> tuple[str, int, int]:
     """Locks the sequence row: numbers are issued in order, never reused, and a failed save
     rolls the counter back with it, so there are no gaps."""
+    if doc_type not in money.NUMBER_TYPES:
+        raise ValueError(f"Unknown document type: {doc_type}")
     try:
         seq = Sequence.objects.select_for_update().get(doc_type=doc_type, year=on.year)
     except Sequence.DoesNotExist:
@@ -187,6 +211,14 @@ def _new_document(doc_type, customer, items: list[Item], user, *, issued_on=None
     issued_on = issued_on or today()
     number, year, seq = next_number(doc_type, issued_on)
     percent = BusinessSettings.load().vat_percent if percent is None else percent
+    subtotal = vat = 0
+    rows = []
+    for pos, it in enumerate(items, start=1):
+        amount = money.line_amount(it.qty, it.unit_price)
+        line_vat = money.line_vat(amount, it.vat_exempt, percent)
+        subtotal += amount
+        vat += line_vat
+        rows.append((pos, it, amount, line_vat))
     doc = Document.objects.create(
         doc_type=doc_type,
         number=number,
@@ -195,17 +227,14 @@ def _new_document(doc_type, customer, items: list[Item], user, *, issued_on=None
         customer=customer,
         issued_on=issued_on,
         vat_percent=percent,
+        subtotal=subtotal,
+        vat=vat,
+        total=subtotal + vat,
         created_by=user,
         **fields,
     )
-    subtotal = vat = 0
-    rows = []
-    for pos, it in enumerate(items, start=1):
-        amount = money.line_amount(it.qty, it.unit_price)
-        line_vat = money.line_vat(amount, it.vat_exempt, percent)
-        subtotal += amount
-        vat += line_vat
-        rows.append(
+    DocumentLine.objects.bulk_create(
+        [
             DocumentLine(
                 document=doc,
                 position=pos,
@@ -218,10 +247,9 @@ def _new_document(doc_type, customer, items: list[Item], user, *, issued_on=None
                 vat=line_vat,
                 restock=it.restock,
             )
-        )
-    DocumentLine.objects.bulk_create(rows)
-    doc.subtotal, doc.vat, doc.total = subtotal, vat, subtotal + vat
-    doc.save(update_fields=["subtotal", "vat", "total"])
+            for pos, it, amount, line_vat in rows
+        ]
+    )
     return doc
 
 
@@ -258,7 +286,14 @@ def add_product(user, *, opening_qty: int = 0, **fields) -> Product:
             created_by=user,
             note="Starting stock",
         )
-    audit(user, "create", "product", product.pk, f"Added product {product.name} with {opening_qty} in stock")
+    audit(
+        user,
+        "create",
+        "product",
+        product.pk,
+        f"Added product {product.name} with {opening_qty} in stock",
+        after={"name": product.name, "price": product.price, "opening_qty": opening_qty},
+    )
     return product
 
 
@@ -326,7 +361,12 @@ def _issue_invoice(user, customer, sale_lines, *, due_on=None, is_final=False, r
     SaleLine.objects.filter(pk__in=[sl.pk for sl in sale_lines]).update(invoice=invoice)
     _apply_credit(customer, invoice)
     audit(
-        user, "issue", "document", invoice.pk, f"Issued {invoice.number} to {customer.name} for KES {invoice.total:,}"
+        user,
+        "issue",
+        "document",
+        invoice.pk,
+        f"Issued {invoice.number} to {customer.name} for KES {invoice.total:,}",
+        after={"number": invoice.number, "customer": customer.name, "total": invoice.total},
     )
     return invoice
 
@@ -400,7 +440,14 @@ def record_sale(
             customer=customer
         )
         SaleLine.objects.filter(pk__in=[sl.pk for sl in lines]).update(tab=tab)
-        audit(user, "tab_add", "customer", customer.pk, f"Added {len(lines)} item(s) to {customer.name}'s tab")
+        audit(
+        user,
+        "tab_add",
+        "customer",
+        customer.pk,
+        f"Added {len(lines)} item(s) to {customer.name}'s tab",
+        after={"lines": len(lines)},
+    )
         return SaleResult(None, tab, None, 0, _check_credit_limit(customer, before))
 
     if customer.is_walk_in and not payment:
@@ -450,7 +497,16 @@ def remove_tab_line(user, line: SaleLine, reason: str) -> None:
             created_by=user,
             note=reason,
         )
-    audit(user, "remove_tab_item", "sale_line", line.pk, f"Removed {line.qty} x {line.description} from tab: {reason}")
+    audit(
+        user,
+        "remove_tab_item",
+        "sale_line",
+        line.pk,
+        f"Removed {line.qty} x {line.description} from tab: {reason}",
+        before={"voided": False},
+        after={"voided": True},
+        reason=reason,
+    )
 
 
 # ---------- payments ----------
@@ -508,7 +564,14 @@ def _record_payment(
     summary = f"Recorded KES {amount:,} {payment.get_method_display()} from {customer.name}"
     if extra:
         summary += f"; KES {extra:,} extra {'to refund' if overpay == 'refund' else 'kept as credit'}"
-    audit(user, "payment", "payment", payment.pk, summary)
+    audit(
+        user,
+        "payment",
+        "payment",
+        payment.pk,
+        summary,
+        after={"amount": amount, "method": method, "reference": reference, "extra": extra},
+    )
     if customer.credit_limit is not None and _exposure(customer) <= customer.credit_limit:
         Alert.objects.filter(customer=customer, kind="credit_limit", resolved=False).update(resolved=True)
     return payment, extra
@@ -534,7 +597,16 @@ def refund_credit(user, customer, amount: int, note: str) -> int:
         Payment.objects.filter(pk=p.pk).update(refunded=F("refunded") + use, refund_note=note[:200])
         Refund.objects.create(payment_id=p.pk, amount=use, on=today(), note=note[:200], created_by=user)
         left -= use
-    audit(user, "refund", "customer", customer.pk, f"Refunded KES {amount:,} credit to {customer.name}: {note}")
+    audit(
+        user,
+        "refund",
+        "customer",
+        customer.pk,
+        f"Refunded KES {amount:,} credit to {customer.name}: {note}",
+        before={"credit": available},
+        after={"credit": available - amount, "refunded": amount},
+        reason=note,
+    )
     return amount
 
 
@@ -558,7 +630,16 @@ def void_payment(user, payment, reason: str) -> None:
         voided_at=now,
         voided_by=user,
     )
-    audit(user, "void", "payment", payment.pk, f"Voided payment of KES {payment.amount:,}: {reason}")
+    audit(
+        user,
+        "void",
+        "payment",
+        payment.pk,
+        f"Voided payment of KES {payment.amount:,}: {reason}",
+        before={"void": False, "amount": payment.amount, "refunded": payment.refunded},
+        after={"void": True},
+        reason=reason,
+    )
 
 
 @transaction.atomic
@@ -580,7 +661,7 @@ def make_receipt(user, payment) -> Document:
     receipt = _new_document(
         DocType.RECEIPT, payment.customer, items, user, payment=payment, issued_on=payment.received_on
     )
-    audit(user, "issue", "document", receipt.pk, f"Issued receipt {receipt.number}")
+    audit(user, "issue", "document", receipt.pk, f"Issued receipt {receipt.number}", after={"number": receipt.number})
     return receipt
 
 
@@ -601,7 +682,14 @@ def create_quotation(user, customer, items: list[Item], *, valid_until=None, lea
     if lead is not None:
         lead.status = "quoted"
         lead.save(update_fields=["status", "updated_at"])
-    audit(user, "issue", "document", qtn.pk, f"Issued quotation {qtn.number} to {customer.name}")
+    audit(
+        user,
+        "issue",
+        "document",
+        qtn.pk,
+        f"Issued quotation {qtn.number} to {customer.name}",
+        after={"number": qtn.number, "customer": customer.name},
+    )
     return qtn
 
 
@@ -674,7 +762,16 @@ def void_document(user, doc, reason: str) -> None:
         extra = ""
     doc.void, doc.void_reason, doc.voided_at, doc.voided_by = True, reason, timezone.now(), user
     doc.save(update_fields=["void", "void_reason", "voided_at", "voided_by"])
-    audit(user, "void", "document", doc.pk, f"Voided {doc.number}: {reason}{extra}")
+    audit(
+        user,
+        "void",
+        "document",
+        doc.pk,
+        f"Voided {doc.number}: {reason}{extra}",
+        before={"void": False, "doc_type": doc.doc_type, "total": doc.total},
+        after={"void": True},
+        reason=reason,
+    )
 
 
 @transaction.atomic
@@ -711,10 +808,15 @@ def credit_note(user, invoice, items: list[Item], reason: str, *, overpay="refun
         raise LedgerError("Only the owner can refund money. Choose Keep as credit, or ask the owner.")
     applied = min(total, max(invoice.bal, 0))
     cn = _new_document(
-        DocType.CREDIT_NOTE, invoice.customer, items, user, related=invoice, notes=reason[:300], percent=percent
+        DocType.CREDIT_NOTE,
+        invoice.customer,
+        items,
+        user,
+        related=invoice,
+        notes=reason[:300],
+        percent=percent,
+        credit_applied=applied,
     )
-    cn.credit_applied = applied
-    cn.save(update_fields=["credit_applied"])
     for it in items:
         if it.restock:
             StockMovement.objects.create(
@@ -741,5 +843,14 @@ def credit_note(user, invoice, items: list[Item], reason: str, *, overpay="refun
             Refund.objects.create(
                 payment=cn_pay, amount=extra, on=today(), note="Credit note refunded", created_by=user
             )
-    audit(user, "issue", "document", cn.pk, f"Issued credit note {cn.number} against {invoice.number}: {reason}")
+    audit(
+        user,
+        "issue",
+        "document",
+        cn.pk,
+        f"Issued credit note {cn.number} against {invoice.number}: {reason}",
+        before={"invoice_balance": invoice.bal},
+        after={"credit_note": cn.number, "total": total, "applied": applied},
+        reason=reason,
+    )
     return cn
