@@ -13,7 +13,20 @@ from ledger.models import Customer, LoginAttempt
 from .conftest import PASSWORD, item, logged_in
 
 pytestmark = pytest.mark.django_db
-PUBLIC = {"auth/csrf/", "auth/login/", "auth/reset/request/", "auth/reset/confirm/"}
+PUBLIC = {
+    "auth/csrf/",
+    "auth/login/",
+    "auth/reset/request/",
+    "auth/reset/confirm/",
+    "auth/mfa/verify/",
+    "auth/mfa/recover/",
+    "auth/mfa/recover/confirm/",
+    "auth/customer/signup/",
+    "auth/customer/verify/",
+    "auth/customer/verify/resend/",
+    "auth/customer/login/",
+    "auth/customer/logout/",
+}
 
 
 def ledger_paths():

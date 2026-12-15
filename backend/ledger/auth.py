@@ -13,14 +13,21 @@ from django.utils import timezone
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.permissions import BasePermission
 
-from .models import LoginAttempt, PasswordResetCode, Profile
+from .models import Customer, LoginAttempt, PasswordResetCode, Profile, Role, TwoStepCode
 
 MAX_FAILURES = 5
 LOCK_MINUTES = 15
 RESET_MINUTES = 15
 RESET_MAX_ATTEMPTS = 5
 RESET_MAX_PER_HOUR = 3
+MFA_MINUTES = 10
+MFA_MAX_ATTEMPTS = 5
+MFA_MAX_PER_HOUR = 5
+VERIFY_MINUTES = 15
+VERIFY_MAX_ATTEMPTS = 5
 SESSION_KEY = "ledger_sv"
+MFA_PENDING_KEY = "ledger_mfa_pending"
+TWO_STEP_ROLES = {Role.OWNER, Role.ADMIN}
 
 
 class LedgerSessionAuthentication(SessionAuthentication):
@@ -51,8 +58,27 @@ class IsOwner(BasePermission):
         return IsLedgerUser().has_permission(request, view) and request.user.ledger_profile.is_owner
 
 
+class IsOwnerOrAdmin(BasePermission):
+    message = "Only the owner or admin can do this."
+
+    def has_permission(self, request, view):
+        return (
+            IsLedgerUser().has_permission(request, view)
+            and request.user.ledger_profile.role in TWO_STEP_ROLES
+        )
+
+
 def is_owner(user) -> bool:
     return bool(user and user.is_authenticated and hasattr(user, "ledger_profile") and user.ledger_profile.is_owner)
+
+
+def is_admin_or_owner(user) -> bool:
+    return bool(
+        user
+        and user.is_authenticated
+        and hasattr(user, "ledger_profile")
+        and user.ledger_profile.role in TWO_STEP_ROLES
+    )
 
 
 def normalize_email(email) -> str:
@@ -62,6 +88,16 @@ def normalize_email(email) -> str:
 def find_user(email: str):
     User = get_user_model()
     return User.objects.filter(email__iexact=email, is_active=True, ledger_profile__isnull=False).first()
+
+
+def find_customer_user(email: str):
+    User = get_user_model()
+    return User.objects.filter(email__iexact=email, is_active=True, customer_account__isnull=False).first()
+
+
+def find_account(email: str):
+    """Any active login account: internal user or portal customer."""
+    return find_user(email) or find_customer_user(email)
 
 
 def check_lock(email: str) -> str | None:
@@ -98,12 +134,17 @@ def start_session(request, user) -> None:
     from django.contrib.auth import login
 
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-    request.session[SESSION_KEY] = user.ledger_profile.session_version
+    profile = Profile.objects.filter(user=user).first()
+    if profile is not None:
+        request.session[SESSION_KEY] = profile.session_version
 
 
 def end_all_sessions(user) -> None:
-    Profile.objects.filter(user=user).update(session_version=user.ledger_profile.session_version + 1)
-    user.ledger_profile.refresh_from_db()
+    profile = Profile.objects.filter(user=user).first()
+    if profile is None:
+        return
+    Profile.objects.filter(pk=profile.pk).update(session_version=profile.session_version + 1)
+    profile.refresh_from_db()
 
 
 def _hash(code: str) -> str:
@@ -140,6 +181,85 @@ def check_reset_code(user, code: str, *, use: bool = True) -> str | None:
     if use:
         PasswordResetCode.objects.filter(user=user, used=False).update(used=True)
     return None
+
+
+def issue_two_step_code(user, purpose: str) -> str | None:
+    hour_ago = timezone.now() - timedelta(hours=1)
+    if TwoStepCode.objects.filter(user=user, purpose=purpose, created_at__gte=hour_ago).count() >= MFA_MAX_PER_HOUR:
+        return None
+    TwoStepCode.objects.filter(user=user, purpose=purpose, used=False).update(used=True)
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    TwoStepCode.objects.create(
+        user=user,
+        purpose=purpose,
+        code_hash=_hash(code),
+        expires_at=timezone.now() + timedelta(minutes=MFA_MINUTES),
+    )
+    return code
+
+
+def check_two_step_code(user, purpose: str, code: str) -> str | None:
+    live = list(
+        TwoStepCode.objects.select_for_update().filter(
+            user=user,
+            purpose=purpose,
+            used=False,
+            expires_at__gt=timezone.now(),
+            attempts__lt=MFA_MAX_ATTEMPTS,
+        )
+    )
+    if not live:
+        return "This code has expired or was already used. Ask for a new code."
+    digest = _hash(str(code).strip())
+    match = next((tc for tc in live if hmac.compare_digest(tc.code_hash, digest)), None)
+    if match is None:
+        TwoStepCode.objects.filter(pk__in=[tc.pk for tc in live]).update(attempts=F("attempts") + 1)
+        return "That code is wrong. Check the latest email and type the 6 digits."
+    TwoStepCode.objects.filter(pk=match.pk).update(used=True)
+    return None
+
+
+def issue_customer_verification(customer) -> str:
+    """Create a new email verification code for a customer account and store its hash."""
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    customer.verification_code_hash = _hash(code)
+    customer.verification_expires_at = timezone.now() + timedelta(minutes=VERIFY_MINUTES)
+    customer.verification_attempts = 0
+    customer.save(update_fields=["verification_code_hash", "verification_expires_at", "verification_attempts"])
+    return code
+
+
+def check_customer_verification(customer, code: str) -> str | None:
+    if customer.email_verified_at is not None:
+        return "This email address is already verified."
+    if not customer.verification_code_hash or not customer.verification_expires_at:
+        return "Ask for a new verification code."
+    if customer.verification_expires_at <= timezone.now():
+        return "This code has expired. Ask for a new code."
+    if customer.verification_attempts >= VERIFY_MAX_ATTEMPTS:
+        return "Too many wrong codes. Ask for a new code."
+    digest = _hash(str(code).strip())
+    if not hmac.compare_digest(customer.verification_code_hash, digest):
+        customer.verification_attempts += 1
+        customer.save(update_fields=["verification_attempts"])
+        return "That code is wrong. Check the latest email and type the 6 digits."
+    customer.email_verified_at = timezone.now()
+    customer.verification_code_hash = ""
+    customer.verification_expires_at = None
+    customer.verification_attempts = 0
+    customer.save(
+        update_fields=[
+            "email_verified_at",
+            "verification_code_hash",
+            "verification_expires_at",
+            "verification_attempts",
+        ]
+    )
+    return None
+
+
+def customer_for_user(user) -> Customer | None:
+    return Customer.objects.filter(account_user=user, is_walk_in=False).first()
 
 
 class LockedAdminLoginForm(AdminAuthenticationForm):

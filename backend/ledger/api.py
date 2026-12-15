@@ -34,7 +34,7 @@ from rest_framework.response import Response
 from quotes.models import FileSubmission, QuoteRequest
 
 from . import auth, emails, pdf, services
-from .auth import IsLedgerUser, IsOwner, is_owner
+from .auth import IsLedgerUser, IsOwner, IsOwnerOrAdmin, is_owner
 from .models import (
     Alert,
     AuditLog,
@@ -77,12 +77,18 @@ def handles_errors(fn):
     return wrapper
 
 
-def ledger_view(methods, owner_only=False):
-    """api_view + login required (+ owner) + plain-English errors."""
+def ledger_view(methods, owner_only=False, admin_only=False):
+    """api_view + login required (+ owner or owner/admin) + plain-English errors."""
 
     def deco(fn):
         fn = handles_errors(fn)
-        fn = permission_classes([IsOwner] if owner_only else [IsLedgerUser])(fn)
+        if owner_only:
+            perms = [IsOwner]
+        elif admin_only:
+            perms = [IsOwnerOrAdmin]
+        else:
+            perms = [IsLedgerUser]
+        fn = permission_classes(perms)(fn)
         fn = authentication_classes([auth.LedgerSessionAuthentication])(fn)
         return api_view(methods)(fn)
 
@@ -214,6 +220,7 @@ def user_json(u):
         "name": u.get_full_name() or u.email,
         "email": u.email,
         "role": u.ledger_profile.role,
+        "mfa_enabled": u.ledger_profile.mfa_enabled,
         "active": u.is_active,
     }
 
@@ -232,6 +239,8 @@ def customer_json(c, with_balance=True, balance=None):
         "payment_terms_days": c.payment_terms_days,
         "is_walk_in": c.is_walk_in,
         "active": c.active,
+        "email_verified": bool(c.email_verified_at),
+        "has_account": bool(c.account_user_id),
     }
     if balance is not None:
         data["balance"] = balance
@@ -396,6 +405,28 @@ def parse_customer_fields(data, *, partial=False, owner=False) -> dict:
     return out
 
 
+def _ensure_unique_customer_email(email, *, exclude_customer=None):
+    email = str(email or "").strip()
+    if not email:
+        return
+    dup_customers = Customer.objects.filter(email__iexact=email, is_walk_in=False)
+    dup_users = User.objects.filter(email__iexact=email)
+    if exclude_customer is not None:
+        dup_customers = dup_customers.exclude(pk=exclude_customer.pk)
+        if exclude_customer.account_user_id:
+            dup_users = dup_users.exclude(pk=exclude_customer.account_user_id)
+    if dup_customers.exists() or dup_users.exists():
+        raise ValueError("Another customer or user already uses this email. The owner can resolve duplicates.")
+
+
+def _rate_ok(key: str, limit: int, seconds: int) -> bool:
+    count = cache.get(key, 0)
+    if count >= limit:
+        return False
+    cache.set(key, count + 1, seconds)
+    return True
+
+
 def can_set_exempt(user) -> bool:
     return is_owner(user) or BusinessSettings.load().staff_can_set_vat_exempt
 
@@ -465,6 +496,7 @@ def customer_from(data, request) -> Customer:
         return get_object_or_404(Customer, pk=data["customer_id"], active=True)
     if isinstance(data.get("new_customer"), dict):
         fields = parse_customer_fields(data["new_customer"], owner=is_owner(request.user))
+        _ensure_unique_customer_email(fields.get("email"))
         c = Customer.objects.create(**fields)
         services.audit(request.user, "create", "customer", c.pk, f"Added customer {c.name}", after=fields)
         return c
@@ -497,6 +529,13 @@ def login_view(request):
     if not ok:
         return Response({"detail": auth.record_failure(email)}, status=400)
     auth.clear_failures(email)
+    if user.ledger_profile.mfa_enabled and auth.is_admin_or_owner(user):
+        code = auth.issue_two_step_code(user, "login")
+        if not code:
+            return Response({"detail": "Too many codes requested. Wait a few minutes and try again."}, status=429)
+        request._request.session[auth.MFA_PENDING_KEY] = user.pk
+        emails.send_two_step_code(user, code, "login")
+        return Response({"mfa_required": True, "detail": "We sent a 6-digit code to your email."})
     auth.start_session(request._request, user)
     services.audit(user, "login", "user", user.pk, f"{user.email} logged in")
     return Response(user_json(user))
@@ -535,7 +574,7 @@ def reset_request(request):
     key = f"ledger-reset:{email}"
     if cache.get(key, 0) < 10:
         cache.set(key, cache.get(key, 0) + 1, 3600)
-        user = auth.find_user(email) if email else None
+        user = auth.find_account(email) if email else None
         if user:
             code = auth.issue_reset_code(user)
             if code:
@@ -547,7 +586,7 @@ def reset_request(request):
 def reset_confirm(request):
     data = body(request)
     email = auth.normalize_email(data.get("email"))
-    user = auth.find_user(email)
+    user = auth.find_account(email)
     if not user:
         return Response({"detail": "This code has expired or was already used. Ask for a new code."}, status=400)
     password = str(data.get("password") or "")
@@ -586,6 +625,291 @@ def change_password(request):
     return Response({"ok": True})
 
 
+# ---------- two-step login (G-14) ----------
+
+
+@public_view(["POST"])
+def mfa_verify(request):
+    code = str(body(request).get("code") or "").strip()
+    pending = request._request.session.get(auth.MFA_PENDING_KEY)
+    generic = {"detail": "That code is wrong or expired. Log in again."}
+    if not pending or not code:
+        return Response(generic, status=400)
+    user = User.objects.filter(pk=pending, is_active=True, ledger_profile__isnull=False).first()
+    if not user or not user.ledger_profile.mfa_enabled:
+        request._request.session.pop(auth.MFA_PENDING_KEY, None)
+        return Response(generic, status=400)
+    with transaction.atomic():
+        error = auth.check_two_step_code(user, "login", code)
+        if error:
+            return Response({"detail": error}, status=400)
+    request._request.session.pop(auth.MFA_PENDING_KEY, None)
+    auth.start_session(request._request, user)
+    services.audit(user, "login", "user", user.pk, f"{user.email} logged in with a two-step code", after={"mfa": True})
+    return Response(user_json(user))
+
+
+@ledger_view(["POST"], admin_only=True)
+def mfa_enable_request(request):
+    if request.user.ledger_profile.mfa_enabled:
+        raise ValueError("Two-step login is already on.")
+    code = auth.issue_two_step_code(request.user, "enable")
+    if not code:
+        return Response({"detail": "Too many codes requested. Wait a few minutes and try again."}, status=429)
+    emails.send_two_step_code(request.user, code, "enable")
+    return Response({"detail": "We sent a 6-digit code to your email. Enter it to turn on two-step login."})
+
+
+@ledger_view(["POST"], admin_only=True)
+def mfa_enable_confirm(request):
+    code = str(body(request).get("code") or "").strip()
+    if not code:
+        raise ValueError("Type the 6-digit code from your email.")
+    with transaction.atomic():
+        error = auth.check_two_step_code(request.user, "enable", code)
+        if error:
+            raise ValueError(error)
+        profile = request.user.ledger_profile
+        profile.mfa_enabled = True
+        profile.save(update_fields=["mfa_enabled"])
+        services.audit(
+            request.user,
+            "mfa_enable",
+            "user",
+            request.user.pk,
+            "Turned on two-step login",
+            before={"mfa_enabled": False},
+            after={"mfa_enabled": True},
+        )
+    return Response(user_json(request.user))
+
+
+@ledger_view(["POST"], admin_only=True)
+def mfa_disable(request):
+    password = str(body(request).get("password") or "")
+    if not request.user.check_password(password):
+        return Response({"detail": "Your password is wrong."}, status=400)
+    with transaction.atomic():
+        profile = request.user.ledger_profile
+        if profile.mfa_enabled:
+            profile.mfa_enabled = False
+            profile.save(update_fields=["mfa_enabled"])
+            services.audit(
+                request.user,
+                "mfa_disable",
+                "user",
+                request.user.pk,
+                "Turned off two-step login",
+                before={"mfa_enabled": True},
+                after={"mfa_enabled": False},
+            )
+    return Response(user_json(request.user))
+
+
+@public_view(["POST"])
+def mfa_recover_request(request):
+    data = body(request)
+    email = auth.normalize_email(data.get("email"))
+    password = str(data.get("password") or "")
+    generic = {"detail": "If that is the owner account with two-step login on, we sent a 6-digit code to its email."}
+    if not email or not password or not _rate_ok(f"ledger-mfa-recover:{email}", 10, 3600):
+        return Response(generic)
+    user = User.objects.filter(
+        email__iexact=email, is_active=True, ledger_profile__role=Role.OWNER
+    ).first()
+    ok = user and user.ledger_profile.mfa_enabled and authenticate(
+        request, username=user.get_username(), password=password
+    )
+    if ok:
+        code = auth.issue_two_step_code(user, "recover")
+        if code:
+            emails.send_two_step_code(user, code, "recover")
+    return Response(generic)
+
+
+@public_view(["POST"])
+def mfa_recover_confirm(request):
+    data = body(request)
+    email = auth.normalize_email(data.get("email"))
+    code = str(data.get("code") or "").strip()
+    generic = {"detail": "That code is wrong or expired. Ask for a new code."}
+    user = User.objects.filter(
+        email__iexact=email, is_active=True, ledger_profile__role=Role.OWNER
+    ).first()
+    if not user or not user.ledger_profile.mfa_enabled or not code:
+        return Response(generic, status=400)
+    with transaction.atomic():
+        error = auth.check_two_step_code(user, "recover", code)
+        if error:
+            return Response({"detail": error}, status=400)
+        profile = user.ledger_profile
+        profile.mfa_enabled = False
+        profile.save(update_fields=["mfa_enabled"])
+        auth.end_all_sessions(user)
+        services.audit(
+            user,
+            "mfa_recover",
+            "user",
+            user.pk,
+            f"{user.email} recovered the owner account by email code",
+            before={"mfa_enabled": True},
+            after={"mfa_enabled": False},
+        )
+    return Response({"detail": "Two-step login is off. Log in with your password.", "mfa_enabled": False})
+
+
+# ---------- customer accounts (G-21) ----------
+
+
+@public_view(["POST"])
+def customer_signup(request):
+    data = body(request)
+    if "role" in data:
+        raise ValueError("You cannot choose an internal role on signup.")
+    if not _rate_ok("ledger-signup:" + str(request.META.get("REMOTE_ADDR", "local")), 40, 3600):
+        return Response({"detail": "Too many signup attempts. Wait an hour and try again."}, status=429)
+    name = clean_text(data.get("name"), "Your name", min_len=2, max_len=160)
+    email = auth.normalize_email(data.get("email"))
+    try:
+        validate_email(email)
+    except ValidationError:
+        raise ValueError("Email must look like name@example.com.") from None
+    phone = normalize_ke_phone(data["phone"]) if str(data.get("phone") or "").strip() else ""
+    _ensure_unique_customer_email(email)
+    password = str(data.get("password") or "")
+    first, _, last = name.partition(" ")
+    user = User(username=email, email=email, first_name=first[:150], last_name=last[:150])
+    try:
+        validate_password(password, user)
+    except ValidationError as e:
+        raise ValueError("Password: " + " ".join(e.messages)) from None
+    with transaction.atomic():
+        user.set_password(password)
+        user.save()
+        customer = Customer.objects.create(
+            name=name,
+            email=email,
+            phone=phone,
+            account_user=user,
+            billing=Customer.Billing.PER_SALE,
+            allow_partial=False,
+            payment_terms_days=0,
+        )
+        code = auth.issue_customer_verification(customer)
+        services.audit(
+            user,
+            "signup",
+            "customer",
+            customer.pk,
+            f"Customer {email} signed up",
+            after={"name": name, "email": email, "email_verified": False},
+            role="customer",
+        )
+    emails.send_customer_verification(customer, code)
+    return Response(
+        {"detail": "Check your email for a 6-digit code to verify your address.", "email_verified": False},
+        status=201,
+    )
+
+
+@public_view(["POST"])
+def customer_verify(request):
+    data = body(request)
+    email = auth.normalize_email(data.get("email"))
+    code = str(data.get("code") or "").strip()
+    generic = {"detail": "That code is wrong or expired. Ask for a new code."}
+    customer = (
+        Customer.objects.filter(
+            account_user__isnull=False, account_user__email__iexact=email, is_walk_in=False
+        )
+        .select_related("account_user")
+        .first()
+    )
+    if not customer or not code:
+        return Response(generic, status=400)
+    with transaction.atomic():
+        error = auth.check_customer_verification(customer, code)
+        if error:
+            return Response({"detail": error}, status=400)
+        services.audit(
+            customer.account_user,
+            "verify_email",
+            "customer",
+            customer.pk,
+            f"Verified customer email {customer.email}",
+            before={"email_verified": False},
+            after={"email_verified": True},
+            role="customer",
+        )
+    return Response({"detail": "Email verified.", "email_verified": True})
+
+
+@public_view(["POST"])
+def customer_verify_resend(request):
+    email = auth.normalize_email(body(request).get("email"))
+    generic = {"detail": "If that account needs a new code, we sent one to its email."}
+    if not email or not _rate_ok(f"ledger-verify:{email}", 10, 3600):
+        return Response(generic)
+    customer = (
+        Customer.objects.filter(
+            account_user__isnull=False,
+            account_user__email__iexact=email,
+            email_verified_at__isnull=True,
+            is_walk_in=False,
+        )
+        .select_related("account_user")
+        .first()
+    )
+    if customer:
+        code = auth.issue_customer_verification(customer)
+        emails.send_customer_verification(customer, code)
+    return Response(generic)
+
+
+@public_view(["POST"])
+def customer_login(request):
+    data = body(request)
+    email = auth.normalize_email(data.get("email"))
+    password = str(data.get("password") or "")
+    if not email or not password:
+        return Response({"detail": "Enter your email and password."}, status=400)
+    locked = auth.check_lock(email)
+    if locked:
+        return Response({"detail": locked}, status=429)
+    user = auth.find_customer_user(email)
+    ok = user and authenticate(request, username=user.get_username(), password=password)
+    if not ok:
+        return Response({"detail": auth.record_failure(email)}, status=400)
+    auth.clear_failures(email)
+    auth.start_session(request._request, user)
+    customer = auth.customer_for_user(user)
+    services.audit(
+        user,
+        "login",
+        "customer",
+        customer.pk,
+        f"{user.email} logged in",
+        after={"email_verified": bool(customer.email_verified_at)},
+        role="customer",
+    )
+    return Response(
+        {
+            "id": user.pk,
+            "customer_id": customer.pk,
+            "name": customer.name,
+            "email": customer.email,
+            "role": "customer",
+            "email_verified": bool(customer.email_verified_at),
+        }
+    )
+
+
+@public_view(["POST"])
+def customer_logout(request):
+    logout(request._request)
+    return Response({"ok": True})
+
+
 # ---------- users (owner) ----------
 
 
@@ -605,20 +929,41 @@ def users(request):
         validate_email(email)
     except ValidationError:
         raise ValueError("Email must look like name@example.com.") from None
-    if User.objects.filter(email__iexact=email).exists():
+    if User.objects.filter(email__iexact=email).exists() or Customer.objects.filter(email__iexact=email).exists():
         raise ValueError("Someone already uses this email.")
+    role = data.get("role") or Role.STAFF
+    if role not in {Role.ADMIN, Role.STAFF, Role.DELIVERY}:
+        raise ValueError("Choose admin, staff or delivery person.")
     password = str(data.get("password") or "")
     first, _, last = name.partition(" ")
     user = User(username=email, email=email, first_name=first[:150], last_name=last[:150])
-    try:
-        validate_password(password, user)
-    except ValidationError as e:
-        raise ValueError("Starting password: " + " ".join(e.messages)) from None
+    invite = False
+    if password:
+        try:
+            validate_password(password, user)
+        except ValidationError as e:
+            raise ValueError("Starting password: " + " ".join(e.messages)) from None
+    else:
+        invite = True
+        user.set_unusable_password()
+    code = None
     with transaction.atomic():
-        user.set_password(password)
+        if password:
+            user.set_password(password)
         user.save()
-        Profile.objects.create(user=user, role=Role.STAFF)
-        services.audit(request.user, "create", "user", user.pk, f"Added staff member {email}")
+        profile = Profile.objects.create(user=user, role=role)
+        services.audit(
+            request.user,
+            "invite" if invite else "create",
+            "user",
+            user.pk,
+            f"Added {profile.get_role_display().lower()} {email}",
+            after={"email": email, "role": role},
+        )
+        if invite:
+            code = auth.issue_reset_code(user)
+    if code:
+        emails.send_invitation(user, code, profile.get_role_display())
     return Response(user_json(user), status=201)
 
 
@@ -657,6 +1002,30 @@ def restore_user(request, pk):
             f"Restored staff member {user.email}",
             before={"is_active": False},
             after={"is_active": True},
+        )
+    return Response(user_json(user))
+
+
+@ledger_view(["POST"], owner_only=True)
+def reset_user_mfa(request, pk):
+    """G-14: the owner resets an admin's two-step login. The owner recovers their own by email code."""
+    user = get_object_or_404(User, pk=pk, ledger_profile__isnull=False)
+    profile = user.ledger_profile
+    if profile.role != Role.ADMIN:
+        raise ValueError(
+            "Only an admin two-step setting can be reset here. The owner recovers their own by email code."
+        )
+    with transaction.atomic():
+        profile.mfa_enabled = False
+        profile.save(update_fields=["mfa_enabled"])
+        services.audit(
+            request.user,
+            "mfa_reset",
+            "user",
+            user.pk,
+            f"Reset two-step login for {user.email}",
+            before={"mfa_enabled": True},
+            after={"mfa_enabled": False},
         )
     return Response(user_json(user))
 
@@ -731,8 +1100,9 @@ def settings_view(request):
 def customers(request):
     if request.method == "POST":
         fields = parse_customer_fields(body(request), owner=is_owner(request.user))
+        _ensure_unique_customer_email(fields.get("email"))
         c = Customer.objects.create(**fields)
-        services.audit(request.user, "create", "customer", c.pk, f"Added customer {c.name}")
+        services.audit(request.user, "create", "customer", c.pk, f"Added customer {c.name}", after=fields)
         return Response(customer_json(c), status=201)
     qs = Customer.objects.filter(is_walk_in=False)
     q = request.query_params.get("q", "").strip()
@@ -749,10 +1119,26 @@ def customer_detail(request, pk):
     if request.method == "PATCH":
         fields = parse_customer_fields(body(request), partial=True, owner=is_owner(request.user))
         before = {k: getattr(c, k) for k in fields}
+        if "email" in fields:
+            _ensure_unique_customer_email(fields["email"], exclude_customer=c)
+        old_email = c.email
         for k, v in fields.items():
             setattr(c, k, v)
+        email_changed = "email" in fields and c.email != old_email
+        code = None
         with transaction.atomic():
+            if email_changed:
+                c.email_verified_at = None
+                c.verification_code_hash = ""
+                c.verification_expires_at = None
+                c.verification_attempts = 0
+                if c.account_user_id and c.email:
+                    account = User.objects.get(pk=c.account_user_id)
+                    account.email = account.username = c.email
+                    account.save(update_fields=["email", "username"])
             c.save()
+            if email_changed and c.email:
+                code = auth.issue_customer_verification(c)
             services.audit(
                 request.user,
                 "update",
@@ -762,6 +1148,8 @@ def customer_detail(request, pk):
                 before=before,
                 after={k: getattr(c, k) for k in fields},
             )
+        if code:
+            emails.send_customer_verification(c, code)
     tab = c.tabs.filter(closed_at__isnull=True).first()
     lines = services.unbilled_lines(c)
     docs = services.invoices_with_balance().filter(customer=c).select_related("customer")[:100]
