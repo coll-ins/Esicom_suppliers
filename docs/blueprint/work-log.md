@@ -1,0 +1,131 @@
+# Work log — Blueprint Version 3 execution
+
+## Source and workspace record
+
+| Item | Value |
+| --- | --- |
+| Specification | Esicom_Suppliers_Full_Step_by_Step_Build_Blueprint_Version_3.docx |
+| Blueprint version | 3 (15 December 2026), execution source of truth; Version 1 and Version 2 are superseded |
+| Extracted-text SHA-256 | `c061ef7d5a73e2509d28597b6aabf1d41275e0b44bd6d3e252544fac8c547391` |
+| Repository | `coll-ins/Esicom_suppliers` — `https://github.com/coll-ins/Esicom_suppliers.git` |
+| Workspace | `C:/Users/ADMIN/.freebuff/worktrees/644aa23e/Esicom_suppliers` (Git worktree of `C:/Users/ADMIN/Documents/Esicom_suppliers`) |
+| Working branch | `freebuff/use-esicom-repo-with-my-credentials` (based on `main` at `15bdbb6`) |
+| Base branch | `main` at `15bdbb6` (`origin/main`) |
+| Git identity | `coll-ins` / `mainacollins184@gmail.com` |
+| Registers | `docs/blueprint/requirements-register.md`, `docs/blueprint/gate-register.md`, `docs/blueprint/work-log.md` |
+| Execution date | 2026-12-15 |
+
+Pre-existing work found and left untouched:
+- Main checkout `C:/Users/ADMIN/Documents/Esicom_suppliers` is on `feature/phase-1-financial-integrity` (`e1ee8c1`) with many uncommitted modified files and untracked `docs/`, migrations `0005`/`0006` and `test_phase1_migration.py`. It was not modified, reset or stashed.
+- Local branches `feature/phase-0a-test-isolation` (`b131e7c`) and `feature/phase-0b-postgres-backup-restore` (`e1ee8c1`) exist and were not changed.
+- `feature/phase-1-financial-integrity` has two commits not on `main`: `1625234`, `e1ee8c1`.
+
+## Step tracker
+
+Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to start while an earlier step is NOT DONE.
+
+| Step | Title | Status | Blocker / note |
+| --- | --- | --- | --- |
+| 00 | Read complete specification and initialise work log | DONE | Commit `c3d156f` |
+| 01 | Repository pre-flight and preservation | DONE | Commit `c3d156f` |
+| 02 | Technical discovery and architecture decision record | NOT DONE | Blocked by open Gate G-18 (hosting and operating choices). Must not start while G-18 is open. |
+| 03 | Close implementation-blocking owner gates | NOT DONE | 30 gates (G-01 to G-30) are OPEN. Owner decisions are required. |
+| 04 | Requirements traceability and acceptance-test plan | NOT STARTED | Blocked: Step 03 NOT DONE |
+| 05 | Application configuration, environments and safe secrets | NOT STARTED | Blocked: Step 03 NOT DONE |
+| 06 | Database schema, constraints and migration baseline | NOT STARTED | Blocked: Step 03; G-30 |
+| 07 | Audit log, idempotency, document sequences and immutable records | NOT STARTED | Blocked: Step 03; G-16, G-25 |
+| 08 | Authentication, customer accounts and recovery | NOT STARTED | Blocked: Step 03; G-14, G-21 |
+| 09 | Role-based access control and approval workflow | NOT STARTED | Blocked: Step 03; G-09, G-10 |
+| 10 | Chart of accounts and accounting-period controls | NOT STARTED | Blocked: Step 03; G-02, G-03 |
+| 11 | Central journal posting service | NOT STARTED | Blocked: Step 03; G-02, G-03 |
+| 12 | Reversals, corrections and journal reconciliation | NOT STARTED | Blocked: Step 03 |
+| 13 | Product catalogue, unit rules and selling-price history | NOT STARTED | Blocked: Step 03; G-11 |
+| 14 | Supplier records and confidentiality | NOT STARTED | Blocked: Step 03; G-10 |
+| 15 | Purchasing and receipt of inventory | NOT STARTED | Blocked: Step 03; G-02, G-11, G-16 |
+| 16 | FIFO stock engine and concurrent stock protection | NOT STARTED | Blocked: Step 03; G-02, G-11 |
+| 17 | Stock events, internal use and stock loss | NOT STARTED | Blocked: Step 03 |
+| 18 | Customer profiles, credit eligibility and credit limits | NOT STARTED | Blocked: Step 03; G-12 |
+| 19 | Counter sales and walk-in checkout | NOT STARTED | Blocked: Step 03; G-07, G-11, G-16 |
+| 20 | Customer tabs and one-open-tab rule | NOT STARTED | Blocked: Step 03; G-07, G-11, G-27 |
+| 21 | Invoices, discounts, delivery lines and due dates | NOT STARTED | Blocked: Step 03; G-06, G-07, G-08, G-11, G-16, G-27 |
+| 22 | Manual payments, allocations and receipts | NOT STARTED | Blocked: Step 03; G-08, G-12, G-13, G-16, G-27 |
+| 23 | VAT line calculation, settings and tax snapshots | NOT STARTED | Blocked: Step 03; G-02, G-07 |
+| 24 | Customer portal account and catalogue visibility | NOT STARTED | Blocked: Step 03; G-01, G-12, G-21, G-30 |
+| 25 | Portal order placement and confirmation | NOT STARTED | Blocked: Step 03; G-01, G-06, G-11, G-12, G-16 |
+| 26 | Delivery planning, assignment and status transitions | NOT STARTED | Blocked: Step 03; G-05, G-11, G-15 |
+| 27 | Backorder procurement and customer commitment | NOT STARTED | Blocked: Step 03; G-11 |
+| 28 | Customer deposits and pre-delivery cancellation | NOT STARTED | Blocked: Step 03; G-03 |
+| 29 | Return request window and return-case creation | NOT STARTED | Blocked: Step 03; G-11, G-16, G-28 |
+| 30 | Return inspection and supplier issue | NOT STARTED | Blocked: Step 03; G-03, G-04, G-11 |
+| 31 | Credit notes and refund calculation | NOT STARTED | Blocked: Step 03; G-03, G-07, G-16 |
+| 32 | Refund execution and 24-hour deadline control | NOT STARTED | Blocked: Step 03; G-03 |
+| 33 | Branding request, design versions and file controls | NOT STARTED | Blocked: Step 03; G-11, G-22 |
+| 34 | Branding proposal, meetings, price lock and deposits | NOT STARTED | Blocked: Step 03; G-10, G-16 |
+| 35 | Branding production, WIP, delivery and cancellation | NOT STARTED | Blocked: Step 03; G-11 |
+| 36 | Expense entry and accounting | NOT STARTED | Blocked: Step 03; G-23 |
+| 37 | Daily, weekly and monthly reports and archive | NOT STARTED | Blocked: Step 03; G-08, G-20 |
+| 38 | KRA returns pack: Excel/CSV exports | NOT STARTED | Blocked: Step 03; G-02, G-07 |
+| 39 | Owner dashboard, alerts and operational queues | NOT STARTED | Blocked: Step 03; G-08, G-24 |
+| 40 | Email delivery, domain authentication and templates | NOT STARTED | Blocked: Step 03; G-18, G-24 |
+| 41 | Owner and admin management interface | NOT STARTED | Blocked: Step 03; G-09, G-10, G-25 |
+| 42 | Public website, customer portal, staff and delivery interfaces | NOT STARTED | Blocked: Step 03; G-15, G-29 |
+| 43 | Security and privacy audit | NOT STARTED | Blocked: Step 03; G-10, G-25 |
+| 44 | Automated regression, financial reconciliation and performance | NOT STARTED | Blocked: Step 03 |
+| 45 | Encrypted backups and disaster-recovery restoration | NOT STARTED | Blocked: Step 03; G-18, G-19, G-20 |
+| 46 | Staging deployment and production-readiness rehearsal | NOT STARTED | Blocked: Step 03; G-18 to G-20 |
+| 47 | Owner-led user acceptance testing (UAT) | NOT STARTED | Blocked: Step 03 |
+| 48 | Go-live preparation and opening balances | NOT STARTED | Blocked: Step 03; G-11, G-17, G-26, G-30 |
+| 49 | Production go-live and first-day controls | NOT STARTED | Blocked: Step 03 |
+| 50 | Post-go-live review and final operational handover | NOT STARTED | Blocked: Step 03 |
+
+## Step 00 — Read the complete specification and initialise the work log
+
+- **Step ID and title:** 00 — Read the complete specification and initialise the work log
+- **Status:** DONE
+- **Objective:** Read the full Version 3 blueprint, confirm it is the execution source of truth, and create the requirements register, gate register and work log without changing source code.
+- **Checks:**
+  - All eight parts and appendices A–D are present in the working copy: PASS. Read cover, Parts 1–8, Appendices A–D, revision log and final completion rule.
+  - Version 2 and Version 3 comparison recorded: PASS. Version 3 revision log marks Version 1 and Version 2 superseded; Version 3 is the execution source of truth; Part 2 carries forward the locked Version 2 rules.
+  - Every locked business rule mapped to at least one implementation step and one verification method: PASS. See `docs/blueprint/requirements-register.md` (IDs R-1.x, R-2.x-xx, R-4.x-xx, R-6.x, R-A.x, R-D.x).
+  - Every open decision recorded by gate ID: PASS. See `docs/blueprint/gate-register.md` (G-01 to G-30, all OPEN).
+  - Work log created with step ID, status, date, commit, test output and blocker: PASS. See this file.
+  - No code or database change made: PASS. Only documentation files added (`docs/blueprint/*`, `AGENTS.md`); no source, migration or database file changed.
+- **Evidence:** Blueprint extracted-text SHA-256 `c061ef7d5a73e2509d28597b6aabf1d41275e0b44bd6d3e252544fac8c547391`; registers in `docs/blueprint/`; `git diff --stat` after commit shows docs only.
+- **Files changed:** added `AGENTS.md`, `docs/blueprint/requirements-register.md`, `docs/blueprint/gate-register.md`, `docs/blueprint/work-log.md`.
+- **Migrations:** none.
+- **Issues:** none for Step 00. All 30 owner gates remain OPEN; that blocks Step 03.
+- **Second-pass review:** Re-read Step 00 in the blueprint. Re-ran the checks: all four files exist, every Part 2/Part 4 rule has an ID and step mapping, all 30 gate IDs are listed, no source file is changed. PASS.
+- **Commit:** `c3d156f`
+
+## Step 01 — Repository pre-flight and preservation
+
+- **Step ID and title:** 01 — Repository pre-flight and preservation
+- **Status:** DONE
+- **Objective:** Confirm the real repository, protect existing work, and record baseline test results without changing code.
+- **Checks:**
+  - Repository root and remote confirmed: PASS. Root `C:/Users/ADMIN/.freebuff/worktrees/644aa23e/Esicom_suppliers`; `origin` = `https://github.com/coll-ins/Esicom_suppliers.git`; `git ls-remote origin HEAD` returned `15bdbb6c1e118322d4f5db2346b60693d567187d` using the stored `coll-ins` credential.
+  - Current branch and working tree recorded: PASS. Branch `freebuff/use-esicom-repo-with-my-credentials` at `15bdbb6`; pre-existing untracked `AGENTS.md` only in this worktree.
+  - Existing user changes preserved: PASS. Main checkout changes on `feature/phase-1-financial-integrity` were listed and not touched (see top of this file).
+  - No database, migration, lockfile or configuration deleted or reset: PASS. No tracked file was modified or deleted.
+  - Baseline tests and current failures recorded without modifying code: PASS with recorded environment failures.
+- **Evidence:**
+  - `python frontend/build.py` — exit 0; `BUILD OK: 21 HTML pages and locally stored photography written`.
+  - `backend/.venv/Scripts/python.exe -m pytest -q` — exit 1; **164 passed, 8 failed** in 210.63s.
+    Failed (all WeasyPrint/Pango native library load errors on this Windows machine): `ledger/tests/test_api.py::test_cash_sale_with_receipt_over_api`, `ledger/tests/test_api.py::test_invoice_pdf_total_matches`, `ledger/tests/test_api.py::test_statement_pdf_and_email`, `ledger/tests/test_pdf.py::test_invoice_pdf_contains_correct_total`, `ledger/tests/test_pdf.py::test_receipt_shows_paid_mark_and_partial_amount`, `ledger/tests/test_pdf.py::test_void_mark`, `ledger/tests/test_services.py::test_reminder_dates_send_on_the_right_days` (fails in `send_reminder` → WeasyPrint import), `quotes/tests.py::FileSubmissionAPITests::test_word_can_be_converted_to_pdf`.
+  - `python manage.py check --settings=config.settings_test` — exit 0; `System check identified no issues (0 silenced).`
+  - `python manage.py makemigrations --check --dry-run --settings=config.settings_test` — exit 0; `No changes detected`.
+  - `python -m ruff check config/settings_test.py ledger/management/commands/move_database.py ledger/tests/test_test_isolation.py` — exit 0; `All checks passed!`
+  - `npm test` in `dashboard/` — exit 0; 2 files, **25 passed (25)**.
+  - `npm run lint` in `dashboard/` — exit 0; no findings.
+- **Files changed:** none in this step beyond the Step 00 registers.
+- **Migrations:** none.
+- **Issues:** 8 baseline backend test failures come from missing Pango system libraries for WeasyPrint on this Windows machine (per WeasyPrint's install error text). They are recorded as baseline failures and were not introduced by this step.
+- **Second-pass review:** Re-read Step 01 in the blueprint. Re-ran each check command from a fresh process; outputs match the record. Git status confirms no tracked source, migration, lockfile or configuration change. PASS.
+- **Commit:** `c3d156f`
+
+## Stop record
+
+Execution stops after Step 01 because:
+1. Step 02 is blocked by open Gate G-18 (hosting and operating choices).
+2. Step 03 requires every Part 3 gate (G-01 to G-30) to be explicitly closed by the owner in writing. None are closed yet.
+3. The blueprint forbids starting Step 04 or any later step while Step 03 is NOT DONE.
