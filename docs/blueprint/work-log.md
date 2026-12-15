@@ -273,4 +273,4 @@ Steps 00–04 DONE. All 30 gates closed. All requirements mapped. Next step is 0
 - **Migrations:** `0007_step08_auth` — adds `profile.mfa_enabled`, extends `profile.role` choices, adds customer account/verification fields, creates `two_step_code`; reversible and keeps existing rows.
 - **Issues:** none. Customer portal UI and ordering verification gate come in Steps 24–25; full RBAC matrix comes in Step 09.
 - **Second-pass review:** Re-read Step 08. Re-ran focused tests and checks from fresh processes: 13 passed, full suite with no new failures, no pending model changes, Django check clean, Ruff clean. PASS.
-- **Commit:** `SEE_COMMIT_08`
+- **Commit:** `eea4c75`
