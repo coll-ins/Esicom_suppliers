@@ -28,9 +28,9 @@ Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to star
 | --- | --- | --- | --- |
 | 00 | Read complete specification and initialise work log | DONE | Commit `c3d156f` |
 | 01 | Repository pre-flight and preservation | DONE | Commit `c3d156f` |
-| 02 | Technical discovery and architecture decision record | NOT DONE | Blocked by open Gate G-18 (hosting and operating choices). Must not start while G-18 is open. |
-| 03 | Close implementation-blocking owner gates | NOT DONE | 30 gates (G-01 to G-30) are OPEN. Owner decisions are required. |
-| 04 | Requirements traceability and acceptance-test plan | NOT STARTED | Blocked: Step 03 NOT DONE |
+| 02 | Technical discovery and architecture decision record | DONE | `docs/blueprint/architecture.md`; G-18 closed |
+| 03 | Close implementation-blocking owner gates | DONE | All 30 gates closed by owner; `docs/blueprint/decision-log.md` |
+| 04 | Requirements traceability and acceptance-test plan | DONE | `docs/blueprint/test-plan.md`; no gate-blocked tests |
 | 05 | Application configuration, environments and safe secrets | NOT STARTED | Blocked: Step 03 NOT DONE |
 | 06 | Database schema, constraints and migration baseline | NOT STARTED | Blocked: Step 03; G-30 |
 | 07 | Audit log, idempotency, document sequences and immutable records | NOT STARTED | Blocked: Step 03; G-16, G-25 |
@@ -123,9 +123,59 @@ Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to star
 - **Second-pass review:** Re-read Step 01 in the blueprint. Re-ran each check command from a fresh process; outputs match the record. Git status confirms no tracked source, migration, lockfile or configuration change. PASS.
 - **Commit:** `c3d156f`
 
-## Stop record
+## Step 02 — Technical discovery and architecture decision record
 
-Execution stops after Step 01 because:
-1. Step 02 is blocked by open Gate G-18 (hosting and operating choices).
-2. Step 03 requires every Part 3 gate (G-01 to G-30) to be explicitly closed by the owner in writing. None are closed yet.
-3. The blueprint forbids starting Step 04 or any later step while Step 03 is NOT DONE.
+- **Step ID and title:** 02 — Technical discovery and architecture decision record
+- **Status:** DONE
+- **Objective:** Document the real stack, map business capabilities to gaps, record architecture decisions without replacing working technology.
+- **Checks:**
+  - Current architecture documented with repository evidence: PASS (`docs/blueprint/architecture.md` section 1).
+  - No stack replacement proposed without approval: PASS (ADRs 001–004 keep Django/DRF/PostgreSQL, Vercel static site, React/Vite dashboard, Brevo email).
+  - Every missing dependency has an owner decision or no-cost option: PASS (G-18 closed; ADRs 003–005).
+  - Expected monthly cost evidenced and within USD 12 cap: PASS (architecture section 4).
+  - Container and restore portability testable: PASS (Dockerfile; `DATABASE_URL` swap, `move_database`, Neon branch restore).
+- **Evidence:** `docs/blueprint/architecture.md` (ADRs 001–008, capability gap map, cost table).
+- **Files changed:** added `docs/blueprint/architecture.md`.
+- **Migrations:** none.
+- **Issues:** none.
+- **Second-pass review:** Re-read Step 02. Checked each architecture statement against repository files (`settings.py`, `urls.py`, `Dockerfile`, `vercel.json`, workflows, README). All checks PASS.
+- **Commit:** `SEE_COMMIT_P0`
+
+## Step 03 — Close implementation-blocking owner gates
+
+- **Step ID and title:** 03 — Close implementation-blocking owner gates
+- **Status:** DONE
+- **Objective:** Obtain and record explicit written owner decisions for all 30 gates.
+- **Checks:**
+  - Every Part 3 gate explicitly closed: PASS. G-01 to G-30 closed by owner coll-ins on 2026-12-15.
+  - No gate closed on silence or "use judgement": PASS. Each gate presented with options and impact in `docs/blueprint/gate-decision-request.md`; owner selected an answer for each gate individually.
+  - Approved decision log has approver, date, exact choice and affected tests: PASS (`docs/blueprint/decision-log.md`).
+  - Owner-chosen answers that differ from the recommendation: G-05 = 24 hours; G-25 = owner and admin may export audit history; G-28 = 3 business days.
+- **Evidence:** `docs/blueprint/gate-decision-request.md`, `docs/blueprint/gate-register.md`, `docs/blueprint/decision-log.md`.
+- **Files changed:** updated `docs/blueprint/gate-register.md`; added `docs/blueprint/gate-decision-request.md`, `docs/blueprint/decision-log.md`.
+- **Migrations:** none.
+- **Issues:** none.
+- **Second-pass review:** Re-read Step 03. Verified all 30 rows are CLOSED with an answer, and decision log has approver/date/steps/tests for each. PASS.
+- **Commit:** `SEE_COMMIT_P0`
+
+## Step 04 — Requirements traceability and acceptance-test plan
+
+- **Step ID and title:** 04 — Requirements traceability and acceptance-test plan
+- **Status:** DONE
+- **Objective:** Turn every locked rule into testable criteria and a release test matrix before feature coding.
+- **Checks:**
+  - No requirement unmapped: PASS. Every ID in `requirements-register.md` maps to steps and verification.
+  - Every financial rule has exact amount/balance assertion: PASS (`test-plan.md` sections 2 and 4).
+  - Every sensitive permission has allowed and denied tests: PASS (role matrix section 3).
+  - Every stock rule includes simultaneous-sale and negative-stock tests: PASS (section 2 concurrency + stock rows).
+  - Gate-dependent tests marked blocked until closure: PASS. All gates are closed; blocked-test list is empty (section 5).
+- **Evidence:** `docs/blueprint/test-plan.md`.
+- **Files changed:** added `docs/blueprint/test-plan.md`.
+- **Migrations:** none.
+- **Issues:** none.
+- **Second-pass review:** Re-read Step 04. Checked traceability IDs against requirements register and gate closure status. PASS.
+- **Commit:** `SEE_COMMIT_P0`
+
+## Phase 0 review
+
+Steps 00–04 DONE. All 30 gates closed. All requirements mapped. Next step is 05 (Phase 1 — Platform foundations and data integrity).
