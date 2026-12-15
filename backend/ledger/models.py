@@ -18,12 +18,16 @@ USER = settings.AUTH_USER_MODEL
 
 class Role(models.TextChoices):
     OWNER = "owner", "Owner"
+    ADMIN = "admin", "Admin"
     STAFF = "staff", "Staff"
+    DELIVERY = "delivery", "Delivery person"
 
 
 class Profile(models.Model):
     user = models.OneToOneField(USER, on_delete=models.CASCADE, related_name="ledger_profile")
     role = models.CharField(max_length=10, choices=Role.choices, default=Role.STAFF)
+    # Optional email-code two-step for owner/admin only (G-14).
+    mfa_enabled = models.BooleanField(default=False)
     # Bumped by "Log out everywhere"; sessions carrying an older number are rejected.
     session_version = models.PositiveIntegerField(default=0)
 
@@ -50,6 +54,24 @@ class PasswordResetCode(models.Model):
     attempts = models.PositiveSmallIntegerField(default=0)
     used = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class TwoStepCode(models.Model):
+    class Purpose(models.TextChoices):
+        LOGIN = "login", "Login"
+        ENABLE = "enable", "Enable two-step"
+        RECOVER = "recover", "Owner recovery"
+
+    user = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="two_step_codes")
+    purpose = models.CharField(max_length=10, choices=Purpose.choices)
+    code_hash = models.CharField(max_length=128)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    used = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
 
 
 class BusinessSettings(models.Model):
@@ -92,6 +114,14 @@ class Customer(models.Model):
     payment_terms_days = models.PositiveSmallIntegerField(null=True, blank=True)
     is_walk_in = models.BooleanField(default=False)
     active = models.BooleanField(default=True)
+    # Step 08: optional portal login link and email verification (G-21).
+    account_user = models.OneToOneField(
+        USER, null=True, blank=True, on_delete=models.PROTECT, related_name="customer_account"
+    )
+    email_verified_at = models.DateTimeField(null=True, blank=True)
+    verification_code_hash = models.CharField(max_length=128, blank=True)
+    verification_expires_at = models.DateTimeField(null=True, blank=True)
+    verification_attempts = models.PositiveSmallIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

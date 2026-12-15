@@ -34,7 +34,7 @@ Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to star
 | 05 | Application configuration, environments and safe secrets | DONE | Commit `315c598` |
 | 06 | Database schema, constraints and migration baseline | DONE | `docs/blueprint/step06-schema.md`; migration `0005_blueprint_schema` |
 | 07 | Audit log, idempotency, document sequences and immutable records | DONE | `docs/blueprint/step07-controls.md`; migration `0006_step07_controls` |
-| 08 | Authentication, customer accounts and recovery | NOT STARTED | Blocked: Step 03; G-14, G-21 |
+| 08 | Authentication, customer accounts and recovery | DONE | `docs/blueprint/step08-auth.md`; migration `0007_step08_auth` |
 | 09 | Role-based access control and approval workflow | NOT STARTED | Blocked: Step 03; G-09, G-10 |
 | 10 | Chart of accounts and accounting-period controls | NOT STARTED | Blocked: Step 03; G-02, G-03 |
 | 11 | Central journal posting service | NOT STARTED | Blocked: Step 03; G-02, G-03 |
@@ -250,3 +250,27 @@ Steps 00–04 DONE. All 30 gates closed. All requirements mapped. Next step is 0
 - **Issues:** G-25 audit export is still owner-only at the API now; admin role and shared export come with Steps 09, 41 and 43.
 - **Second-pass review:** Re-read Step 07. Re-ran focused tests and checks from fresh processes: 11 passed, no pending model changes, Django check clean, Ruff clean. PASS.
 - **Commit:** `be2c0c6`
+
+## Step 08 — Authentication, customer accounts and recovery
+
+- **Step ID and title:** 08 — Authentication, customer accounts and recovery
+- **Status:** DONE
+- **Objective:** Provide secure email/password login and recovery for owner, admin, staff, delivery people and customers, with invitation accounts, customer signup/verification per G-21, optional email-code two-step for owner/admin per G-14, and no self-assigned internal roles.
+- **Checks:**
+  - Correct users can log in and log out: PASS. Owner, admin, staff and delivery users log in and log out; customers log in and log out through portal endpoints; invitees set a password through a one-time code and then log in.
+  - Invalid credentials do not reveal whether an account exists: PASS. Existing and unknown emails get the same wrong-password message; reset and recovery requests return generic responses.
+  - Password reset tokens expire and cannot be reused: PASS. 15-minute reset codes reject expiry, wrong codes and reuse; invitation and reset flows tested.
+  - Customer verification matches G-21: PASS. Customer signup requires a 6-digit email code before `email_verified_at` is set; duplicate emails are rejected on signup, create and edit; staff email edits are audited with before/after values; editing email clears verification and sends a new code; owner resolves duplicates by changing the first email.
+  - Owner/admin optional MFA behaves exactly as approved: PASS. Email-code two-step is optional for owner/admin only; staff/customer get 403; login returns `mfa_required` until verify; codes expire, fail after wrong attempts and cannot be reused; owner resets admin two-step; owner recovers own account by email code; disable needs the password.
+  - No user can self-assign an internal role: PASS. Customer signup rejects a `role` field and creates no `Profile`; customers cannot reach dashboard or MFA endpoints; only the owner can create internal accounts; `owner` cannot be created through the users endpoint.
+- **Evidence:** `docs/blueprint/step08-auth.md`; tests in `backend/ledger/tests/test_step08_auth.py`; migration `backend/ledger/migrations/0007_step08_auth.py`.
+  - `python -m pytest -q ledger/tests/test_step08_auth.py` — exit 0; **13 passed** (59.78s).
+  - `python -m pytest -q` — **211 passed, 8 failed** in 295.09s; the 8 failures are the same baseline WeasyPrint/Pango (`libgobject-2.0-0`) failures recorded in Step 01. No new failures.
+  - `python manage.py makemigrations --check --dry-run --settings=config.settings_test` — exit 0; `No changes detected`.
+  - `python manage.py check --settings=config.settings_test` — `System check identified no issues (0 silenced).`
+  - `python -m ruff check` on changed ledger files — `All checks passed!`.
+- **Files changed:** added `backend/ledger/migrations/0007_step08_auth.py`, `backend/ledger/tests/test_step08_auth.py`, `docs/blueprint/step08-auth.md`; changed `backend/ledger/models.py`, `backend/ledger/auth.py`, `backend/ledger/emails.py`, `backend/ledger/api.py`, `backend/ledger/urls.py`, `backend/ledger/tests/test_api.py` (public endpoint allow-list).
+- **Migrations:** `0007_step08_auth` — adds `profile.mfa_enabled`, extends `profile.role` choices, adds customer account/verification fields, creates `two_step_code`; reversible and keeps existing rows.
+- **Issues:** none. Customer portal UI and ordering verification gate come in Steps 24–25; full RBAC matrix comes in Step 09.
+- **Second-pass review:** Re-read Step 08. Re-ran focused tests and checks from fresh processes: 13 passed, full suite with no new failures, no pending model changes, Django check clean, Ruff clean. PASS.
+- **Commit:** `SEE_COMMIT_08`

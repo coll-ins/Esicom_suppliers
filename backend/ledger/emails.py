@@ -94,10 +94,45 @@ def send_reminder(invoice, kind: str, balance: int) -> bool:
 
 def send_reset_code(user, code: str) -> bool:
     body = (
-        f"Your Esicom dashboard password reset code is {code}.\n\n"
+        f"Your Esicom account password reset code is {code}.\n\n"
         "It works once and expires in 15 minutes. If you did not ask for it, ignore this email."
     )
     return _send("Your Esicom password reset code", body, [user.email])
+
+
+def send_invitation(user, code: str, role_label: str) -> bool:
+    body = (
+        f"You have been added to the Esicom dashboard as {role_label}.\n\n"
+        f"Set your password with this 6-digit code: {code}\n\n"
+        "The code works once and expires in 15 minutes. If you did not expect this, ignore this email."
+    )
+    return _send("You are invited to the Esicom dashboard", body, [user.email])
+
+
+def send_two_step_code(user, code: str, purpose: str) -> bool:
+    if purpose == "enable":
+        subject = "Your Esicom two-step setup code"
+        lead = "Use this code to turn on two-step login for your Esicom account."
+    elif purpose == "recover":
+        subject = "Your Esicom owner recovery code"
+        lead = "Use this code to recover the owner account and turn off two-step login."
+    else:
+        subject = "Your Esicom login code"
+        lead = "Use this code to finish logging in to the Esicom dashboard."
+    body = (
+        f"{lead}\n\nCode: {code}\n\n"
+        "It works once and expires in 10 minutes. If you did not ask for it, ignore this email "
+        "and change your password."
+    )
+    return _send(subject, body, [user.email])
+
+
+def send_customer_verification(customer, code: str) -> bool:
+    body = (
+        f"Dear {customer.name},\n\nYour Esicom customer account verification code is {code}.\n\n"
+        "It expires in 15 minutes. Enter it before you place an order."
+    )
+    return _send("Verify your Esicom customer email", body, [customer.email])
 
 
 def send_statement(customer, pdf: bytes, period: str) -> bool:
