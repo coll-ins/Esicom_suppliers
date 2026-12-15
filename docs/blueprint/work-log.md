@@ -224,4 +224,4 @@ Steps 00–04 DONE. All 30 gates closed. All requirements mapped. Next step is 0
 - **Migrations:** `0005_blueprint_schema` — forward PASS, reverse PASS, re-forward PASS on disposable test database; existing row counts 1 customer/1 product preserved before/after.
 - **Issues:** none. Migration test ran on disposable SQLite test database; PostgreSQL CI will run the same migration on push.
 - **Second-pass review:** Re-read Step 06. Re-ran tests and migration checks from fresh processes: 14 passed, no pending model changes, Django check clean, Ruff clean. PASS.
-- **Commit:** `SEE_COMMIT_06`
+- **Commit:** `87d6198`
