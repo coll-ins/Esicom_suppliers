@@ -44,6 +44,36 @@ class LedgerSessionAuthentication(SessionAuthentication):
         return result
 
 
+class PortalSessionAuthentication(SessionAuthentication):
+    """Session auth for portal customers (no ledger_profile) and internal users."""
+
+    def authenticate(self, request):
+        result = super().authenticate(request)
+        if result is None:
+            return None
+        user = result[0]
+        profile = Profile.objects.filter(user=user).first()
+        if profile is not None:
+            if request._request.session.get(SESSION_KEY) != profile.session_version:
+                logout(request._request)
+                return None
+            return result
+        if Customer.objects.filter(account_user=user, is_walk_in=False).exists():
+            return result
+        logout(request._request)
+        return None
+
+
+class IsCustomerAccount(BasePermission):
+    message = "Log in with a customer account to do this."
+
+    def has_permission(self, request, view):
+        user = request.user
+        if not (user and user.is_authenticated) or hasattr(user, "ledger_profile"):
+            return False
+        return Customer.objects.filter(account_user=user, is_walk_in=False).exists()
+
+
 class IsLedgerUser(BasePermission):
     message = "Log in to continue."
 

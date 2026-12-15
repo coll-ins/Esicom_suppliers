@@ -66,8 +66,8 @@ def test_staff_never_sees_cost(owner, staff_client, paper):
     assert "cost_price" not in detail and all("unit_cost" not in m for m in detail["movements"])
     r = post(staff_client, "/api/ledger/products/", {"name": "Pens", "price": 20, "cost_price": 10})
     assert r.status_code == 400 and "owner" in r.json()["detail"]
-    r = staff_client.get("/api/ledger/reports/money/")
-    assert "stock_bought" not in r.json()
+    # Step 09: staff have no access to company reports, including the money report.
+    assert staff_client.get("/api/ledger/reports/money/").status_code == 403
 
 
 def test_owner_sees_cost(owner_client, paper):
@@ -515,7 +515,11 @@ def test_staff_cannot_set_pack_cost(staff_client, owner):
 
 def test_sale_has_no_vat_unless_customer_asks_for_it(staff_client, paper):
     def sale(amount, **extra):
-        body = {"walk_in": True, "items": [{"product_id": paper.pk, "qty": 1}], "paid_now": {"amount": amount, "method": "cash"}}
+        body = {
+            "walk_in": True,
+            "items": [{"product_id": paper.pk, "qty": 1}],
+            "paid_now": {"amount": amount, "method": "cash"},
+        }
         r = post(staff_client, "/api/ledger/sales/", {**body, **extra})
         assert r.status_code == 201, r.content
         return r.json()["invoice"]

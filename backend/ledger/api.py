@@ -21,6 +21,7 @@ from django.db.models import Count, Q, Sum
 from django.db.models.functions import Coalesce
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework.authentication import CSRFCheck
 from rest_framework.decorators import (
@@ -28,13 +29,22 @@ from rest_framework.decorators import (
     authentication_classes,
     permission_classes,
 )
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.response import Response
 
 from quotes.models import FileSubmission, QuoteRequest
 
-from . import auth, emails, pdf, services
-from .auth import IsLedgerUser, IsOwner, IsOwnerOrAdmin, is_owner
+from . import auth, emails, pdf, permissions, services
+from .auth import (
+    IsCustomerAccount,
+    IsLedgerUser,
+    IsOwner,
+    IsOwnerOrAdmin,
+    PortalSessionAuthentication,
+    is_admin_or_owner,
+    is_owner,
+)
+from .blueprint_models import ApprovalRequest, ReturnLine, SalesOrder, StockEvent
 from .models import (
     Alert,
     AuditLog,
@@ -77,8 +87,22 @@ def handles_errors(fn):
     return wrapper
 
 
-def ledger_view(methods, owner_only=False, admin_only=False):
-    """api_view + login required (+ owner or owner/admin) + plain-English errors."""
+class HasLedgerPermission(BasePermission):
+    """Checks one database-backed role permission (Step 09)."""
+
+    message = "Your role cannot do this."
+    codename = ""
+
+    def has_permission(self, request, view):
+        return permissions.has_permission(request.user, self.codename)
+
+
+def require_permission(codename: str):
+    return type("RequirePermission", (HasLedgerPermission,), {"codename": codename})
+
+
+def ledger_view(methods, owner_only=False, admin_only=False, perm=None):
+    """api_view + login required (+ owner/admin/role permission) + plain-English errors."""
 
     def deco(fn):
         fn = handles_errors(fn)
@@ -86,6 +110,8 @@ def ledger_view(methods, owner_only=False, admin_only=False):
             perms = [IsOwner]
         elif admin_only:
             perms = [IsOwnerOrAdmin]
+        elif perm:
+            perms = [require_permission(perm)]
         else:
             perms = [IsLedgerUser]
         fn = permission_classes(perms)(fn)
@@ -215,13 +241,16 @@ def pdf_response(content: bytes, filename: str, inline=True) -> HttpResponse:
 
 
 def user_json(u):
+    profile = getattr(u, "ledger_profile", None)
+    role = profile.role if profile else permissions.role_of(u) or ""
     return {
         "id": u.pk,
         "name": u.get_full_name() or u.email,
         "email": u.email,
-        "role": u.ledger_profile.role,
-        "mfa_enabled": u.ledger_profile.mfa_enabled,
+        "role": role,
+        "mfa_enabled": bool(profile and profile.mfa_enabled),
         "active": u.is_active,
+        "permissions": permissions.permissions_for(u),
     }
 
 
@@ -786,6 +815,7 @@ def customer_signup(request):
     with transaction.atomic():
         user.set_password(password)
         user.save()
+        permissions.assign_role(user, "customer")
         customer = Customer.objects.create(
             name=name,
             email=email,
@@ -900,6 +930,7 @@ def customer_login(request):
             "email": customer.email,
             "role": "customer",
             "email_verified": bool(customer.email_verified_at),
+            "permissions": permissions.permissions_for(user),
         }
     )
 
@@ -952,6 +983,7 @@ def users(request):
             user.set_password(password)
         user.save()
         profile = Profile.objects.create(user=user, role=role)
+        permissions.assign_role(user, role)
         services.audit(
             request.user,
             "invite" if invite else "create",
@@ -1096,7 +1128,7 @@ def settings_view(request):
 # ---------- customers ----------
 
 
-@ledger_view(["GET", "POST"])
+@ledger_view(["GET", "POST"], perm="sale.record")
 def customers(request):
     if request.method == "POST":
         fields = parse_customer_fields(body(request), owner=is_owner(request.user))
@@ -1113,7 +1145,7 @@ def customers(request):
     return Response([customer_json(c, balance=balances[c.pk]) for c in rows])
 
 
-@ledger_view(["GET", "PATCH"])
+@ledger_view(["GET", "PATCH"], perm="sale.record")
 def customer_detail(request, pk):
     c = get_object_or_404(Customer, pk=pk)
     if request.method == "PATCH":
@@ -1186,21 +1218,21 @@ def customer_detail(request, pk):
     )
 
 
-@ledger_view(["POST"])
+@ledger_view(["POST"], perm="sale.record")
 def tab_bill(request, pk):
     c = get_object_or_404(Customer, pk=pk)
     invoice = services.bill_tab(request.user, c, close=False)
     return Response(document_json(invoice, detail=True), status=201)
 
 
-@ledger_view(["POST"])
+@ledger_view(["POST"], perm="sale.record")
 def tab_close(request, pk):
     c = get_object_or_404(Customer, pk=pk)
     invoice = services.bill_tab(request.user, c, close=True)
     return Response({"invoice": document_json(invoice, detail=True) if invoice else None})
 
 
-@ledger_view(["POST"])
+@ledger_view(["POST"], perm="sale.record")
 def tab_line_remove(request, pk):
     line = get_object_or_404(SaleLine, pk=pk)
     services._can_void(request.user)
@@ -1209,7 +1241,7 @@ def tab_line_remove(request, pk):
     return Response({"ok": True})
 
 
-@ledger_view(["POST"])
+@ledger_view(["POST"], perm="sale.record")
 def statement(request, pk):
     c = get_object_or_404(Customer, pk=pk)
     data = body(request)
@@ -1244,7 +1276,11 @@ def refund(request, pk):
 def _owner_only_product_fields(data, request):
     if "cost_price" in data and not is_owner(request.user):
         raise ValueError("Only the owner can see or set cost prices.")
-    if "vat_exempt" in data and not (is_owner(request.user) or BusinessSettings.load().staff_can_set_vat_exempt):
+    if "vat_exempt" in data and not (
+        is_owner(request.user)
+        or is_admin_or_owner(request.user)
+        or BusinessSettings.load().staff_can_set_vat_exempt
+    ):
         raise ValueError("Only the owner can set VAT exempt. The owner can allow staff in Settings.")
 
 
@@ -1280,10 +1316,12 @@ def _name_taken(name, exclude=None) -> bool:
     return qs.exists()
 
 
-@ledger_view(["GET", "POST"])
+@ledger_view(["GET", "POST"], perm="sale.record")
 def products(request):
-    owner = is_owner(request.user)
+    can_cost = permissions.has_permission(request.user, "cost.view")
     if request.method == "POST":
+        if not permissions.has_permission(request.user, "price.change"):
+            raise ValueError("Only the owner can add products and set the selling price.")
         data = body(request)
         _owner_only_product_fields(data, request)
         fields = parse_product_fields(data)
@@ -1291,7 +1329,7 @@ def products(request):
             raise ValueError("A product with this name already exists.")
         opening = whole_qty(data.get("opening_qty", 0), "Starting stock", minimum=0)
         p = services.add_product(request.user, opening_qty=opening, **fields)
-        return Response(product_json(p, opening, owner), status=201)
+        return Response(product_json(p, opening, can_cost), status=201)
     qs = Product.objects.all()
     q = request.query_params.get("q", "").strip()
     if q:
@@ -1299,15 +1337,19 @@ def products(request):
     qs = qs.filter(active=request.query_params.get("active", "1") != "0")
     rows = list(qs[:500])
     levels = services.stock_levels([p.pk for p in rows])
-    return Response([product_json(p, levels[p.pk], owner) for p in rows])
+    return Response([product_json(p, levels[p.pk], can_cost) for p in rows])
 
 
-@ledger_view(["GET", "PATCH"])
+@ledger_view(["GET", "PATCH"], perm="sale.record")
 def product_detail(request, pk):
     p = get_object_or_404(Product, pk=pk)
-    owner = is_owner(request.user)
+    can_cost = permissions.has_permission(request.user, "cost.view")
     if request.method == "PATCH":
         data = body(request)
+        if "price" in data and not permissions.has_permission(request.user, "price.change"):
+            raise ValueError("Only the owner can change the selling price.")
+        if not is_admin_or_owner(request.user) and set(data) - {"vat_exempt"}:
+            raise ValueError("Only the owner or admin can edit product details.")
         _owner_only_product_fields(data, request)
         if "opening_qty" in data or "on_hand" in data:
             raise ValueError("Stock is never edited directly. Use Receive or Take out.")
@@ -1331,7 +1373,7 @@ def product_detail(request, pk):
     moves = p.movements.select_related("created_by")[:100]
     return Response(
         {
-            **product_json(p, p.on_hand(), owner),
+            **product_json(p, p.on_hand(), can_cost),
             "movements": [
                 {
                     "id": m.pk,
@@ -1341,7 +1383,7 @@ def product_detail(request, pk):
                     "note": m.note,
                     "at": m.created_at,
                     "by": m.created_by.get_full_name() or m.created_by.email if m.created_by else "",
-                    **({"unit_cost": m.unit_cost} if owner else {}),
+                    **({"unit_cost": m.unit_cost} if can_cost else {}),
                 }
                 for m in moves
             ],
@@ -1349,7 +1391,7 @@ def product_detail(request, pk):
     )
 
 
-@ledger_view(["POST"])
+@ledger_view(["POST"], perm="stock.receive")
 def product_receive(request, pk):
     """Stock arrives either loose (qty in units) or, if the product has a pack size, by the pack
     (e.g. "2 boxes") — the pack count and its cost are converted to units automatically, so nobody
@@ -1376,20 +1418,29 @@ def product_receive(request, pk):
     note = clean_text(data.get("note"), "Note", max_len=200)
     note = f"{note_prefix}: {note}" if note_prefix and note else note_prefix or note
     services.receive_stock(request.user, p, qty, unit_cost, note)
-    return Response(product_json(p, p.on_hand(), is_owner(request.user)))
+    return Response(product_json(p, p.on_hand(), permissions.has_permission(request.user, "cost.view")))
 
 
-@ledger_view(["POST"])
+@ledger_view(["POST"], perm="stock.event.create")
 def product_take_out(request, pk):
     p = get_object_or_404(Product, pk=pk)
     data = body(request)
     qty = whole_qty(data.get("qty"), "Quantity to take out")
     reason = clean_text(data.get("reason"), "Reason", min_len=3, max_len=200)
-    services.take_out_stock(request.user, p, qty, reason)
-    return Response(product_json(p, p.on_hand(), is_owner(request.user)))
+    event, approval = services.create_stock_event(
+        request.user, p, StockEvent.Kind.BUSINESS_USE, qty, reason
+    )
+    return Response(
+        {
+            **product_json(p, p.on_hand(), permissions.has_permission(request.user, "cost.view")),
+            "pending_approval": event.status == StockEvent.Status.PENDING,
+            "stock_event_id": event.pk,
+            "approval_id": approval.pk if approval else None,
+        }
+    )
 
 
-@ledger_view(["GET"])
+@ledger_view(["GET"], perm="stock.view")
 def buy_list(request):
     since = services.today() - timedelta(days=90)
     sold = dict(
@@ -1435,7 +1486,7 @@ def buy_list(request):
 # ---------- sales, quotations, documents ----------
 
 
-@ledger_view(["POST"])
+@ledger_view(["POST"], perm="sale.record")
 def sales(request):
     data = body(request)
     items = parse_items(data.get("items"), can_exempt=can_set_exempt(request.user), with_vat=flag(data.get("with_vat")))
@@ -1462,7 +1513,7 @@ def sales(request):
     return once(request, make)
 
 
-@ledger_view(["POST"])
+@ledger_view(["POST"], perm="sale.record")
 def quotations(request):
     data = body(request)
     items = parse_items(data.get("items"), can_exempt=can_set_exempt(request.user), with_vat=flag(data.get("with_vat")))
@@ -1478,7 +1529,7 @@ def quotations(request):
     return Response(document_json(qtn, detail=True), status=201)
 
 
-@ledger_view(["GET"])
+@ledger_view(["GET"], perm="sale.record")
 def documents(request):
     qp = request.query_params
     qs = services.documents_with_balance()
@@ -1515,12 +1566,12 @@ def _doc(pk):
     return get_object_or_404(Document.objects.select_related("customer", "related", "payment"), pk=pk)
 
 
-@ledger_view(["GET"])
+@ledger_view(["GET"], perm="sale.record")
 def document_detail(request, pk):
     return Response(document_json(_doc(pk), detail=True))
 
 
-@ledger_view(["GET"])
+@ledger_view(["GET"], perm="sale.record")
 def document_pdf(request, pk):
     d = _doc(pk)
     try:
@@ -1531,14 +1582,14 @@ def document_pdf(request, pk):
     return pdf_response(content, f"{d.number}.pdf", inline=request.query_params.get("download") != "1")
 
 
-@ledger_view(["POST"])
+@ledger_view(["POST"], perm="document.void")
 def document_void(request, pk):
     reason = clean_text(body(request).get("reason"), "Reason", min_len=3, max_len=200)
     services.void_document(request.user, _doc(pk), reason)
     return Response(document_json(_doc(pk), detail=True))
 
 
-@ledger_view(["POST"])
+@ledger_view(["POST"], perm="sale.record")
 def document_email(request, pk):
     d = _doc(pk)
     to = str(body(request).get("to") or d.customer.email).strip()
@@ -1552,7 +1603,7 @@ def document_email(request, pk):
     return Response({"detail": f"{d.number} emailed to {to}."})
 
 
-@ledger_view(["POST"])
+@ledger_view(["POST"], perm="document.void")
 def document_credit_note(request, pk):
     d = _doc(pk)
     if d.doc_type != DocType.INVOICE:
@@ -1581,14 +1632,14 @@ def document_credit_note(request, pk):
     return Response(document_json(cn, detail=True), status=201)
 
 
-@ledger_view(["POST"])
+@ledger_view(["POST"], perm="sale.record")
 def document_convert(request, pk):
     d = _doc(pk)
     result = services.convert_quotation(request.user, d)
     return Response(document_json(result.invoice, detail=True), status=201)
 
 
-@ledger_view(["PATCH"])
+@ledger_view(["PATCH"], perm="sale.record")
 def document_update(request, pk):
     """Only fields that do not change money: eTIMS number, and part-payment permission (owner)."""
     d = _doc(pk)
@@ -1622,7 +1673,7 @@ def document_update(request, pk):
 # ---------- payments ----------
 
 
-@ledger_view(["GET", "POST"])
+@ledger_view(["GET", "POST"], perm="payment.record")
 def payments(request):
     if request.method == "POST":
         data = body(request)
@@ -1668,14 +1719,14 @@ def payments(request):
     return Response([payment_json(p) for p in qs[:300]])
 
 
-@ledger_view(["POST"])
+@ledger_view(["POST"], perm="payment.record")
 def payment_receipt(request, pk):
     p = get_object_or_404(Payment, pk=pk)
     receipt = services.make_receipt(request.user, p)
     return Response(document_json(receipt, detail=True), status=201)
 
 
-@ledger_view(["POST"])
+@ledger_view(["POST"], perm="document.void")
 def payment_void(request, pk):
     services._can_void(request.user)
     p = get_object_or_404(Payment, pk=pk)
@@ -1688,7 +1739,7 @@ def payment_void(request, pk):
 # ---------- reports ----------
 
 
-@ledger_view(["GET"])
+@ledger_view(["GET"], perm="report.view")
 def home(request):
     t = services.today()
     received = Payment.objects.filter(void=False, received_on=t).exclude(method=Payment.Method.CREDIT_NOTE)
@@ -1722,7 +1773,7 @@ def home(request):
     )
 
 
-@ledger_view(["GET"])
+@ledger_view(["GET"], perm="report.view")
 def report_money(request):
     start, end = period(request)
     pays = Payment.objects.filter(void=False, received_on__range=(start, end)).exclude(
@@ -1752,7 +1803,7 @@ def report_money(request):
     return Response(data)
 
 
-@ledger_view(["GET"])
+@ledger_view(["GET"], perm="report.view")
 def report_aging(request):
     t = services.today()
     buckets = {"0-30": 0, "31-60": 0, "61-90": 0, "90+": 0}
@@ -1780,7 +1831,7 @@ def _billed_lines(start, end):
     return SaleLine.objects.filter(invoice__void=False, invoice__issued_on__range=(start, end), voided=False)
 
 
-@ledger_view(["GET"])
+@ledger_view(["GET"], perm="report.view")
 def report_sales(request):
     start, end = period(request)
     invs = Document.objects.filter(doc_type=DocType.INVOICE, void=False, issued_on__range=(start, end))
@@ -1809,7 +1860,7 @@ def report_sales(request):
     )
 
 
-@ledger_view(["GET"], owner_only=True)
+@ledger_view(["GET"], perm="report.profit")
 def report_profit(request):
     start, end = period(request)
     rows, revenue, cost, unknown = {}, 0, 0, 0
@@ -1841,7 +1892,7 @@ def report_profit(request):
     )
 
 
-@ledger_view(["GET"])
+@ledger_view(["GET"], perm="report.view")
 def report_vat(request):
     year = int(request.query_params.get("year") or services.today().year)
     months = {m: {"month": m, "taxable": 0, "exempt": 0, "vat": 0} for m in range(1, 13)}
@@ -1864,7 +1915,7 @@ def report_vat(request):
 # ---------- alerts, leads, uploads, QR, audit ----------
 
 
-@ledger_view(["GET"])
+@ledger_view(["GET"], perm="report.view")
 def alerts(request):
     return Response(
         [
@@ -1874,7 +1925,7 @@ def alerts(request):
     )
 
 
-@ledger_view(["POST"])
+@ledger_view(["POST"], perm="report.view")
 def alert_resolve(request, pk):
     Alert.objects.filter(pk=pk).update(resolved=True)
     return Response({"ok": True})
@@ -1895,7 +1946,7 @@ def lead_json(q):
     }
 
 
-@ledger_view(["GET"])
+@ledger_view(["GET"], perm="sale.record")
 def leads(request):
     qs = QuoteRequest.objects.all()
     if request.query_params.get("status"):
@@ -1903,7 +1954,7 @@ def leads(request):
     return Response([lead_json(q) for q in qs[:300]])
 
 
-@ledger_view(["PATCH"])
+@ledger_view(["PATCH"], perm="sale.record")
 def lead_detail(request, pk):
     q = get_object_or_404(QuoteRequest, pk=pk)
     status = body(request).get("status")
@@ -1925,7 +1976,7 @@ def lead_detail(request, pk):
     return Response(lead_json(q))
 
 
-@ledger_view(["GET"])
+@ledger_view(["GET"], perm="sale.record")
 def uploads(request):
     from pathlib import Path
 
@@ -1946,7 +1997,7 @@ def uploads(request):
     )
 
 
-@ledger_view(["GET"])
+@ledger_view(["GET"], perm="sale.record")
 def upload_file(request, pk, kind):
     from quotes.views import _file_response
 
@@ -1964,7 +2015,7 @@ def upload_page_url() -> str:
     return f"{settings.ESICOM_PUBLIC_SITE_URL.rstrip('/')}/upload/"
 
 
-@ledger_view(["GET"])
+@ledger_view(["GET"], perm="sale.record")
 def qr_code(request):
     qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=12, border=4)
     qr.add_data(upload_page_url())
@@ -1977,12 +2028,12 @@ def qr_code(request):
     return resp
 
 
-@ledger_view(["GET"])
+@ledger_view(["GET"], perm="sale.record")
 def qr_info(request):
     return Response({"url": upload_page_url()})
 
 
-@ledger_view(["GET"], owner_only=True)
+@ledger_view(["GET"], perm="audit.view")
 def audit_log(request):
     qs = AuditLog.objects.select_related("user")
     if request.query_params.get("q"):
@@ -2005,4 +2056,228 @@ def audit_log(request):
             }
             for a in qs[:500]
         ]
+    )
+
+
+# ---------- role permissions, approvals, deliveries and portal scope (Step 09) ----------
+
+
+@ledger_view(["GET"], owner_only=True)
+def permission_matrix(request):
+    matrix = permissions.role_permissions()
+    return Response(
+        {
+            "roles": [
+                {
+                    "name": name,
+                    "label": label,
+                    "description": description,
+                    "permissions": sorted(matrix.get(name, set())),
+                }
+                for name, (label, description) in permissions.ROLE_DEFINITIONS.items()
+            ],
+            "permissions": [
+                {"codename": code, "name": name, "description": description}
+                for code, (name, description) in permissions.PERMISSIONS.items()
+            ],
+        }
+    )
+
+
+def stock_event_json(event):
+    approval = ApprovalRequest.objects.filter(
+        source_type="stock_event", source_id=str(event.pk)
+    ).first()
+    return {
+        "id": event.pk,
+        "product": {"id": event.product_id, "name": event.product.name},
+        "kind": event.kind,
+        "kind_label": event.get_kind_display(),
+        "quantity": event.quantity,
+        "status": event.status,
+        "note": event.note,
+        "reason": event.reason,
+        "occurred_at": event.occurred_at,
+        "recorded_at": event.recorded_at,
+        "requested_by": event.requested_by.email if event.requested_by else None,
+        "decided_by": event.decided_by.email if event.decided_by else None,
+        "decided_at": event.decided_at,
+        "approval_id": approval.pk if approval else None,
+        "approval_status": approval.status if approval else None,
+    }
+
+
+def approval_json(approval):
+    return {
+        "id": approval.pk,
+        "type": approval.type,
+        "source_type": approval.source_type,
+        "source_id": approval.source_id,
+        "status": approval.status,
+        "requested_by": approval.requested_by.email if approval.requested_by else None,
+        "decided_by": approval.decided_by.email if approval.decided_by else None,
+        "decided_at": approval.decided_at,
+        "reason": approval.reason,
+        "payload": approval.payload,
+        "created_at": approval.created_at,
+    }
+
+
+@ledger_view(["GET", "POST"], perm="stock.event.create")
+def stock_events(request):
+    if request.method == "POST":
+        data = body(request)
+        product = get_object_or_404(Product, pk=data.get("product_id"))
+        kind = str(data.get("kind") or "")
+        qty = whole_qty(data.get("qty"), "Quantity")
+        note = clean_text(data.get("note") or data.get("reason"), "Reason", max_len=300)
+        event, approval = services.create_stock_event(request.user, product, kind, qty, note)
+        event = StockEvent.objects.select_related("product", "requested_by", "decided_by").get(pk=event.pk)
+        return Response({**stock_event_json(event), "approval_id": approval.pk if approval else None}, status=201)
+    qs = StockEvent.objects.select_related("product", "requested_by", "decided_by")
+    if not (is_owner(request.user) or is_admin_or_owner(request.user)):
+        qs = qs.filter(requested_by=request.user)
+    return Response([stock_event_json(e) for e in qs[:300]])
+
+
+@ledger_view(["GET"], perm="stock.event.approve")
+def approvals(request):
+    qs = ApprovalRequest.objects.select_related("requested_by", "decided_by")
+    status = request.query_params.get("status")
+    if status in ApprovalRequest.Status.values:
+        qs = qs.filter(status=status)
+    return Response([approval_json(a) for a in qs[:200]])
+
+
+@ledger_view(["POST"], perm="stock.event.approve")
+def approval_decide(request, pk):
+    approval = get_object_or_404(ApprovalRequest, pk=pk)
+    data = body(request)
+    decision = str(data.get("decision") or "").strip().lower()
+    reason = clean_text(data.get("reason"), "Reason", max_len=300)
+    event, approval = services.decide_stock_event_approval(request.user, approval, decision, reason)
+    event = StockEvent.objects.select_related("product", "requested_by", "decided_by").get(pk=event.pk)
+    return Response({"event": stock_event_json(event), "approval": approval_json(approval)})
+
+
+@ledger_view(["POST"], perm="return.inspect")
+def return_line_inspect(request, pk):
+    line = get_object_or_404(ReturnLine, pk=pk)
+    data = body(request)
+    outcome = str(data.get("outcome") or "").strip().lower()
+    cause = str(data.get("cause") or "").strip().lower()
+    note = clean_text(data.get("note"), "Note", max_len=300)
+    inspection = services.inspect_return_line(request.user, line, outcome, cause, note)
+    return Response(
+        {
+            "id": inspection.pk,
+            "line_id": line.pk,
+            "outcome": inspection.outcome,
+            "cause": inspection.cause,
+            "note": inspection.note,
+            "inspector": request.user.email,
+            "inspected_at": inspection.inspected_at,
+        },
+        status=201,
+    )
+
+
+def delivery_scope(user):
+    qs = SalesOrder.objects.select_related("customer", "delivery_person").prefetch_related(
+        "lines__product"
+    )
+    if permissions.has_permission(user, "delivery.view_all"):
+        return qs
+    return qs.filter(delivery_person=user)
+
+
+def delivery_json(order):
+    """Assigned-delivery payload: no prices, costs, discounts or internal notes."""
+    return {
+        "id": order.pk,
+        "number": order.number,
+        "status": order.status,
+        "requested_date": order.requested_date,
+        "area": order.area,
+        "delivery_note": order.delivery_note,
+        "delivered_at": order.delivered_at,
+        "customer": {
+            "name": order.customer.name,
+            "phone": display_ke_phone(order.customer.phone),
+            "address": order.customer.address,
+        },
+        "items": [
+            {
+                "description": ln.description or (ln.product.name if ln.product_id else ""),
+                "quantity": ln.quantity,
+            }
+            for ln in order.lines.all()
+        ],
+    }
+
+
+@ledger_view(["GET"], perm="delivery.view_assigned")
+def deliveries(request):
+    return Response([delivery_json(o) for o in delivery_scope(request.user)[:200]])
+
+
+@ledger_view(["POST"], perm="delivery.mark_delivered")
+def delivery_delivered(request, pk):
+    order = delivery_scope(request.user).filter(pk=pk).first()
+    if order is None:
+        return Response({"detail": "Not found."}, status=404)
+    if order.status == SalesOrder.Status.DELIVERED:
+        raise ValueError("This delivery is already marked Delivered.")
+    if order.status == SalesOrder.Status.CANCELLED:
+        raise ValueError("This order was cancelled.")
+    with transaction.atomic():
+        locked = SalesOrder.objects.select_for_update().get(pk=order.pk)
+        if locked.status == SalesOrder.Status.DELIVERED:
+            raise ValueError("This delivery is already marked Delivered.")
+        before = {"status": locked.status, "delivered_at": locked.delivered_at}
+        locked.status = SalesOrder.Status.DELIVERED
+        locked.delivered_at = timezone.now()
+        locked.delivery_confirmed_by = SalesOrder.ConfirmedBy.COMPANY
+        locked.save(update_fields=["status", "delivered_at", "delivery_confirmed_by"])
+        services.audit(
+            request.user,
+            "delivered",
+            "sales_order",
+            locked.pk,
+            f"Marked order {locked.number} Delivered",
+            before=before,
+            after={"status": "delivered", "confirmed_by": "company"},
+        )
+    return Response(delivery_json(delivery_scope(request.user).get(pk=order.pk)))
+
+
+def portal_view(methods):
+    def deco(fn):
+        fn = handles_errors(fn)
+        fn = permission_classes([IsCustomerAccount])(fn)
+        fn = authentication_classes([PortalSessionAuthentication])(fn)
+        return api_view(methods)(fn)
+
+    return deco
+
+
+@portal_view(["GET"])
+def portal_me(request):
+    if not permissions.has_permission(request.user, "portal.self"):
+        return Response({"detail": "Your role cannot do this."}, status=403)
+    customer = auth.customer_for_user(request.user)
+    if customer is None:
+        return Response({"detail": "No customer profile is linked to this account."}, status=404)
+    return Response(
+        {
+            "id": customer.pk,
+            "name": customer.name,
+            "email": customer.email,
+            "phone": display_ke_phone(customer.phone),
+            "address": customer.address,
+            "kra_pin": customer.kra_pin,
+            "email_verified": bool(customer.email_verified_at),
+            "role": "customer",
+            "permissions": permissions.permissions_for(request.user),
+        }
     )

@@ -67,4 +67,12 @@ urlpatterns = [
     path("qr.png", api.qr_code),
     path("qr/", api.qr_info),
     path("audit/", api.audit_log),
+    path("permissions/", api.permission_matrix),
+    path("stock-events/", api.stock_events),
+    path("approvals/", api.approvals),
+    path("approvals/<int:pk>/decide/", api.approval_decide),
+    path("return-lines/<int:pk>/inspect/", api.return_line_inspect),
+    path("deliveries/", api.deliveries),
+    path("deliveries/<int:pk>/delivered/", api.delivery_delivered),
+    path("portal/me/", api.portal_me),
 ]

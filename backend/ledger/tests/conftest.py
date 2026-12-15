@@ -10,9 +10,12 @@ PASSWORD = "Correct-Horse-Battery-9"
 
 
 def make_user(email, role):
+    from ledger import permissions
+
     User = get_user_model()
     user = User.objects.create_user(username=email, email=email, password=PASSWORD, first_name=role.title())
     Profile.objects.create(user=user, role=role)
+    permissions.assign_role(user, role)
     return user
 
 

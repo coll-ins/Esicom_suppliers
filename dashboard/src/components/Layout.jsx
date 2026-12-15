@@ -1,33 +1,35 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
+import { roleLabel, visibleItems } from '../lib/permissions'
 import { asset } from './ui'
 import { Icon } from './icons'
 
+// permission: server permission codename needed to see the link (Step 09).
 const NAV = [
-  { to: '/', label: 'Home', icon: 'home', end: true },
-  { to: '/sell', label: 'Record a sale', icon: 'sell' },
-  { to: '/documents', label: 'Documents', icon: 'docs' },
-  { to: '/customers', label: 'Customers', icon: 'customers' },
-  { to: '/payments', label: 'Payments', icon: 'payments' },
-  { to: '/stock', label: 'Stock', icon: 'stock' },
-  { to: '/buy-list', label: 'Buy list', icon: 'buy' },
-  { to: '/reports', label: 'Reports', icon: 'reports' },
-  { to: '/quotations/new', label: 'New quotation', icon: 'quote' },
-  { to: '/leads', label: 'Website leads', icon: 'leads' },
-  { to: '/uploads', label: 'File uploads', icon: 'uploads' },
-  { to: '/qr', label: 'Upload QR code', icon: 'qr' },
-  { to: '/settings', label: 'Settings', icon: 'settings', owner: true },
-  { to: '/audit', label: 'Audit log', icon: 'audit', owner: true },
+  { to: '/', label: 'Home', icon: 'home', end: true, permission: 'report.view' },
+  { to: '/sell', label: 'Record a sale', icon: 'sell', permission: 'sale.record' },
+  { to: '/documents', label: 'Documents', icon: 'docs', permission: 'sale.record' },
+  { to: '/customers', label: 'Customers', icon: 'customers', permission: 'sale.record' },
+  { to: '/payments', label: 'Payments', icon: 'payments', permission: 'payment.record' },
+  { to: '/stock', label: 'Stock', icon: 'stock', permission: 'stock.view' },
+  { to: '/buy-list', label: 'Buy list', icon: 'buy', permission: 'stock.view' },
+  { to: '/reports', label: 'Reports', icon: 'reports', permission: 'report.view' },
+  { to: '/quotations/new', label: 'New quotation', icon: 'quote', permission: 'sale.record' },
+  { to: '/leads', label: 'Website leads', icon: 'leads', permission: 'sale.record' },
+  { to: '/uploads', label: 'File uploads', icon: 'uploads', permission: 'sale.record' },
+  { to: '/qr', label: 'Upload QR code', icon: 'qr', permission: 'sale.record' },
+  { to: '/settings', label: 'Settings', icon: 'settings', permission: 'settings.manage' },
+  { to: '/audit', label: 'Audit log', icon: 'audit', permission: 'audit.view' },
   { to: '/account', label: 'My account', icon: 'customers' },
 ]
 
 // Phone bottom bar: the four things done most at the counter, plus everything else.
 const TABS = [
-  { to: '/', label: 'Home', icon: 'home', end: true },
-  { to: '/sell', label: 'Sell', icon: 'sell' },
-  { to: '/documents', label: 'Documents', icon: 'docs' },
-  { to: '/stock', label: 'Stock', icon: 'stock' },
+  { to: '/', label: 'Home', icon: 'home', end: true, permission: 'report.view' },
+  { to: '/sell', label: 'Sell', icon: 'sell', permission: 'sale.record' },
+  { to: '/documents', label: 'Documents', icon: 'docs', permission: 'sale.record' },
+  { to: '/stock', label: 'Stock', icon: 'stock', permission: 'stock.view' },
 ]
 
 const linkCls = ({ isActive }) =>
@@ -38,7 +40,7 @@ const linkCls = ({ isActive }) =>
 function NavList({ me, onNavigate }) {
   return (
     <nav aria-label="Main" className="grid gap-0.5">
-      {NAV.filter((n) => !n.owner || me.role === 'owner').map((n) => (
+      {visibleItems(NAV, me).map((n) => (
         <NavLink key={n.to} to={n.to} end={n.end} className={linkCls} onClick={onNavigate}>
           <Icon name={n.icon} /> {n.label}
         </NavLink>
@@ -52,7 +54,7 @@ function Who({ me, logout }) {
     <div className="mt-auto grid gap-2 border-t border-white/12 pt-4">
       <div className="px-3 text-sm text-white/70">
         <div className="font-bold text-white">{me.name}</div>
-        {me.role === 'owner' ? 'Owner' : 'Staff'}
+        {roleLabel(me.role)}
       </div>
       <button type="button" onClick={logout} className="flex min-h-11 items-center gap-3 rounded-[var(--radius-control)] px-3 text-[15px] font-bold text-white/75 hover:bg-white/8 hover:text-white">
         <Icon name="logout" /> Log out
@@ -106,7 +108,7 @@ export default function Layout() {
       </main>
 
       <nav aria-label="Quick" className="no-print fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
-        {TABS.map((t) => (
+        {visibleItems(TABS, me).map((t) => (
           <NavLink
             key={t.to}
             to={t.to}

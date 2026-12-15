@@ -331,6 +331,218 @@ def take_out_stock(user, product, qty: int, reason: str) -> StockMovement:
     return m
 
 
+# ---------- stock events and staff approvals (Step 09) ----------
+
+
+def _stock_event_kind_label(kind: str) -> str:
+    from .blueprint_models import StockEvent
+
+    return str(dict(StockEvent.Kind.choices).get(kind, kind))
+
+
+@transaction.atomic
+def create_stock_event(user, product, kind: str, qty: int, note: str = ""):
+    """Owner/admin entries post immediately; staff entries wait for owner approval.
+
+    Nothing is written to stock when the event is pending. Returns (event, approval|None).
+    """
+    from . import permissions
+    from .blueprint_models import ApprovalRequest, StockEvent
+
+    if kind not in StockEvent.Kind.values:
+        raise LedgerError(
+            "Choose internal use (business), internal use (personal), damaged, missing or count difference."
+        )
+    if not permissions.has_permission(user, "stock.event.create"):
+        raise LedgerError("Your role cannot create stock events.")
+    locked = _lock_products([product.pk])[product.pk]
+    on_hand = stock_levels([product.pk])[product.pk]
+    try:
+        money.check_take_out(on_hand, qty)
+    except ValueError as e:
+        raise LedgerError(str(e)) from e
+    now = timezone.now()
+    label = _stock_event_kind_label(kind)
+    if permissions.has_permission(user, "stock.event.post"):
+        event = StockEvent.objects.create(
+            product=locked,
+            kind=kind,
+            quantity=qty,
+            status=StockEvent.Status.POSTED,
+            occurred_at=now,
+            recorded_at=now,
+            note=note,
+            requested_by=user,
+            decided_by=user,
+            decided_at=now,
+        )
+        StockMovement.objects.create(
+            product=locked,
+            kind=StockMovement.Kind.TAKE_OUT,
+            qty=-qty,
+            note=f"{label}: {note}" if note else label,
+            created_by=user,
+        )
+        audit(
+            user,
+            "post",
+            "stock_event",
+            event.pk,
+            f"Posted {label} of {qty} x {locked.name}",
+            before={"on_hand": on_hand, "status": "new"},
+            after={"on_hand": on_hand - qty, "status": "posted", "kind": kind, "qty": qty},
+        )
+        return event, None
+
+    event = StockEvent.objects.create(
+        product=locked,
+        kind=kind,
+        quantity=qty,
+        status=StockEvent.Status.PENDING,
+        occurred_at=now,
+        recorded_at=now,
+        note=note,
+        requested_by=user,
+    )
+    approval = ApprovalRequest.objects.create(
+        type="stock_event",
+        source_type="stock_event",
+        source_id=str(event.pk),
+        requested_by=user,
+        status=ApprovalRequest.Status.PENDING,
+        reason=note,
+        payload={
+            "product_id": locked.pk,
+            "product": locked.name,
+            "kind": kind,
+            "kind_label": label,
+            "quantity": qty,
+            "note": note,
+            "on_hand": on_hand,
+        },
+    )
+    audit(
+        user,
+        "request",
+        "stock_event",
+        event.pk,
+        f"Requested approval for {label} of {qty} x {locked.name}",
+        after={"status": "pending", "kind": kind, "qty": qty, "approval_id": approval.pk},
+        reason=note,
+    )
+    audit(
+        user,
+        "approval_request",
+        "approval_request",
+        approval.pk,
+        f"Staff approval request for stock event {event.pk}",
+        after={"source_type": "stock_event", "source_id": event.pk, "status": "pending"},
+    )
+    return event, approval
+
+
+@transaction.atomic
+def decide_stock_event_approval(user, approval, decision: str, reason: str = ""):
+    """Owner approves or rejects a pending staff stock event. Stock changes only on approval."""
+    from . import permissions
+    from .blueprint_models import ApprovalRequest, StockEvent
+
+    if not permissions.has_permission(user, "stock.event.approve"):
+        raise LedgerError("Only the owner can approve or reject staff stock events.")
+    if decision not in {"approve", "reject"}:
+        raise LedgerError("Choose Approve or Reject.")
+    approval = ApprovalRequest.objects.select_for_update().get(pk=approval.pk)
+    if approval.status != ApprovalRequest.Status.PENDING:
+        raise LedgerError("This request was already decided.")
+    if approval.source_type != "stock_event":
+        raise LedgerError("This request is not a stock event.")
+    event = StockEvent.objects.select_for_update().get(pk=int(approval.source_id))
+    if event.status != StockEvent.Status.PENDING:
+        raise LedgerError("This stock event is not pending.")
+    now = timezone.now()
+    label = _stock_event_kind_label(event.kind)
+    before = {"status": event.status, "approval": approval.status}
+    if decision == "approve":
+        locked = _lock_products([event.product_id])[event.product_id]
+        on_hand = stock_levels([event.product_id])[event.product_id]
+        try:
+            money.check_take_out(on_hand, event.quantity)
+        except ValueError as e:
+            raise LedgerError(str(e)) from e
+        StockMovement.objects.create(
+            product=locked,
+            kind=StockMovement.Kind.TAKE_OUT,
+            qty=-event.quantity,
+            note=f"{label}: {event.note}" if event.note else label,
+            created_by=user,
+        )
+        event.status = StockEvent.Status.POSTED
+        approval.status = ApprovalRequest.Status.APPROVED
+        summary = f"Approved {label} of {event.quantity} x {locked.name}"
+        action = "approve"
+        after = {
+            "status": "posted",
+            "approval": "approved",
+            "on_hand": on_hand - event.quantity,
+            "kind": event.kind,
+            "qty": event.quantity,
+        }
+    else:
+        event.status = StockEvent.Status.REJECTED
+        approval.status = ApprovalRequest.Status.REJECTED
+        summary = f"Rejected {label} of {event.quantity} x {event.product.name}"
+        action = "reject"
+        on_hand = stock_levels([event.product_id])[event.product_id]
+        after = {"status": "rejected", "approval": "rejected", "on_hand": on_hand}
+    event.decided_by = user
+    event.decided_at = now
+    if reason:
+        event.reason = reason[:300]
+    event.save(update_fields=["status", "decided_by", "decided_at", "reason"])
+    approval.decided_by = user
+    approval.decided_at = now
+    if reason:
+        approval.reason = reason[:300]
+    approval.save(update_fields=["status", "decided_by", "decided_at", "reason"])
+    audit(user, action, "stock_event", event.pk, summary, before=before, after=after, reason=reason)
+    return event, approval
+
+
+@transaction.atomic
+def inspect_return_line(user, line, outcome: str, cause: str, note: str = ""):
+    """Staff (and owner/admin) return inspections post immediately and are audited."""
+    from . import permissions
+    from .blueprint_models import ReturnInspection, ReturnLine
+
+    if not permissions.has_permission(user, "return.inspect"):
+        raise LedgerError("Your role cannot inspect returns.")
+    if outcome not in ReturnInspection.Outcome.values:
+        raise LedgerError("Outcome must be passed or faulty.")
+    if cause not in ReturnInspection.Cause.values:
+        raise LedgerError("Choose one of the approved return causes.")
+    line = ReturnLine.objects.select_for_update().get(pk=line.pk)
+    if ReturnInspection.objects.filter(line=line).exists():
+        raise LedgerError("This return line was already inspected.")
+    inspection = ReturnInspection.objects.create(
+        line=line,
+        inspector=user,
+        outcome=outcome,
+        cause=cause,
+        note=note[:300],
+    )
+    audit(
+        user,
+        "inspect",
+        "return_line",
+        line.pk,
+        f"Inspected return line {line.pk}: {outcome} ({cause})",
+        before={"inspected": False},
+        after={"inspected": True, "outcome": outcome, "cause": cause},
+        reason=note,
+    )
+    return inspection
+
+
 # ---------- sales, tabs, invoices ----------
 
 
@@ -709,8 +921,8 @@ def convert_quotation(user, qtn) -> SaleResult:
 
 def _can_void(user) -> None:
     profile = user.ledger_profile
-    if not profile.is_owner and not BusinessSettings.load().staff_can_void:
-        raise LedgerError("Only the owner can void. Ask the owner, or ask them to allow staff to void.")
+    if profile.role not in ("owner", "admin") and not BusinessSettings.load().staff_can_void:
+        raise LedgerError("Only the owner or admin can void. Ask the owner, or ask them to allow staff to void.")
 
 
 @transaction.atomic

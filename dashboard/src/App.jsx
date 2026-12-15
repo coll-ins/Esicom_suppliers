@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
 import { Loading } from './components/ui'
 import { useAuth } from './lib/auth'
+import { can } from './lib/permissions'
 import Account from './pages/Account'
 import Audit from './pages/Audit'
 import BuyList from './pages/BuyList'
@@ -28,11 +29,11 @@ export default function App() {
     return <div className="grid min-h-dvh place-items-center"><Loading /></div>
   }
   if (me === null) return <Login />
-  const owner = me.role === 'owner'
+  const home = can(me, 'report.view') ? <Home /> : <Navigate to="/sell" replace />
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route index element={<Home />} />
+        <Route index element={home} />
         <Route path="sell" element={<Sell mode="sale" />} />
         <Route path="quotations/new" element={<Sell mode="quotation" />} />
         <Route path="documents" element={<Documents />} />
@@ -44,13 +45,13 @@ export default function App() {
         <Route path="stock" element={<Stock />} />
         <Route path="stock/:id" element={<ProductView />} />
         <Route path="buy-list" element={<BuyList />} />
-        <Route path="reports" element={<Reports />} />
+        <Route path="reports" element={can(me, 'report.view') ? <Reports /> : <Navigate to="/" replace />} />
         <Route path="leads" element={<Leads />} />
         <Route path="uploads" element={<Uploads />} />
         <Route path="qr" element={<QrCode />} />
         <Route path="account" element={<Account />} />
-        {owner ? <Route path="settings" element={<Settings />} /> : null}
-        {owner ? <Route path="audit" element={<Audit />} /> : null}
+        {can(me, 'settings.manage') ? <Route path="settings" element={<Settings />} /> : null}
+        {can(me, 'audit.view') ? <Route path="audit" element={<Audit />} /> : null}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
