@@ -31,7 +31,7 @@ Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to star
 | 02 | Technical discovery and architecture decision record | DONE | `docs/blueprint/architecture.md`; G-18 closed |
 | 03 | Close implementation-blocking owner gates | DONE | All 30 gates closed by owner; `docs/blueprint/decision-log.md` |
 | 04 | Requirements traceability and acceptance-test plan | DONE | `docs/blueprint/test-plan.md`; no gate-blocked tests |
-| 05 | Application configuration, environments and safe secrets | NOT STARTED | Blocked: Step 03 NOT DONE |
+| 05 | Application configuration, environments and safe secrets | DONE | Commit `SEE_COMMIT_05` |
 | 06 | Database schema, constraints and migration baseline | NOT STARTED | Blocked: Step 03; G-30 |
 | 07 | Audit log, idempotency, document sequences and immutable records | NOT STARTED | Blocked: Step 03; G-16, G-25 |
 | 08 | Authentication, customer accounts and recovery | NOT STARTED | Blocked: Step 03; G-14, G-21 |
@@ -179,3 +179,26 @@ Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to star
 ## Phase 0 review
 
 Steps 00–04 DONE. All 30 gates closed. All requirements mapped. Next step is 05 (Phase 1 — Platform foundations and data integrity).
+
+## Step 05 — Application configuration, environments and safe secrets
+
+- **Step ID and title:** 05 — Application configuration, environments and safe secrets
+- **Status:** DONE
+- **Objective:** Provide a predictable configuration contract for development, test, staging and production without exposing secrets; enforce KES-only, Africa/Nairobi display with UTC storage, VAT OFF by default and a safe health check.
+- **Checks:**
+  - No secret exists in tracked source or logs: PASS. Only placeholder names in `backend/.env.example`; no secret values added.
+  - Production mode cannot silently fall back to unsafe debug settings: PASS. `ENVIRONMENT` rejects invalid names, rejects DEBUG on in staging/production; existing production checks for secret key, allowed hosts, PostgreSQL and HTTPS remain.
+  - All environments use the documented configuration contract: PASS. `config/configuration.py` defines environment and currency rules; `ESICOM_ENV` documented in `backend/.env.example`; test settings set `ESICOM_ENV=test` and clear external service variables.
+  - Timezone and currency tests pass: PASS. `TIME_ZONE=Africa/Nairobi`, `USE_TZ=True` (UTC storage), `CURRENCY_CODE=KES`, non-KES values rejected.
+  - VAT default reads OFF in a fresh setup: PASS. `VAT_ENABLED_BY_DEFAULT=False`; existing sale-line VAT opt-in stays off unless requested.
+  - Health check does not disclose secrets or customer data: PASS. `/api/health/` returns only `{"status": "ok"}`.
+- **Evidence (2026-12-15):**
+  - `python -m pytest -q ledger/tests/test_step05_config.py ledger/tests/test_test_isolation.py` — exit 0; **22 passed** (includes environment contract, currency rejection, timezone, VAT default, health check).
+  - `python manage.py check --settings=config.settings_test` — exit 0; `System check identified no issues (0 silenced).`
+  - `python -m ruff check config/configuration.py ledger/tests/test_step05_config.py config/settings_test.py ledger/management/commands/move_database.py ledger/tests/test_test_isolation.py` — exit 0; `All checks passed!`
+  - `backend/.env.example` lines 5 and 7 contain `ESICOM_ENV=development` and `ESICOM_CURRENCY=KES`.
+- **Files changed:** added `backend/config/configuration.py`, `backend/ledger/tests/test_step05_config.py`; changed `backend/config/settings.py`, `backend/config/settings_test.py`, `backend/.env.example`.
+- **Migrations:** none.
+- **Issues:** none.
+- **Second-pass review:** Re-read Step 05. Re-ran the focused tests from a fresh process: 22 passed; Django check clean; Ruff clean on new/changed checked files. PASS.
+- **Commit:** `SEE_COMMIT_05`

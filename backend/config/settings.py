@@ -1,11 +1,20 @@
 import os
-from urllib.parse import urlsplit
 from pathlib import Path
+from urllib.parse import urlsplit
+
 from django.core.exceptions import ImproperlyConfigured
+
+from config.configuration import currency_code, environment_name
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-only-change-this-before-deployment")
 DEBUG = os.environ.get("DJANGO_DEBUG", "false").lower() == "true"
+# development | test | staging | production. Staging and production fail closed.
+ENVIRONMENT = environment_name()
+# Functional and transaction currency is KES only (blueprint 2.9, G-18).
+CURRENCY_CODE = currency_code()
+# VAT is OFF by default in every fresh deployment (blueprint 2.2, 2.3, Step 05).
+VAT_ENABLED_BY_DEFAULT = False
 ALLOWED_HOSTS = [
     h.strip() for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",") if h.strip()
 ]
@@ -87,6 +96,10 @@ else:
             else {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "esicom-local-cache"}
         )
     }
+
+if ENVIRONMENT in ("staging", "production"):
+    if DEBUG:
+        raise ImproperlyConfigured("DJANGO_DEBUG must be false in staging and production.")
 
 if not DEBUG:
     SECURE_CONTENT_TYPE_NOSNIFF = True
