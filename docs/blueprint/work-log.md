@@ -32,7 +32,7 @@ Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to star
 | 03 | Close implementation-blocking owner gates | DONE | All 30 gates closed by owner; `docs/blueprint/decision-log.md` |
 | 04 | Requirements traceability and acceptance-test plan | DONE | `docs/blueprint/test-plan.md`; no gate-blocked tests |
 | 05 | Application configuration, environments and safe secrets | DONE | Commit `315c598` |
-| 06 | Database schema, constraints and migration baseline | NOT STARTED | Blocked: Step 03; G-30 |
+| 06 | Database schema, constraints and migration baseline | DONE | `docs/blueprint/step06-schema.md`; migration `0005_blueprint_schema` |
 | 07 | Audit log, idempotency, document sequences and immutable records | NOT STARTED | Blocked: Step 03; G-16, G-25 |
 | 08 | Authentication, customer accounts and recovery | NOT STARTED | Blocked: Step 03; G-14, G-21 |
 | 09 | Role-based access control and approval workflow | NOT STARTED | Blocked: Step 03; G-09, G-10 |
@@ -202,3 +202,26 @@ Steps 00–04 DONE. All 30 gates closed. All requirements mapped. Next step is 0
 - **Issues:** none.
 - **Second-pass review:** Re-read Step 05. Re-ran the focused tests from a fresh process: 22 passed; Django check clean; Ruff clean on new/changed checked files. PASS.
 - **Commit:** `315c598`
+
+## Step 06 — Database schema, constraints and migration baseline
+
+- **Step ID and title:** 06 — Database schema, constraints and migration baseline
+- **Status:** DONE
+- **Objective:** Add the approved Appendix D data model safely with additive reversible migrations while keeping existing tables and data.
+- **Checks:**
+  - Schema matches approved data model and decision log: PASS. 34 new tables in `backend/ledger/blueprint_models.py`; Appendix D.3 columns added on existing tables. G-02/G-03/G-11/G-22/G-23 decisions reflected (no extra accounts, whole-number quantities, optional KRA PIN, optional receipt, internal default visibility).
+  - Foreign keys and unique constraints prevent duplicate source IDs, document numbers and idempotency collisions: PASS. Unique constraints tested for journal key/source, purchase number, design version number, user role pair, report original; existing document number uniqueness stays.
+  - Money fields are integer KES: PASS. Integer-field test across money models.
+  - Negative stock and invalid quantity constraints enforced: PASS. Stock layer, stock balance, journal line and quantity check constraints tested with IntegrityError.
+  - Forward and reverse migrations pass on a restored copy: PASS on disposable test database (in-memory SQLite): migrated 0004 → 0005 → 0004 → 0005 with legacy rows preserved. Production data was not touched.
+  - Existing records remain intact: PASS. Legacy Customer and Product rows kept through forward and reverse migrations; all existing ledger and quotes tables present.
+- **Evidence:** `docs/blueprint/step06-schema.md`; migration `backend/ledger/migrations/0005_blueprint_schema.py`; tests in `backend/ledger/tests/test_step06_schema.py`.
+  - `python -m pytest -q ledger/tests/test_step06_schema.py` — exit 0; **14 passed** (50.58s).
+  - `python manage.py makemigrations --check --dry-run --settings=config.settings_test` — exit 0; `No changes detected`.
+  - `python manage.py check --settings=config.settings_test` — `System check identified no issues (0 silenced).`
+  - `python -m ruff check ledger/blueprint_models.py ledger/models.py ledger/tests/test_step06_schema.py` — `All checks passed!`
+- **Files changed:** added `backend/ledger/blueprint_models.py`, `backend/ledger/migrations/0005_blueprint_schema.py`, `backend/ledger/tests/test_step06_schema.py`, `docs/blueprint/step06-schema.md`; changed `backend/ledger/models.py` (5 added columns and import of new models module).
+- **Migrations:** `0005_blueprint_schema` — forward PASS, reverse PASS, re-forward PASS on disposable test database; existing row counts 1 customer/1 product preserved before/after.
+- **Issues:** none. Migration test ran on disposable SQLite test database; PostgreSQL CI will run the same migration on push.
+- **Second-pass review:** Re-read Step 06. Re-ran tests and migration checks from fresh processes: 14 passed, no pending model changes, Django check clean, Ruff clean. PASS.
+- **Commit:** `SEE_COMMIT_06`
