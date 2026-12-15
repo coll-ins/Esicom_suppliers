@@ -494,9 +494,9 @@ def test_pack_size_over_one_requires_a_pack_name(owner_client):
     assert r.status_code == 400 and "Name the pack" in r.json()["detail"]
 
 
-def test_staff_cannot_set_pack_cost(staff_client, owner):
+def test_staff_cannot_set_pack_cost(owner_client, staff_client):
     r = post(
-        staff_client,
+        owner_client,
         "/api/ledger/products/",
         {
             "name": "Boxed pens",

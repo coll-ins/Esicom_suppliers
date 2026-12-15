@@ -235,7 +235,7 @@ def test_report_run_unique_original_and_corrections_allowed():
 
 
 def test_user_role_pair_is_unique(owner):
-    role = bm.Role.objects.create(name="owner", label="Owner")
+    role = bm.Role.objects.create(name="schema_test_role", label="Schema Test")
     bm.UserRole.objects.create(user=owner, role=role)
     _expect_integrity_error(lambda: bm.UserRole.objects.create(user=owner, role=role))
 

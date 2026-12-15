@@ -35,6 +35,7 @@ class QuoteAPITests(TestCase):
             public_response = self.client.get('/media/pages/hero.png')
             self.assertEqual(public_response.status_code, 200)
             self.assertEqual(b''.join(public_response.streaming_content), b'public image')
+            public_response.close()
 
             self.assertEqual(self.client.get('/media/private/file-submissions/customer.png').status_code, 404)
             self.assertEqual(self.client.get('/media/pages/../private/file-submissions/customer.png').status_code, 404)
@@ -425,6 +426,7 @@ class FileSubmissionAPITests(TestCase):
         self.client.force_login(staff)
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
+        response.close()
 
     def test_upload_attempts_are_rate_limited_per_forwarded_client_ip(self):
         for _ in range(200):
