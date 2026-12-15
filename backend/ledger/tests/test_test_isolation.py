@@ -4,19 +4,28 @@ from pathlib import Path
 import pytest
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
+from django.db import connection
 
+from config.postgres_test_environment import load_postgres_test_config
 from config.settings_test import validate_test_environment
 
 pytestmark = pytest.mark.django_db
 
 
-def test_default_database_is_disposable_in_memory_sqlite():
-    assert settings.DATABASES["default"]["ENGINE"] == "django.db.backends.sqlite3"
-    assert settings.DATABASES["neon"]["ENGINE"] == "django.db.backends.sqlite3"
-    default_name = str(settings.DATABASES["default"]["NAME"])
-    neon_name = str(settings.DATABASES["neon"]["NAME"])
-    assert "memory" in default_name.lower()
-    assert "memory" in neon_name.lower()
+def test_database_aliases_use_disposable_test_targets():
+    default = settings.DATABASES["default"]
+    neon = settings.DATABASES["neon"]
+    if default["ENGINE"] == "django.db.backends.sqlite3":
+        assert neon["ENGINE"] == "django.db.backends.sqlite3"
+        assert "memory" in str(default["NAME"]).lower()
+        assert "memory" in str(neon["NAME"]).lower()
+        return
+
+    assert default["ENGINE"] == neon["ENGINE"] == "django.db.backends.postgresql"
+    assert default["TEST"]["NAME"].startswith("test_esicom_test_")
+    assert neon["TEST"]["NAME"].startswith("test_esicom_test_")
+    assert default["TEST"]["NAME"] != neon["TEST"]["NAME"]
+    assert connection.settings_dict["NAME"] == default["TEST"]["NAME"]
 
 
 def test_cache_is_local_memory():
@@ -94,3 +103,55 @@ def test_production_environment_variables_are_not_inherited():
         "LEDGER_RUN_DAILY_JOBS",
     ):
         assert not os.environ.get(key)
+
+
+def postgres_environment(**overrides):
+    environment = {
+        "ESICOM_TEST_PG_HOST": "127.0.0.1",
+        "ESICOM_TEST_PG_PORT": "5432",
+        "ESICOM_TEST_PG_USER": "esicom_test",
+        "ESICOM_TEST_PG_PASSWORD": "test-only-password",
+        "ESICOM_TEST_PG_ALLOWED_HOSTS": "127.0.0.1",
+        "ESICOM_TEST_PG_ALLOWED_SERVER_ADDRESSES": "127.0.0.1",
+        "ESICOM_TEST_PG_DEFAULT_DB": "esicom_test_default",
+        "ESICOM_TEST_PG_NEON_DB": "esicom_test_neon",
+    }
+    environment.update(overrides)
+    return environment
+
+
+def test_postgres_test_config_requires_explicit_disposable_targets():
+    config = load_postgres_test_config(postgres_environment())
+    assert config["default_database"] == "esicom_test_default"
+    assert config["neon_database"] == "esicom_test_neon"
+    assert config["default_database"] != config["neon_database"]
+    assert config["allowed_server_addresses"] == {"127.0.0.1"}
+
+    with pytest.raises(ImproperlyConfigured, match="configuration is incomplete"):
+        load_postgres_test_config({})
+
+
+def test_postgres_test_config_allows_only_explicit_private_server_addresses():
+    config = load_postgres_test_config(
+        postgres_environment(ESICOM_TEST_PG_ALLOWED_SERVER_ADDRESSES="127.0.0.1,172.18.0.2")
+    )
+    assert config["allowed_server_addresses"] == {"127.0.0.1", "172.18.0.2"}
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"DATABASE_URL": "postgresql://user:pass@db.example.com/esicom"},
+        {"NEON_DATABASE_URL": "postgresql://user:pass@db.example.com/esicom"},
+        {"ESICOM_TEST_PG_HOST": "ep-example.neon.tech"},
+        {"ESICOM_TEST_PG_ALLOWED_HOSTS": "ep-example.neon.tech"},
+        {"ESICOM_TEST_PG_ALLOWED_SERVER_ADDRESSES": "db.example.com"},
+        {"ESICOM_TEST_PG_ALLOWED_SERVER_ADDRESSES": "8.8.8.8"},
+        {"ESICOM_TEST_PG_DEFAULT_DB": "esicom_production"},
+        {"ESICOM_TEST_PG_DEFAULT_DB": "esicom_test_live"},
+        {"ESICOM_TEST_PG_NEON_DB": "esicom_test_default"},
+    ],
+)
+def test_postgres_test_config_rejects_production_or_shared_targets(overrides):
+    with pytest.raises(ImproperlyConfigured):
+        load_postgres_test_config(postgres_environment(**overrides))
