@@ -31,7 +31,7 @@ Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to star
 | 02 | Technical discovery and architecture decision record | DONE | `docs/blueprint/architecture.md`; G-18 closed |
 | 03 | Close implementation-blocking owner gates | DONE | All 30 gates closed by owner; `docs/blueprint/decision-log.md` |
 | 04 | Requirements traceability and acceptance-test plan | DONE | `docs/blueprint/test-plan.md`; no gate-blocked tests |
-| 05 | Application configuration, environments and safe secrets | DONE | Commit `SEE_COMMIT_05` |
+| 05 | Application configuration, environments and safe secrets | DONE | Commit `315c598` |
 | 06 | Database schema, constraints and migration baseline | NOT STARTED | Blocked: Step 03; G-30 |
 | 07 | Audit log, idempotency, document sequences and immutable records | NOT STARTED | Blocked: Step 03; G-16, G-25 |
 | 08 | Authentication, customer accounts and recovery | NOT STARTED | Blocked: Step 03; G-14, G-21 |
@@ -201,4 +201,4 @@ Steps 00–04 DONE. All 30 gates closed. All requirements mapped. Next step is 0
 - **Migrations:** none.
 - **Issues:** none.
 - **Second-pass review:** Re-read Step 05. Re-ran the focused tests from a fresh process: 22 passed; Django check clean; Ruff clean on new/changed checked files. PASS.
-- **Commit:** `SEE_COMMIT_05`
+- **Commit:** `315c598`
