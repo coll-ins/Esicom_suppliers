@@ -249,4 +249,4 @@ Steps 00–04 DONE. All 30 gates closed. All requirements mapped. Next step is 0
 - **Migrations:** `0006_step07_controls` — adds audit fields, request fingerprint, per-user key constraint and one-reversal constraint; reversible and keeps existing rows.
 - **Issues:** G-25 audit export is still owner-only at the API now; admin role and shared export come with Steps 09, 41 and 43.
 - **Second-pass review:** Re-read Step 07. Re-ran focused tests and checks from fresh processes: 11 passed, no pending model changes, Django check clean, Ruff clean. PASS.
-- **Commit:** `SEE_COMMIT_07`
+- **Commit:** `be2c0c6`
