@@ -1,6 +1,6 @@
 # Step 09 — Role-based access control and approval workflow
 
-Date: 2026-12-15. Branch: `freebuff/go-on-from-where-we-left-off` (continues the blueprint work from Step 08 at `dc804f1`).
+Date: 2026-12-15. Branch: `freebuff/go-on-from-where-we-left-off` (rebased onto `main` at `82d0171`).
 
 ## What was built
 
@@ -101,4 +101,4 @@ Other checks:
 - `manage.py makemigrations --check --dry-run --settings=config.settings_test` → `No changes detected`.
 - Ruff on changed backend files → `All checks passed!`.
 - Dashboard: `npm test` → **30 passed** (including 5 new permission UI tests); `npm run lint` → clean; `npm run build` → exit 0.
-- Full backend suite: see work log for the result and the unchanged baseline WeasyPrint/Pango failures.
+- Full backend suite: `python -m pytest -q` → exit 0; **241 passed**, 1 warning in 1073.97s. The 8 baseline WeasyPrint/Pango failures were cleared by installing GTK3 Runtime for Windows and setting `WEASYPRINT_DLL_DIRECTORIES`; no tests were skipped.

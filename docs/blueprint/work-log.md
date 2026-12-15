@@ -35,7 +35,7 @@ Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to star
 | 06 | Database schema, constraints and migration baseline | DONE | `docs/blueprint/step06-schema.md`; migration `0005_blueprint_schema` |
 | 07 | Audit log, idempotency, document sequences and immutable records | DONE | `docs/blueprint/step07-controls.md`; migration `0006_step07_controls` |
 | 08 | Authentication, customer accounts and recovery | DONE | `docs/blueprint/step08-auth.md`; migration `0007_step08_auth` |
-| 09 | Role-based access control and approval workflow | DONE | Commit `86784de`; G-09/G-10 closed; full-suite evidence re-run by reviewer |
+| 09 | Role-based access control and approval workflow | DONE | Commit `fd10864`; full suite 241 passed; fix `f4234c1` |
 | 10 | Chart of accounts and accounting-period controls | NOT STARTED | Blocked: Step 03; G-02, G-03 |
 | 11 | Central journal posting service | NOT STARTED | Blocked: Step 03; G-02, G-03 |
 | 12 | Reversals, corrections and journal reconciliation | NOT STARTED | Blocked: Step 03 |
@@ -274,3 +274,28 @@ Steps 00–04 DONE. All 30 gates closed. All requirements mapped. Next step is 0
 - **Issues:** none. Customer portal UI and ordering verification gate come in Steps 24–25; full RBAC matrix comes in Step 09.
 - **Second-pass review:** Re-read Step 08. Re-ran focused tests and checks from fresh processes: 13 passed, full suite with no new failures, no pending model changes, Django check clean, Ruff clean. PASS.
 - **Commit:** `eea4c75`
+
+## Step 09 — Role-based access control and approval workflow
+
+- **Step ID and title:** 09 — Role-based access control and approval workflow
+- **Status:** DONE
+- **Objective:** Add database-backed roles and permissions, enforce them on every API endpoint and dashboard route, and add the approval workflow for staff stock events and return inspections, covering G-09, G-10 and G-25.
+- **Checks:**
+  - Roles, permissions and live matrix live in the database: PASS. Migration `0008_step09_rbac` seeds six roles (`owner`, `admin`, `staff`, `delivery`, `customer`, `walk_in`), the permission catalogue and the `role_permissions` setting; `user_role` links stay in step with the role. Changing the matrix changes access immediately.
+  - Sensitive permissions have allowed and denied tests: PASS. `test_step09_rbac.py` covers owner/admin G-09/G-10 and G-25 rules, staff allowed actions, cost/supplier/report/audit isolation, delivery assigned-only access, customer portal self-scope, and denial by default.
+  - Dashboard hides controls the role cannot use: PASS. `me.permissions` gates navigation and routes; 5 permission tests added; server check remains the final guard.
+  - Staff stock events and take out create pending approvals; owner approves or rejects with stock and audit effects: PASS. Owner/admin post immediately. Stock re-check on approval, duplicate-decision rejection and clean failure on low stock are tested.
+  - Staff return inspections are saved and audited immediately; delivery denied: PASS. Duplicate inspection and invalid cause are rejected.
+  - Migration is reversible and keeps existing rows: PASS. Data-only migration removes seeded rows on reverse; forward and reverse tested.
+- **Evidence:** `docs/blueprint/step09-rbac.md`; tests in `backend/ledger/tests/test_step09_rbac.py`; migration `backend/ledger/migrations/0008_step09_rbac.py`; dashboard tests in `dashboard/src/lib/permissions.test.js`.
+  - `python -m pytest -q ledger/tests/test_step09_rbac.py` — exit 0; **11 passed**.
+  - `python -m pytest -q` — exit 0; **241 passed**, 1 warning in 1073.97s. The 8 baseline WeasyPrint/Pango failures were cleared by installing GTK3 Runtime for Windows and setting user variable `WEASYPRINT_DLL_DIRECTORIES`; no tests were skipped or changed for the environment.
+  - `python manage.py makemigrations --check --dry-run --settings=config.settings_test` — exit 0; `No changes detected`.
+  - `python manage.py check --settings=config.settings_test` — `System check identified no issues (0 silenced).`.
+  - `python -m ruff check` on changed backend files — `All checks passed!`.
+  - Dashboard: `npm test` — **30 passed**; `npm run lint` — clean; `npm run build` — exit 0.
+- **Files changed:** added `backend/ledger/permissions.py`, `backend/ledger/migrations/0008_step09_rbac.py`, `backend/ledger/tests/test_step09_rbac.py`, `dashboard/src/lib/permissions.js`, `dashboard/src/lib/permissions.test.js`, `docs/blueprint/step09-rbac.md`; changed `backend/ledger/api.py`, `backend/ledger/auth.py`, `backend/ledger/services.py`, `backend/ledger/urls.py`, `backend/ledger/tests/conftest.py`, `backend/ledger/tests/test_api.py`, `backend/ledger/tests/test_step06_schema.py` (role name and owner-to-staff expectations after Step 09), `backend/quotes/tests.py` (close file responses on Windows), `dashboard/src/App.jsx`, `dashboard/src/components/Layout.jsx`.
+- **Migrations:** `0008_step09_rbac` — data-only seeds roles, permissions, default matrix and user-role links; reversible and keeps existing rows.
+- **Issues:** none remaining. Local Windows test runs need GTK3 Runtime (`WEASYPRINT_DLL_DIRECTORIES`) for WeasyPrint; this is machine setup, not a repository change. The branch was rebased onto `main` at `82d0171` before this run.
+- **Second-pass review:** Re-read Step 09. Re-ran focused tests, full suite, Django checks, ruff and dashboard test/lint/build after rebase: 241 passed; no pending model changes; Django check clean; Ruff clean; dashboard 30 passed, lint clean, build exit 0. PASS.
+- **Commit:** `fd10864` (rebased); test alignment fix `f4234c1`
