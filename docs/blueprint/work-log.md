@@ -36,7 +36,7 @@ Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to star
 | 07 | Audit log, idempotency, document sequences and immutable records | DONE | `docs/blueprint/step07-controls.md`; migration `0006_step07_controls` |
 | 08 | Authentication, customer accounts and recovery | DONE | `docs/blueprint/step08-auth.md`; migration `0007_step08_auth` |
 | 09 | Role-based access control and approval workflow | DONE | Commit `fd10864`; full suite 241 passed; fix `f4234c1` |
-| 10 | Chart of accounts and accounting-period controls | NOT STARTED | Blocked: Step 03; G-02, G-03 |
+| 10 | Chart of accounts and accounting-period controls | DONE | Commit `26c4a40`; full suite 250 passed |
 | 11 | Central journal posting service | NOT STARTED | Blocked: Step 03; G-02, G-03 |
 | 12 | Reversals, corrections and journal reconciliation | NOT STARTED | Blocked: Step 03 |
 | 13 | Product catalogue, unit rules and selling-price history | NOT STARTED | Blocked: Step 03; G-11 |
@@ -299,3 +299,30 @@ Steps 00–04 DONE. All 30 gates closed. All requirements mapped. Next step is 0
 - **Issues:** none remaining. Local Windows test runs need GTK3 Runtime (`WEASYPRINT_DLL_DIRECTORIES`) for WeasyPrint; this is machine setup, not a repository change. The branch was rebased onto `main` at `82d0171` before this run.
 - **Second-pass review:** Re-read Step 09. Re-ran focused tests, full suite, Django checks, ruff and dashboard test/lint/build after rebase: 241 passed; no pending model changes; Django check clean; Ruff clean; dashboard 30 passed, lint clean, build exit 0. PASS.
 - **Commit:** `fd10864` (rebased); test alignment fix `f4234c1`
+
+## Step 10 — Chart of accounts and accounting-period controls
+
+- **Step ID and title:** 10 — Chart of accounts and accounting-period controls
+- **Status:** DONE
+- **Objective:** Create the approved Appendix A chart of accounts with exact codes and names, and enforce open/locked accounting periods, report-generation month locking, and owner-only period reopen with audit.
+- **Checks:**
+  - All approved account codes are unique: PASS. Migration `0009_step10_accounts` seeds the exact 23 Appendix A codes, names and types; all codes are unique and every seeded account is active.
+  - No unapproved accounts added: PASS. G-02 and G-03 keep the supplied list, so no input VAT or refund-payable account exists; the chart test asserts the exact list.
+  - Every posting uses an active account: PASS. `JournalLine.save()` rejects an inactive account, and `accounting.require_active_account()` is the shared guard; both are tested.
+  - Locked period rejects back-dated edits but permits viewing and payments recorded in the current period: PASS. A back-dated payment in a locked month is rejected through the API and direct service; report viewing and a payment recorded in the current period still work.
+  - Month lock happens on monthly report generation, not report view: PASS. Viewing money, sales and VAT reports creates no lock; `record_report_run("monthly", ...)` locks the month and writes audit events. Corrections link to the original and preserve the original report row; duplicate originals are rejected.
+  - Owner reopen requires a reason and creates an audit event: PASS. Missing reason returns 400; owner reopen sets reopen fields and writes a `reopen` audit event with before/after values and the reason. Admin and staff get 403 (G-10).
+  - Original report preserved after correction: PASS. `ReportRun` correction has `corrected_of` pointing to the unchanged original; both rows remain.
+  - Migration reversible: PASS. Reversing `0009` to `0008` leaves zero accounts; re-applying seeds the exact 23 accounts and keeps existing customer and product rows.
+- **Evidence:** `docs/blueprint/step10-accounting.md`; tests in `backend/ledger/tests/test_step10_accounting.py`; migration `backend/ledger/migrations/0009_step10_accounts.py`; chart export at `GET /api/ledger/accounts/export/`.
+  - `python -m pytest -q ledger/tests/test_step10_accounting.py` — exit 0; **9 passed**.
+  - `python -m pytest -q` — exit 0; **250 passed**, 1 warning in 1629.76s.
+  - `python manage.py makemigrations --check --dry-run --settings=config.settings_test` — exit 0; `No changes detected`.
+  - `python manage.py check --settings=config.settings_test` — `System check identified no issues (0 silenced).`.
+  - `python -m ruff check` on changed backend files — `All checks passed!`.
+  - Dashboard: `npm test` — **30 passed**; `npm run lint` — clean; `npm run build` — exit 0.
+- **Files changed:** added `backend/ledger/accounting.py`, `backend/ledger/migrations/0009_step10_accounts.py`, `backend/ledger/tests/test_step10_accounting.py`, `docs/blueprint/step10-accounting.md`; changed `backend/ledger/api.py`, `backend/ledger/blueprint_models.py`, `backend/ledger/services.py`, `backend/ledger/urls.py`, `backend/ledger/tests/test_step06_schema.py`, `backend/ledger/tests/test_step07_controls.py`.
+- **Migrations:** `0009_step10_accounts` — data-only seeds the 23 Appendix A accounts; reversible and keeps existing rows.
+- **Issues:** none.
+- **Second-pass review:** Re-read Step 10. Re-ran focused tests, full suite, Django checks, ruff and dashboard test/lint/build after the migration test was made self-contained: 250 passed; no pending model changes; Django check clean; Ruff clean; dashboard 30 passed, lint clean, build exit 0. PASS.
+- **Commit:** `26c4a40`
