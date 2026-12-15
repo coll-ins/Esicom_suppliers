@@ -95,9 +95,12 @@ def reminder_dates(due: date) -> dict[str, date]:
     }
 
 
+NUMBER_TYPES = frozenset({"INV", "RCP", "QTN", "CN", "PUR", "JOB", "ORD", "RET", "JRN"})
+
+
 def format_number(doc_type: str, year: int, seq: int) -> str:
-    """ESI-INV-2026-0001. doc_type: INV, RCP, QTN or CN."""
-    if doc_type not in {"INV", "RCP", "QTN", "CN"}:
+    """ESI-INV-2026-0001. Approved types are in G-16 (NUMBER_TYPES)."""
+    if doc_type not in NUMBER_TYPES:
         raise ValueError(f"Unknown document type: {doc_type}")
     if seq < 1:
         raise ValueError("Sequence starts at 1.")

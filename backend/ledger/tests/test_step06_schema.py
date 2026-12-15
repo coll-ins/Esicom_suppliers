@@ -292,7 +292,7 @@ def test_migration_forward_and_reverse_preserve_existing_rows():
 
 @pytest.fixture
 def supplier():
-    return bm.Supplier.objects.create(name="Supplier " + str(timezone.now().timestamp()))
+    return bm.Supplier.objects.create(name="Supplier A")
 
 
 @pytest.fixture

@@ -11,6 +11,8 @@ from django.db.models import Q, Sum
 from django.db.models.functions import Coalesce, Lower, Upper
 from django.utils import timezone
 
+from .immutability import ProtectedModel
+
 USER = settings.AUTH_USER_MODEL
 
 
@@ -128,7 +130,7 @@ class Product(models.Model):
         return self.movements.aggregate(t=Coalesce(Sum("qty"), 0))["t"]
 
 
-class StockMovement(models.Model):
+class StockMovement(ProtectedModel):
     class Kind(models.TextChoices):
         OPENING = "opening", "Starting stock"
         RECEIVE = "receive", "Received"
@@ -164,8 +166,10 @@ class Tab(models.Model):
         ]
 
 
-class SaleLine(models.Model):
+class SaleLine(ProtectedModel):
     """One item sold. It waits on a tab until an invoice bills it."""
+
+    ALLOWED_UPDATE_FIELDS = frozenset({"invoice", "tab", "voided"})
 
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="sale_lines")
     tab = models.ForeignKey(Tab, null=True, blank=True, on_delete=models.PROTECT, related_name="lines")
@@ -203,7 +207,11 @@ class Sequence(models.Model):
         constraints = [models.UniqueConstraint(fields=["doc_type", "year"], name="one_sequence_per_type_year")]
 
 
-class Document(models.Model):
+class Document(ProtectedModel):
+    ALLOWED_UPDATE_FIELDS = frozenset(
+        {"void", "void_reason", "voided_at", "voided_by", "etims_number", "allow_partial"}
+    )
+
     doc_type = models.CharField(max_length=3, choices=DocType.choices)
     number = models.CharField(max_length=30, unique=True)
     year = models.PositiveSmallIntegerField()
@@ -257,7 +265,7 @@ class Document(models.Model):
         return self.customer.allow_partial if self.allow_partial is None else self.allow_partial
 
 
-class DocumentLine(models.Model):
+class DocumentLine(ProtectedModel):
     document = models.ForeignKey(Document, on_delete=models.CASCADE, related_name="lines")
     position = models.PositiveSmallIntegerField()
     product = models.ForeignKey(Product, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
@@ -275,7 +283,9 @@ class DocumentLine(models.Model):
         ordering = ["position"]
 
 
-class Payment(models.Model):
+class Payment(ProtectedModel):
+    ALLOWED_UPDATE_FIELDS = frozenset({"void", "void_reason", "refunded", "refund_note"})
+
     class Method(models.TextChoices):
         MPESA = "mpesa", "M-Pesa"
         CASH = "cash", "Cash"
@@ -318,7 +328,7 @@ class Payment(models.Model):
         return self.amount - self.refunded - self.allocated()
 
 
-class Refund(models.Model):
+class Refund(ProtectedModel):
     """Money given back. Payment.refunded is the running sum of these for its payment."""
 
     payment = models.ForeignKey(Payment, on_delete=models.PROTECT, related_name="refunds")
@@ -339,12 +349,17 @@ class PaymentAllocation(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
-class AuditLog(models.Model):
+class AuditLog(ProtectedModel):
     user = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    role = models.CharField(max_length=20, blank=True)
     action = models.CharField(max_length=40)
     entity = models.CharField(max_length=40)
     entity_id = models.CharField(max_length=40, blank=True)
     summary = models.CharField(max_length=300)
+    before = models.JSONField(default=dict, encoder=DjangoJSONEncoder, blank=True)
+    after = models.JSONField(default=dict, encoder=DjangoJSONEncoder, blank=True)
+    reason = models.CharField(max_length=300, blank=True)
+    request_id = models.CharField(max_length=64, blank=True)
     at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -389,12 +404,16 @@ class JobRun(models.Model):
 
 
 class RequestKey(models.Model):
-    """One-time key sent with a sale or payment, so a retried request never saves twice."""
+    """One key per user for a retryable write, with a fingerprint of the request payload."""
 
-    key = models.CharField(max_length=64, unique=True)
+    key = models.CharField(max_length=64)
     user = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="+")
+    fingerprint = models.CharField(max_length=64, blank=True)
     response = models.JSONField(default=dict, encoder=DjangoJSONEncoder)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "key"], name="one_request_key_per_user")]
 
 
 # Blueprint Appendix D tables live in a separate module; importing them here registers them.

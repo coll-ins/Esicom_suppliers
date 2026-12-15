@@ -11,6 +11,8 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
+from .immutability import ImmutableRecordError, ProtectedModel
+
 USER = settings.AUTH_USER_MODEL
 
 
@@ -110,7 +112,7 @@ class Supplier(models.Model):
         constraints = [models.UniqueConstraint(fields=["name"], name="unique_supplier_name")]
 
 
-class Purchase(models.Model):
+class Purchase(ProtectedModel):
     class Method(models.TextChoices):
         CASH = "cash", "Cash"
         MPESA = "mpesa", "M-Pesa"
@@ -131,7 +133,7 @@ class Purchase(models.Model):
         ordering = ["-occurred_at", "-id"]
 
 
-class PurchaseLine(models.Model):
+class PurchaseLine(ProtectedModel):
     purchase = models.ForeignKey(Purchase, on_delete=models.CASCADE, related_name="lines")
     product = models.ForeignKey("ledger.Product", on_delete=models.PROTECT, related_name="purchase_lines")
     quantity = models.PositiveIntegerField()
@@ -146,7 +148,9 @@ class PurchaseLine(models.Model):
         ]
 
 
-class StockLayer(models.Model):
+class StockLayer(ProtectedModel):
+    ALLOWED_UPDATE_FIELDS = frozenset({"quantity_remaining"})
+
     product = models.ForeignKey("ledger.Product", on_delete=models.PROTECT, related_name="stock_layers")
     quantity_received = models.PositiveIntegerField()
     quantity_remaining = models.PositiveIntegerField()
@@ -181,7 +185,7 @@ class StockBalance(models.Model):
         ]
 
 
-class LayerConsumption(models.Model):
+class LayerConsumption(ProtectedModel):
     layer = models.ForeignKey(StockLayer, on_delete=models.PROTECT, related_name="consumptions")
     source_type = models.CharField(max_length=40)
     source_id = models.CharField(max_length=60)
@@ -198,7 +202,9 @@ class LayerConsumption(models.Model):
         ]
 
 
-class StockEvent(models.Model):
+class StockEvent(ProtectedModel):
+    ALLOWED_UPDATE_FIELDS = frozenset({"status", "decided_by", "decided_at", "reason"})
+
     class Kind(models.TextChoices):
         BUSINESS_USE = "business_internal_use", "Internal use (business)"
         PERSONAL_USE = "personal_internal_use", "Internal use (personal)"
@@ -344,7 +350,7 @@ class Account(models.Model):
         return f"{self.code} {self.name}"
 
 
-class JournalEntry(models.Model):
+class JournalEntry(ProtectedModel):
     number = models.CharField(max_length=30, unique=True)
     effective_date = models.DateField()
     posted_at = models.DateTimeField(default=timezone.now)
@@ -360,10 +366,18 @@ class JournalEntry(models.Model):
         ordering = ["-posted_at", "-id"]
         constraints = [
             models.UniqueConstraint(fields=["source_type", "source_id"], name="one_journal_per_source"),
+            models.UniqueConstraint(
+                fields=["reversal_of"], condition=Q(reversal_of__isnull=False), name="one_reversal_per_journal"
+            ),
         ]
 
+    def save(self, *args, **kwargs):
+        if self.reversal_of_id and self.reversal_of_id == self.pk:
+            raise ImmutableRecordError("A journal entry cannot reverse itself.")
+        return super().save(*args, **kwargs)
 
-class JournalLine(models.Model):
+
+class JournalLine(ProtectedModel):
     entry = models.ForeignKey(JournalEntry, on_delete=models.CASCADE, related_name="lines")
     account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="journal_lines")
     debit = models.PositiveIntegerField(default=0)
@@ -394,7 +408,7 @@ class AccountingPeriod(models.Model):
         ordering = ["-month"]
 
 
-class Expense(models.Model):
+class Expense(ProtectedModel):
     class Method(models.TextChoices):
         CASH = "cash", "Cash"
         MPESA = "mpesa", "M-Pesa"
@@ -631,7 +645,9 @@ class JobCost(models.Model):
 # ---------- reports, future Daraja scope ----------
 
 
-class ReportRun(models.Model):
+class ReportRun(ProtectedModel):
+    ALLOWED_UPDATE_FIELDS = frozenset({"emailed_at"})
+
     class Kind(models.TextChoices):
         DAILY = "daily", "Daily"
         WEEKLY = "weekly", "Weekly"
