@@ -34,9 +34,11 @@ def validate_test_environment(environment=None):
 validate_test_environment()
 
 os.environ["DJANGO_DEBUG"] = "true"
+os.environ["ESICOM_ENV"] = "test"
 for _key in (
     "DATABASE_URL",
     "NEON_DATABASE_URL",
+    "ESICOM_CURRENCY",
     "REDIS_URL",
     "CLOUDINARY_URL",
     "DJANGO_MEDIA_ROOT",
