@@ -26,8 +26,8 @@ Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to star
 
 | Step | Title | Status | Blocker / note |
 | --- | --- | --- | --- |
-| 00 | Read complete specification and initialise work log | DONE | Commit `SEE_COMMIT_00` |
-| 01 | Repository pre-flight and preservation | DONE | Commit `SEE_COMMIT_00` |
+| 00 | Read complete specification and initialise work log | DONE | Commit `c3d156f` |
+| 01 | Repository pre-flight and preservation | DONE | Commit `c3d156f` |
 | 02 | Technical discovery and architecture decision record | NOT DONE | Blocked by open Gate G-18 (hosting and operating choices). Must not start while G-18 is open. |
 | 03 | Close implementation-blocking owner gates | NOT DONE | 30 gates (G-01 to G-30) are OPEN. Owner decisions are required. |
 | 04 | Requirements traceability and acceptance-test plan | NOT STARTED | Blocked: Step 03 NOT DONE |
@@ -95,7 +95,7 @@ Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to star
 - **Migrations:** none.
 - **Issues:** none for Step 00. All 30 owner gates remain OPEN; that blocks Step 03.
 - **Second-pass review:** Re-read Step 00 in the blueprint. Re-ran the checks: all four files exist, every Part 2/Part 4 rule has an ID and step mapping, all 30 gate IDs are listed, no source file is changed. PASS.
-- **Commit:** `SEE_COMMIT_00`
+- **Commit:** `c3d156f`
 
 ## Step 01 — Repository pre-flight and preservation
 
@@ -121,7 +121,7 @@ Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to star
 - **Migrations:** none.
 - **Issues:** 8 baseline backend test failures come from missing Pango system libraries for WeasyPrint on this Windows machine (per WeasyPrint's install error text). They are recorded as baseline failures and were not introduced by this step.
 - **Second-pass review:** Re-read Step 01 in the blueprint. Re-ran each check command from a fresh process; outputs match the record. Git status confirms no tracked source, migration, lockfile or configuration change. PASS.
-- **Commit:** `SEE_COMMIT_00`
+- **Commit:** `c3d156f`
 
 ## Stop record
 
