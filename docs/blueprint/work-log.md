@@ -35,7 +35,7 @@ Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to star
 | 06 | Database schema, constraints and migration baseline | DONE | `docs/blueprint/step06-schema.md`; migration `0005_blueprint_schema` |
 | 07 | Audit log, idempotency, document sequences and immutable records | DONE | `docs/blueprint/step07-controls.md`; migration `0006_step07_controls` |
 | 08 | Authentication, customer accounts and recovery | DONE | `docs/blueprint/step08-auth.md`; migration `0007_step08_auth` |
-| 09 | Role-based access control and approval workflow | NOT STARTED | Blocked: Step 03; G-09, G-10 |
+| 09 | Role-based access control and approval workflow | DONE | Commit `86784de`; G-09/G-10 closed; full-suite evidence re-run by reviewer |
 | 10 | Chart of accounts and accounting-period controls | NOT STARTED | Blocked: Step 03; G-02, G-03 |
 | 11 | Central journal posting service | NOT STARTED | Blocked: Step 03; G-02, G-03 |
 | 12 | Reversals, corrections and journal reconciliation | NOT STARTED | Blocked: Step 03 |
