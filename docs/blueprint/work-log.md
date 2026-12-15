@@ -139,7 +139,7 @@ Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to star
 - **Migrations:** none.
 - **Issues:** none.
 - **Second-pass review:** Re-read Step 02. Checked each architecture statement against repository files (`settings.py`, `urls.py`, `Dockerfile`, `vercel.json`, workflows, README). All checks PASS.
-- **Commit:** `SEE_COMMIT_P0`
+- **Commit:** `2164497`
 
 ## Step 03 — Close implementation-blocking owner gates
 
@@ -156,7 +156,7 @@ Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to star
 - **Migrations:** none.
 - **Issues:** none.
 - **Second-pass review:** Re-read Step 03. Verified all 30 rows are CLOSED with an answer, and decision log has approver/date/steps/tests for each. PASS.
-- **Commit:** `SEE_COMMIT_P0`
+- **Commit:** `2164497`
 
 ## Step 04 — Requirements traceability and acceptance-test plan
 
@@ -174,7 +174,7 @@ Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to star
 - **Migrations:** none.
 - **Issues:** none.
 - **Second-pass review:** Re-read Step 04. Checked traceability IDs against requirements register and gate closure status. PASS.
-- **Commit:** `SEE_COMMIT_P0`
+- **Commit:** `2164497`
 
 ## Phase 0 review
 
