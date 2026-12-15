@@ -13,7 +13,7 @@ from django.db.models import F, OuterRef, Subquery, Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from . import money
+from . import accounting, money
 from .models import (
     Alert,
     AuditLog,
@@ -740,6 +740,11 @@ def _record_payment(
                 f"M-Pesa code {reference} was already recorded on {dup.received_on:%d %b %Y} for {dup.customer.name}. "
                 "Check the code; the same payment cannot be recorded twice."
             )
+    received = received_on or today()
+    try:
+        accounting.ensure_backdated_period_open(received, "record this payment")
+    except ValueError as e:
+        raise LedgerError(str(e)) from e
     invoices = open_invoices(customer)
     if invoice_ids:
         invoices = invoices.filter(pk__in=invoice_ids)
@@ -757,7 +762,7 @@ def _record_payment(
         amount=amount,
         method=method,
         reference=reference,
-        received_on=received_on or today(),
+        received_on=received,
         refunded=extra if overpay == "refund" else 0,
         refund_note="Overpayment refunded" if extra and overpay == "refund" else "",
         created_by=user,

@@ -297,7 +297,10 @@ def supplier():
 
 @pytest.fixture
 def account():
-    return bm.Account.objects.create(code="1000", name="Cash", type=bm.Account.Type.ASSET)
+    account, _ = bm.Account.objects.get_or_create(
+        code="1000", defaults={"name": "Cash", "type": bm.Account.Type.ASSET}
+    )
+    return account
 
 
 @pytest.fixture

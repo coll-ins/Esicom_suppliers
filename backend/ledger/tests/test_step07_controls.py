@@ -210,8 +210,8 @@ def test_api_cannot_edit_or_delete_an_issued_document(owner_client, owner, custo
 
 
 def test_journal_reversal_links_to_original_and_preserves_it(owner):
-    debit_account = bm.Account.objects.create(code="1000", name="Cash", type=bm.Account.Type.ASSET)
-    credit_account = bm.Account.objects.create(code="4000", name="Sales", type=bm.Account.Type.INCOME)
+    debit_account = bm.Account.objects.get(code="1000")
+    credit_account = bm.Account.objects.get(code="4000")
     today = services.today()
     number, _, _ = services.next_number("JRN", today)
     original = bm.JournalEntry.objects.create(

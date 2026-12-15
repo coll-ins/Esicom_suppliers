@@ -75,4 +75,9 @@ urlpatterns = [
     path("deliveries/", api.deliveries),
     path("deliveries/<int:pk>/delivered/", api.delivery_delivered),
     path("portal/me/", api.portal_me),
+    path("accounts/", api.accounts),
+    path("accounts/export/", api.accounts_export),
+    path("periods/", api.accounting_periods),
+    path("periods/<str:month>/lock/", api.accounting_period_lock),
+    path("periods/<int:pk>/reopen/", api.accounting_period_reopen),
 ]

@@ -34,7 +34,7 @@ from rest_framework.response import Response
 
 from quotes.models import FileSubmission, QuoteRequest
 
-from . import auth, emails, pdf, permissions, services
+from . import accounting, auth, emails, pdf, permissions, services
 from .auth import (
     IsCustomerAccount,
     IsLedgerUser,
@@ -44,7 +44,14 @@ from .auth import (
     is_admin_or_owner,
     is_owner,
 )
-from .blueprint_models import ApprovalRequest, ReturnLine, SalesOrder, StockEvent
+from .blueprint_models import (
+    Account,
+    AccountingPeriod,
+    ApprovalRequest,
+    ReturnLine,
+    SalesOrder,
+    StockEvent,
+)
 from .models import (
     Alert,
     AuditLog,
@@ -2281,3 +2288,62 @@ def portal_me(request):
             "permissions": permissions.permissions_for(request.user),
         }
     )
+
+
+# ---------- chart of accounts and accounting periods (Step 10) ----------
+
+
+def account_json(account):
+    return {
+        "id": account.pk,
+        "code": account.code,
+        "name": account.name,
+        "type": account.type,
+        "type_label": account.get_type_display(),
+        "active": account.active,
+    }
+
+
+@ledger_view(["GET"], perm="report.view")
+def accounts(request):
+    return Response([account_json(a) for a in Account.objects.all()])
+
+
+@ledger_view(["GET"], perm="report.view")
+def accounts_export(request):
+    response = HttpResponse(accounting.chart_csv(), content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = 'attachment; filename="chart-of-accounts.csv"'
+    return response
+
+
+def period_json(period):
+    return {
+        "id": period.pk,
+        "month": period.month,
+        "status": period.status,
+        "locked_at": period.locked_at,
+        "reopened_by": period.reopened_by.email if period.reopened_by else None,
+        "reopen_reason": period.reopen_reason,
+        "reopened_at": period.reopened_at,
+    }
+
+
+@ledger_view(["GET"], perm="report.view")
+def accounting_periods(request):
+    rows = AccountingPeriod.objects.select_related("reopened_by")[:240]
+    return Response([period_json(p) for p in rows])
+
+
+@ledger_view(["POST"], perm="period.reopen")
+def accounting_period_lock(request, month):
+    reason = clean_text(body(request).get("reason"), "Reason", max_len=300)
+    period = accounting.lock_month(month, user=request.user, reason=reason)
+    return Response(period_json(period))
+
+
+@ledger_view(["POST"], perm="period.reopen")
+def accounting_period_reopen(request, pk):
+    period = get_object_or_404(AccountingPeriod.objects.select_related("reopened_by"), pk=pk)
+    reason = clean_text(body(request).get("reason"), "Reason", min_len=3, max_len=300)
+    period = accounting.reopen_period(period, request.user, reason)
+    return Response(period_json(period))

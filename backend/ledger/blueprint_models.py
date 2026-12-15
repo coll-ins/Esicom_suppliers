@@ -391,6 +391,11 @@ class JournalLine(ProtectedModel):
             ),
         ]
 
+    def save(self, *args, **kwargs):
+        if self._state.adding and self.account_id and not self.account.active:
+            raise ValueError("Postings can use only an active account.")
+        return super().save(*args, **kwargs)
+
 
 class AccountingPeriod(models.Model):
     class Status(models.TextChoices):
