@@ -34,7 +34,7 @@ from rest_framework.response import Response
 
 from quotes.models import FileSubmission, QuoteRequest
 
-from . import accounting, auth, emails, pdf, permissions, services
+from . import accounting, auth, emails, pdf, permissions, reports, services
 from .auth import (
     IsCustomerAccount,
     IsLedgerUser,
@@ -2680,3 +2680,420 @@ def purchases(request):
         }
         for p in qs[:200]
     ])
+
+
+# ---------- Steps 28-39: deposits, returns, branding, expenses, reports ----------
+
+
+@ledger_view(["POST"], perm="sale.record")
+def order_cancel(request, pk):
+    order = get_object_or_404(SalesOrder, pk=pk)
+    reason = clean_text(body(request).get("reason", ""), "Reason", max_len=300)
+    order = services.cancel_order(request.user, order, reason=reason)
+    return Response({"id": order.pk, "number": order.number, "status": order.status})
+
+
+@ledger_view(["POST"], perm="refund.approve")
+def cancellation_refund(request, pk):
+    from .blueprint_models import OrderCancellation
+
+    cancellation = get_object_or_404(OrderCancellation.objects.select_related("order"), pk=pk)
+    data = body(request)
+    amount = None
+    if data.get("amount") not in (None, ""):
+        amount = whole_kes(data.get("amount"), "Refund amount", minimum=1)
+    cancellation = services.record_refund(
+        request.user,
+        cancellation=cancellation,
+        method=str(data.get("method") or "cash"),
+        reference=clean_text(data.get("reference"), "Reference", min_len=2, max_len=60),
+        amount=amount,
+    )
+    return Response(
+        {
+            "id": cancellation.pk,
+            "order_number": cancellation.order.number,
+            "refund_status": cancellation.refund_status,
+            "refund_method": cancellation.refund_method,
+            "refund_reference": cancellation.refund_reference,
+            "refunded_at": cancellation.refunded_at,
+        }
+    )
+
+
+def return_case_json(case):
+    return {
+        "id": case.pk,
+        "number": case.number,
+        "status": case.status,
+        "invoice": case.invoice_id,
+        "customer": case.customer_id,
+        "delivered_at": case.delivered_at,
+        "reported_at": case.reported_at,
+        "reason": case.reason,
+        "lines": [
+            {"id": ln.pk, "product": ln.product_id, "quantity": ln.quantity, "status": ln.status}
+            for ln in case.lines.all()
+        ],
+    }
+
+
+@ledger_view(["GET", "POST"], perm="return.inspect")
+def return_cases(request):
+    from .blueprint_models import ReturnCase
+
+    if request.method == "POST":
+        data = body(request)
+        invoice = get_object_or_404(Document, pk=int(data.get("invoice")))
+        items = []
+        for raw in data.get("items") or []:
+            items.append(
+                {"product": raw.get("product_id", raw.get("product")), "qty": raw.get("qty", raw.get("quantity"))}
+            )
+        delivered_at = parse_date(data.get("delivered_at"), "Delivered at")
+        case = services.create_return_case(
+            request.user,
+            invoice,
+            delivered_at=delivered_at,
+            items=items,
+            reason=clean_text(data.get("reason", ""), "Reason", max_len=300),
+        )
+        return Response(return_case_json(case), status=201)
+    qs = ReturnCase.objects.select_related("customer", "invoice").prefetch_related("lines")
+    return Response([return_case_json(c) for c in qs[:200]])
+
+
+def expense_json(e):
+    return {
+        "id": e.pk,
+        "category": e.category,
+        "account": e.account.code,
+        "amount": e.amount,
+        "method": e.method,
+        "reference": e.reference,
+        "occurred_at": e.occurred_at,
+        "recorded_at": e.recorded_at,
+        "note": e.note,
+    }
+
+
+@ledger_view(["GET", "POST"], perm="expense.record")
+def expenses(request):
+    from datetime import datetime as _dt
+
+    from .blueprint_models import Expense
+
+    if request.method == "POST":
+        data = body(request)
+        occurred_at = None
+        day = parse_date(data.get("occurred_at"), "Occurred at")
+        if day is not None:
+            occurred_at = timezone.make_aware(_dt.combine(day, _dt.time.min))
+        expense = services.record_expense(
+            request.user,
+            category=clean_text(data.get("category"), "Category", min_len=2, max_len=80),
+            account=str(data.get("account") or ""),
+            amount=whole_kes(data.get("amount"), "Amount", minimum=1),
+            method=str(data.get("method") or "cash"),
+            reference=clean_text(data.get("reference", ""), "Reference", max_len=60),
+            occurred_at=occurred_at,
+            note=clean_text(data.get("note", ""), "Note", max_len=300),
+        )
+        return Response(expense_json(expense), status=201)
+    return Response([expense_json(e) for e in Expense.objects.select_related("account")[:300]])
+
+
+def design_version_json(v):
+    return {
+        "id": v.pk,
+        "version_number": v.version_number,
+        "front_description": v.front_description,
+        "back_description": v.back_description,
+        "design_text": v.design_text,
+        "status": v.status,
+        "approved_at": v.approved_at,
+        "approved_by": v.approved_by_id,
+    }
+
+
+def branding_job_json(job, detail=False, include_costs=False):
+    data = {
+        "id": job.pk,
+        "number": job.number,
+        "customer": job.customer_id,
+        "item_description": job.item_description,
+        "customer_visible_status": job.customer_visible_status,
+        "internal_status": job.internal_status,
+        "agreed_price": job.agreed_price,
+        "deposit": job.deposit,
+        "discount": job.discount,
+        "deposit_required": job.deposit_required,
+        "approved_design_version": job.approved_design_version_id,
+        "locked_at": job.locked_at,
+    }
+    if detail:
+        data["design_versions"] = [design_version_json(v) for v in job.design_versions.all()]
+        data["meetings"] = [
+            {"id": m.pk, "meeting_time": m.meeting_time, "attendees": m.attendees, "agreed": m.agreed, "visibility": m.visibility}
+            for m in job.meetings.all()
+        ]
+        if include_costs:
+            data["costs"] = [
+                {"id": c.pk, "kind": c.kind, "amount": c.amount, "reference": c.reference}
+                for c in job.costs.all()
+            ]
+    return data
+
+
+@ledger_view(["GET", "POST"], perm="sale.record")
+def branding_jobs(request):
+    from .blueprint_models import BrandingJob
+
+    if request.method == "POST":
+        data = body(request)
+        customer = get_object_or_404(Customer, pk=int(data.get("customer")))
+        job = services.create_branding_job(
+            request.user,
+            customer,
+            data.get("item_description"),
+            front_description=data.get("front_description", ""),
+            back_description=data.get("back_description", ""),
+            agreed_price=int(data.get("agreed_price") or 0),
+            deposit=int(data.get("deposit") or 0),
+            discount=int(data.get("discount") or 0),
+            deposit_required=flag(data.get("deposit_required")),
+        )
+        return Response(
+            branding_job_json(job, detail=True, include_costs=permissions.has_permission(request.user, "cost.view")),
+            status=201,
+        )
+    qs = BrandingJob.objects.prefetch_related("design_versions", "meetings", "costs")
+    can_see_costs = permissions.has_permission(request.user, "cost.view")
+    return Response([branding_job_json(j, detail=True, include_costs=can_see_costs) for j in qs[:200]])
+
+
+@ledger_view(["GET"], perm="sale.record")
+def branding_job_detail(request, pk):
+    from .blueprint_models import BrandingJob
+
+    job = get_object_or_404(BrandingJob.objects.prefetch_related("design_versions", "meetings", "costs"), pk=pk)
+    return Response(
+        branding_job_json(job, detail=True, include_costs=permissions.has_permission(request.user, "cost.view"))
+    )
+
+
+@ledger_view(["POST"], perm="sale.record")
+def branding_job_design(request, pk):
+    from .blueprint_models import BrandingJob
+
+    job = get_object_or_404(BrandingJob, pk=pk)
+    data = body(request)
+    version = services.submit_design_version(
+        request.user,
+        job,
+        data.get("front_description", ""),
+        data.get("back_description", ""),
+        logo_file=data.get("logo_file") or None,
+        design_text=data.get("design_text", ""),
+    )
+    return Response(design_version_json(version), status=201)
+
+
+@ledger_view(["POST"], perm="sale.record")
+def design_version_approve(request, pk):
+    from .blueprint_models import DesignVersion
+
+    version = get_object_or_404(DesignVersion, pk=pk)
+    version = services.approve_design_version(request.user, version)
+    return Response(design_version_json(version))
+
+
+@ledger_view(["POST"], perm="sale.record")
+def branding_job_price(request, pk):
+    from .blueprint_models import BrandingJob
+
+    job = get_object_or_404(BrandingJob, pk=pk)
+    data = body(request)
+    job = services.update_branding_price(
+        request.user,
+        job,
+        agreed_price=int(data["agreed_price"]) if "agreed_price" in data else None,
+        discount=int(data["discount"]) if "discount" in data else None,
+    )
+    return Response(branding_job_json(job, detail=True))
+
+
+@ledger_view(["POST"], perm="sale.record")
+def branding_job_meeting(request, pk):
+    from datetime import datetime as _dt
+
+    from .blueprint_models import BrandingJob
+
+    job = get_object_or_404(BrandingJob, pk=pk)
+    data = body(request)
+    raw_time = data.get("meeting_time") or timezone.now().isoformat()
+    meeting_time = timezone.now() if not raw_time else _dt.fromisoformat(str(raw_time).replace("Z", "+00:00"))
+    if timezone.is_naive(meeting_time):
+        meeting_time = timezone.make_aware(meeting_time)
+    meeting = services.record_job_meeting(
+        request.user,
+        job,
+        meeting_time,
+        data.get("attendees", ""),
+        agreed=data.get("agreed", ""),
+        visibility=data.get("visibility", "internal"),
+    )
+    return Response({"id": meeting.pk, "meeting_time": meeting.meeting_time, "visibility": meeting.visibility}, status=201)
+
+
+@ledger_view(["POST"], perm="sale.record")
+def branding_job_cost(request, pk):
+    from .blueprint_models import BrandingJob
+
+    job = get_object_or_404(BrandingJob, pk=pk)
+    data = body(request)
+    cost = services.record_job_cost(
+        request.user,
+        job,
+        str(data.get("kind") or ""),
+        whole_kes(data.get("amount"), "Amount", minimum=1),
+        reference=clean_text(data.get("reference", ""), "Reference", max_len=100),
+    )
+    return Response({"id": cost.pk, "kind": cost.kind, "amount": cost.amount}, status=201)
+
+
+@ledger_view(["POST"], perm="sale.record")
+def branding_job_production(request, pk):
+    from .blueprint_models import BrandingJob
+
+    job = get_object_or_404(BrandingJob, pk=pk)
+    items = []
+    for raw in body(request).get("items") or []:
+        product = get_object_or_404(Product, pk=int(raw.get("product_id", raw.get("product"))))
+        items.append((product, int(raw.get("qty", raw.get("quantity") or 0))))
+    job = services.start_branding_production(request.user, job, items=items)
+    return Response(branding_job_json(job, detail=True))
+
+
+@ledger_view(["POST"], perm="sale.record")
+def branding_job_deliver(request, pk):
+    from .blueprint_models import BrandingJob
+
+    job = get_object_or_404(BrandingJob, pk=pk)
+    job = services.deliver_branding_job(request.user, job)
+    return Response(
+        branding_job_json(job, detail=True, include_costs=permissions.has_permission(request.user, "cost.view"))
+    )
+
+
+@ledger_view(["POST"], perm="sale.record")
+def branding_job_cancel(request, pk):
+    from .blueprint_models import BrandingJob
+
+    job = get_object_or_404(BrandingJob, pk=pk)
+    data = body(request)
+    job = services.cancel_branding_job(
+        request.user,
+        job,
+        reason=clean_text(data.get("reason", ""), "Reason", max_len=300),
+        amount_charged=int(data.get("amount_charged") or 0),
+    )
+    return Response(branding_job_json(job, detail=True))
+
+
+@ledger_view(["GET"], perm="report.view")
+def dashboard(request):
+    return Response(reports.owner_dashboard())
+
+
+@ledger_view(["GET"], perm="report.view")
+def reports_list(request):
+    from .blueprint_models import ReportRun
+
+    return Response(
+        [
+            {
+                "id": r.pk,
+                "kind": r.kind,
+                "period": r.period,
+                "file_path": r.file_path,
+                "generated_at": r.generated_at,
+                "emailed_at": r.emailed_at,
+                "corrected_of": r.corrected_of_id,
+            }
+            for r in ReportRun.objects.all()[:200]
+        ]
+    )
+
+
+@ledger_view(["POST"], perm="report.view")
+def reports_generate(request):
+    data = body(request)
+    kind = str(data.get("kind") or "").lower()
+    from .blueprint_models import ReportRun
+
+    corrected_of = None
+    if data.get("corrected_of"):
+        corrected_of = get_object_or_404(ReportRun, pk=int(data["corrected_of"]))
+    if kind == ReportRun.Kind.DAILY:
+        run = reports.generate_daily_report(request.user, data.get("period"), corrected_of=corrected_of)
+    elif kind == ReportRun.Kind.WEEKLY:
+        run = reports.generate_weekly_report(request.user, data.get("period"), corrected_of=corrected_of)
+    elif kind == ReportRun.Kind.MONTHLY:
+        run = reports.generate_monthly_report(request.user, data.get("period"), corrected_of=corrected_of)
+    else:
+        raise ValueError("Report kind must be daily, weekly or monthly.")
+    return Response(
+        {
+            "id": run.pk,
+            "kind": run.kind,
+            "period": run.period,
+            "file_path": run.file_path,
+            "generated_at": run.generated_at,
+            "corrected_of": run.corrected_of_id,
+        },
+        status=201,
+    )
+
+
+def _export_response(content, filename, content_type):
+    resp = HttpResponse(content, content_type=content_type)
+    resp["Content-Disposition"] = f'attachment; filename="{filename}"'
+    resp["Cache-Control"] = "private, no-store"
+    return resp
+
+
+@ledger_view(["GET"], perm="report.view")
+def kra_sales_export(request):
+    start, end = period(request)
+    fmt = request.query_params.get("format", "csv").lower()
+    content = reports.kra_sales_export(start, end, "xlsx" if fmt == "xlsx" else "csv")
+    if fmt == "xlsx":
+        return _export_response(
+            content, "kra-sales.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
+    return _export_response(content, "kra-sales.csv", "text/csv; charset=utf-8")
+
+
+@ledger_view(["GET"], perm="report.view")
+def kra_vat_export(request):
+    start, end = period(request)
+    fmt = request.query_params.get("format", "csv").lower()
+    content = reports.kra_vat_export(start, end, "xlsx" if fmt == "xlsx" else "csv")
+    if fmt == "xlsx":
+        return _export_response(
+            content, "kra-vat.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
+    return _export_response(content, "kra-vat.csv", "text/csv; charset=utf-8")
+
+
+@ledger_view(["GET"], perm="report.view")
+def kra_purchases_export(request):
+    start, end = period(request)
+    fmt = request.query_params.get("format", "csv").lower()
+    content = reports.kra_purchases_export(start, end, "xlsx" if fmt == "xlsx" else "csv")
+    if fmt == "xlsx":
+        return _export_response(
+            content, "kra-purchases.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
+    return _export_response(content, "kra-purchases.csv", "text/csv; charset=utf-8")

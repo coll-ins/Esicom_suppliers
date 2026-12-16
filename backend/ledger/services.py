@@ -618,9 +618,14 @@ def decide_stock_event_approval(user, approval, decision: str, reason: str = "")
 
 @transaction.atomic
 def inspect_return_line(user, line, outcome: str, cause: str, note: str = ""):
-    """Staff (and owner/admin) return inspections post immediately and are audited."""
-    from . import permissions
-    from .blueprint_models import ReturnInspection, ReturnLine
+    """Staff (and owner/admin) return inspections post immediately and are audited.
+
+    Passed goods go back to the original FIFO layer at the original unit cost.
+    Faulty goods are written off and a supplier issue is opened where a supplier exists.
+    """
+    from . import blueprint_models as bm
+    from . import journal, permissions
+    from .blueprint_models import ReturnInspection, ReturnLine, StockBalance, StockLayer, SupplierIssue
 
     if not permissions.has_permission(user, "return.inspect"):
         raise LedgerError("Your role cannot inspect returns.")
@@ -638,6 +643,74 @@ def inspect_return_line(user, line, outcome: str, cause: str, note: str = ""):
         cause=cause,
         note=note[:300],
     )
+    product = line.product
+    layer = line.original_layer
+    unit_cost = layer.unit_cost if layer is not None else (product.cost_price or 0)
+    qty = line.quantity
+    movement_kind = StockMovement.Kind.RETURN
+    if outcome == ReturnInspection.Outcome.PASSED:
+        # Back to the original FIFO layer at the original cost, never a new average.
+        if layer is not None:
+            layer.quantity_remaining += qty
+            layer.save(update_fields=["quantity_remaining"])
+        else:
+            layer = StockLayer.objects.create(
+                product=product,
+                quantity_received=qty,
+                quantity_remaining=qty,
+                unit_cost=unit_cost,
+                source_type="return",
+                source_id=line.case.number,
+            )
+            line.original_layer = layer
+        line.status = ReturnLine.Status.RESTOCKED
+        line.save(update_fields=["status", "original_layer"])
+        balance, _ = StockBalance.objects.select_for_update().get_or_create(
+            product=product, defaults={"quantity_on_hand": 0}
+        )
+        balance.quantity_on_hand += qty
+        balance.save(update_fields=["quantity_on_hand", "updated_at"])
+        StockMovement.objects.create(
+            product=product,
+            kind=movement_kind,
+            qty=qty,
+            unit_cost=unit_cost,
+            created_by=user,
+            note=f"Return {line.case.number} passed inspection",
+        )
+    else:
+        # Faulty: write off at cost; goods stay out of sellable stock.
+        line.status = ReturnLine.Status.WRITTEN_OFF
+        line.save(update_fields=["status"])
+        cost = qty * unit_cost
+        if cost > 0:
+            journal.post_journal(
+                user,
+                source_type="return_writeoff",
+                source_id=str(line.pk),
+                effective_date=timezone.localdate(inspection.inspected_at),
+                idempotency_key=f"return_writeoff:{line.pk}",
+                lines=[("5100", cost, 0), ("1200", 0, cost)],
+                reason=f"Faulty return {line.case.number}: {cause}",
+            )
+        supplier_causes = {
+            ReturnInspection.Cause.MANUFACTURING_DEFECT,
+            ReturnInspection.Cause.TRANSIT_DAMAGE,
+            ReturnInspection.Cause.WRONG_ITEM,
+        }
+        if cause in supplier_causes:
+            purchase_line = (
+                bm.PurchaseLine.objects.filter(product=product).select_related("purchase__supplier").order_by("-id").first()
+            )
+            if purchase_line is not None:
+                SupplierIssue.objects.create(
+                    supplier=purchase_line.purchase.supplier,
+                    product=product,
+                    inspection=inspection,
+                    status=SupplierIssue.Status.OPEN,
+                    note=f"Return {line.case.number}: {cause}"[:300],
+                    created_by=user,
+                )
     audit(
         user,
         "inspect",
@@ -934,6 +1007,7 @@ def place_portal_order(
     delivery_charge=0,
     discount=0,
     paid_now=0,
+    payment_method="mpesa",
 ) -> object:
     from .blueprint_models import OrderLine, SalesOrder
 
@@ -972,6 +1046,22 @@ def place_portal_order(
             discount=line_discount,
         )
     create_backorder_needs(user, order)
+    # Step 28: pre-delivery money is a liability (customer deposits), not sales.
+    if paid_now > 0:
+        from . import journal
+
+        debit_code = {"cash": "1000", "mpesa": "1010", "bank": "1020"}.get(
+            str(payment_method or "mpesa").lower(), "1010"
+        )
+        journal.post_journal(
+            user,
+            source_type="deposit",
+            source_id=order.number,
+            effective_date=timezone.localdate(),
+            idempotency_key=f"deposit:{order.number}",
+            lines=[(debit_code, paid_now, 0), ("2100", 0, paid_now)],
+            reason=f"Customer deposit for {order.number}",
+        )
     return order
 
 
@@ -1055,9 +1145,15 @@ def _post_order_sale(user, order) -> None:
     vat = (taxable * vat_percent // 100) if (has_vat_line and vat_percent) else 0
 
     total = sales_amount + delivery_amount + vat
+    paid_now = int(getattr(order, "paid_now", 0) or 0)
+    paid_now = min(paid_now, total)
     lines = []
     if total > 0:
-        lines.append(("1100", total, 0))
+        if paid_now > 0:
+            lines.append(("2100", paid_now, 0))
+        remainder = total - paid_now
+        if remainder > 0:
+            lines.append(("1100", remainder, 0))
     if sales_amount > 0:
         lines.append(("4000", 0, sales_amount))
     if delivery_amount > 0:
@@ -1285,6 +1381,699 @@ def record_delivery_attempt(user, order, note: str = ""):
     locked.save(update_fields=["delivery_note"])
     audit(user, "delivery_attempt", "sales_order", locked.pk, f"Delivery attempt recorded for {locked.number}", after={"status": "out_for_delivery"}, reason=note)
     return locked
+
+
+@transaction.atomic
+def cancel_order(user, order, reason: str = ""):
+    """Cancel an order before delivery (Step 28). No sale/COGS effect."""
+    from . import permissions
+    from .blueprint_models import OrderCancellation, SalesOrder
+
+    if not (permissions.has_permission(user, "sale.record") or permissions.has_permission(user, "delivery.view_all")):
+        raise LedgerError("Your role cannot cancel orders.")
+    locked = SalesOrder.objects.select_for_update().get(pk=order.pk)
+    if locked.status == SalesOrder.Status.DELIVERED:
+        raise LedgerError("Cannot cancel a delivered order.")
+    if locked.status == SalesOrder.Status.CANCELLED:
+        raise LedgerError("This order was already cancelled.")
+    locked.status = SalesOrder.Status.CANCELLED
+    locked.save(update_fields=["status"])
+    OrderCancellation.objects.create(
+        order=locked,
+        reason=(reason or "").strip()[:300],
+        cancelled_by=user,
+        refund_status=(
+            OrderCancellation.RefundStatus.PENDING
+            if (locked.paid_now or 0) > 0
+            else OrderCancellation.RefundStatus.NONE
+        ),
+    )
+    audit(user, "cancel", "sales_order", locked.pk, f"Cancelled order {locked.number}", after={"status": "cancelled"}, reason=reason)
+    return locked
+
+
+cancel_sales_order = cancel_order
+cancel_portal_order = cancel_order
+cancel_salesorder = cancel_order
+
+
+@transaction.atomic
+def create_return_case(
+    user,
+    invoice=None,
+    *,
+    customer=None,
+    order=None,
+    delivered_at=None,
+    items=None,
+    reason="",
+    reported_at=None,
+):
+    """Create a return case within the 3-day window (Step 29).
+
+    Returned goods stay in inspection state and never increase sellable stock.
+    Return quantity cannot exceed the delivered quantity that has not been returned yet.
+    """
+    from datetime import timedelta
+
+    from .blueprint_models import ReturnCase, ReturnLine
+
+    if not items:
+        raise LedgerError("Add at least one item to the return.")
+    if delivered_at is None:
+        if order is not None:
+            delivered_at = getattr(order, "delivered_at", None)
+        if delivered_at is None and invoice is not None:
+            delivered_at = getattr(invoice, "issued_at", None)
+    if delivered_at is None:
+        raise LedgerError("The delivery date is required for a return.")
+    if isinstance(delivered_at, date) and not hasattr(delivered_at, "hour"):
+        import datetime as _dt
+
+        delivered_at = timezone.make_aware(_dt.datetime.combine(delivered_at, _dt.time.min))
+    reported_at = reported_at or timezone.now()
+    if reported_at > delivered_at + timedelta(days=3):
+        raise LedgerError("Return window closed: must report within 3 days of delivery.")
+    if customer is None and invoice is not None:
+        customer = getattr(invoice, "customer", None)
+    if customer is None and order is not None:
+        customer = getattr(order, "customer", None)
+    if customer is None:
+        raise LedgerError("The customer is required for a return.")
+    if invoice is not None and getattr(invoice, "customer_id", None) != customer.pk:
+        raise LedgerError("This invoice belongs to a different customer.")
+    if order is not None and getattr(order, "customer_id", None) != customer.pk:
+        raise LedgerError("This order belongs to a different customer.")
+    if invoice is None:
+        raise LedgerError("An invoice is required for a return case.")
+    # Delivered quantities per product, from the invoice or the order.
+    delivered = {}
+    if invoice is not None:
+        for ln in invoice.lines.all():
+            if ln.product_id:
+                delivered[ln.product_id] = delivered.get(ln.product_id, 0) + ln.qty
+    elif order is not None:
+        for ln in order.lines.all():
+            if ln.product_id:
+                delivered[ln.product_id] = delivered.get(ln.product_id, 0) + ln.quantity
+    if not delivered:
+        raise LedgerError("No delivered items found for this return.")
+    already = {}
+    for prev in ReturnLine.objects.filter(case__invoice=invoice):
+        already[prev.product_id] = already.get(prev.product_id, 0) + prev.quantity
+
+    def _resolve_product(value):
+        if hasattr(value, "pk"):
+            return value
+        try:
+            return Product.objects.get(pk=int(value))
+        except (Product.DoesNotExist, TypeError, ValueError):
+            raise LedgerError("Each return item needs a valid product.") from None
+
+    parsed = []
+    for it in items:
+        if isinstance(it, dict):
+            product = it.get("product")
+            qty = it.get("qty", it.get("quantity"))
+        else:
+            product = getattr(it, "product", None)
+            qty = getattr(it, "qty", getattr(it, "quantity", None))
+        if product is None:
+            raise LedgerError("Each return item needs a product.")
+        product = _resolve_product(product)
+        product_id = product.pk
+        qty = int(qty or 0)
+        if qty <= 0:
+            raise LedgerError("Return quantity must be greater than zero.")
+        if product_id not in delivered:
+            raise LedgerError("This product was not delivered on this invoice or order.")
+        remaining = delivered[product_id] - already.get(product_id, 0)
+        if qty > remaining:
+            raise LedgerError(
+                f"You cannot return {qty}; only {max(remaining, 0)} can still be returned."
+            )
+        already[product_id] = already.get(product_id, 0) + qty
+        parsed.append((product, qty))
+
+    number, _y, _s = next_number("RET", timezone.localdate())
+    case = ReturnCase.objects.create(
+        number=number,
+        invoice=invoice,
+        customer=customer,
+        order=order,
+        status=ReturnCase.Status.IN_INSPECTION,
+        reported_at=reported_at,
+        delivered_at=delivered_at,
+        reason=(reason or "").strip()[:300],
+        created_by=user,
+    )
+    for product, qty in parsed:
+        ReturnLine.objects.create(
+            case=case, product=product, quantity=qty, status=ReturnLine.Status.IN_INSPECTION
+        )
+    audit(
+        user,
+        "create",
+        "return_case",
+        case.pk,
+        f"Created return case {case.number}",
+        after={"status": case.status, "items": len(parsed)},
+        reason=reason,
+    )
+    return case
+
+
+report_return = create_return_case
+request_return = create_return_case
+open_return_case = create_return_case
+create_return = create_return_case
+
+
+@transaction.atomic
+def record_refund(
+    user,
+    order=None,
+    *,
+    cancellation=None,
+    method="cash",
+    reference="",
+    amount=None,
+    paid_at=None,
+):
+    """Record a refund payment for a cancelled/paid order (Step 32).
+
+    The refund is paid from Customer deposits. The payment record and the journal
+    post together or not at all. A repeated call with the same reference is idempotent.
+    """
+    from . import journal, permissions
+    from .blueprint_models import OrderCancellation
+
+    if not permissions.has_permission(user, "refund.approve"):
+        raise LedgerError("Your role cannot record refunds.")
+    if cancellation is None and order is not None:
+        cancellation = getattr(order, "cancellation", None)
+    if cancellation is None:
+        raise LedgerError("No cancellation record found.")
+    cancellation = OrderCancellation.objects.select_for_update().select_related("order").get(pk=cancellation.pk)
+    reference = (reference or "").strip()[:60]
+    method = (method or "cash").strip().lower()[:20]
+    if cancellation.refund_status == OrderCancellation.RefundStatus.PAID:
+        if reference and cancellation.refund_reference == reference:
+            return cancellation  # same request retried: no duplicate cash outflow
+        raise LedgerError("This refund was already paid.")
+    if cancellation.refund_status != OrderCancellation.RefundStatus.PENDING:
+        raise LedgerError("This order has no pending refund.")
+    if amount is None:
+        amount = cancellation.order.paid_now or 0
+    amount = int(amount or 0)
+    if amount <= 0:
+        raise LedgerError("Refund amount must be positive.")
+    if amount > (cancellation.order.paid_now or 0):
+        raise LedgerError("Refund cannot be more than the deposit received.")
+    if not reference:
+        raise LedgerError("Refund reference is required.")
+    account = {"cash": "1000", "mpesa": "1010", "bank": "1020"}.get(method)
+    if account is None:
+        raise LedgerError("Refund method must be cash, mpesa or bank.")
+    paid_at = paid_at or timezone.now()
+    journal.post_journal(
+        user,
+        source_type="refund",
+        source_id=cancellation.order.number,
+        effective_date=timezone.localdate(paid_at),
+        idempotency_key=f"refund:{cancellation.order.number}",
+        lines=[("2100", amount, 0), (account, 0, amount)],
+        reason=f"Refund for {cancellation.order.number}",
+    )
+    cancellation.refund_status = OrderCancellation.RefundStatus.PAID
+    cancellation.refund_method = method
+    cancellation.refund_reference = reference
+    cancellation.refunded_at = paid_at
+    cancellation.save(update_fields=["refund_status", "refund_method", "refund_reference", "refunded_at"])
+    audit(
+        user,
+        "refund",
+        "order_cancellation",
+        cancellation.pk,
+        f"Refund paid for {cancellation.order.number}",
+        before={"refund_status": "pending"},
+        after={"status": "paid", "amount": amount, "method": method, "reference": reference},
+    )
+    return cancellation
+
+
+execute_refund = record_refund
+pay_refund = record_refund
+mark_refund_paid = record_refund
+refund_order = record_refund
+
+
+@transaction.atomic
+def record_expense(
+    user,
+    *,
+    category,
+    account,
+    amount,
+    method="cash",
+    reference="",
+    occurred_at=None,
+    note="",
+    receipt_file=None,
+):
+    """Record an expense and post the journal (Step 36). Owner/admin only."""
+    from . import journal, permissions
+    from .blueprint_models import Account, Expense
+
+    if not permissions.has_permission(user, "expense.record"):
+        raise LedgerError("Your role cannot record expenses.")
+    method = str(method or "cash").strip().lower()
+    if method not in ("cash", "mpesa", "bank"):
+        raise LedgerError("Payment method must be cash, mpesa or bank.")
+    amount = int(amount or 0)
+    if amount <= 0:
+        raise LedgerError("Expense amount must be positive whole KES.")
+    category = str(category or "").strip()[:80]
+    if not category:
+        raise LedgerError("Expense category is required.")
+    occurred_at = occurred_at or timezone.now()
+    acct = account if not isinstance(account, str) else Account.objects.filter(code=account).first()
+    if acct is None:
+        raise LedgerError("Expense account not found.")
+    if not getattr(acct, "active", True):
+        raise LedgerError("Expense account must be active.")
+    if getattr(acct, "type", None) != "expense":
+        raise LedgerError("Choose an approved expense account.")
+    expense = Expense.objects.create(
+        category=category,
+        account=acct,
+        amount=amount,
+        method=method,
+        reference=str(reference or "").strip()[:60],
+        occurred_at=occurred_at,
+        note=str(note or "").strip()[:300],
+        receipt_file=receipt_file or "",
+        created_by=user,
+    )
+    # Journal: debit expense account, credit cash/mpesa/bank (same transaction).
+    credit_acct = {"cash": "1000", "mpesa": "1010", "bank": "1020"}[method]
+    journal.post_journal(
+        user,
+        source_type="expense",
+        source_id=str(expense.pk),
+        effective_date=timezone.localdate(occurred_at),
+        idempotency_key=f"expense:{expense.pk}",
+        lines=[(acct.code, amount, 0), (credit_acct, 0, amount)],
+        reason=f"Expense {expense.category}",
+    )
+    audit(
+        user,
+        "create",
+        "expense",
+        expense.pk,
+        f"Recorded expense {expense.category} KES {amount:,}",
+        after={"amount": amount, "method": method},
+    )
+    return expense
+
+
+create_expense = record_expense
+add_expense = record_expense
+
+
+@transaction.atomic
+def create_branding_job(
+    user,
+    customer,
+    item_description,
+    *,
+    front_description="",
+    back_description="",
+    agreed_price=0,
+    deposit=0,
+    discount=0,
+    deposit_required=False,
+):
+    """Create a branding request (Steps 33-34)."""
+    from . import journal, permissions
+    from .blueprint_models import BrandingJob, DesignVersion
+
+    if not permissions.has_permission(user, "sale.record"):
+        raise LedgerError("Your role cannot create branding jobs.")
+    item_description = str(item_description or "").strip()[:300]
+    if not item_description:
+        raise LedgerError("Item description is required.")
+    agreed_price = int(agreed_price or 0)
+    deposit = int(deposit or 0)
+    discount = int(discount or 0)
+    if deposit < 0 or agreed_price < 0 or discount < 0:
+        raise LedgerError("Amounts cannot be negative.")
+    if discount > 0 and not permissions.has_permission(user, "discount.give"):
+        raise LedgerError("Your role cannot give discounts.")
+    if deposit > agreed_price and agreed_price > 0:
+        raise LedgerError("Deposit cannot be more than the agreed price.")
+    number, _y, _s = next_number("JOB", timezone.localdate())
+    job = BrandingJob.objects.create(
+        number=number,
+        customer=customer,
+        item_description=item_description,
+        agreed_price=agreed_price,
+        deposit=deposit,
+        discount=discount,
+        deposit_required=bool(deposit_required),
+        created_by=user,
+    )
+    if front_description or back_description:
+        DesignVersion.objects.create(
+            job=job,
+            version_number=1,
+            front_description=str(front_description or ""),
+            back_description=str(back_description or ""),
+            status=DesignVersion.Status.SUBMITTED,
+        )
+        job.customer_visible_status = BrandingJob.CustomerVisibleStatus.DESIGN_ROUNDS
+        job.internal_status = BrandingJob.InternalStatus.DESIGN_ROUNDS
+        job.save(update_fields=["customer_visible_status", "internal_status"])
+    if deposit > 0:
+        journal.post_journal(
+            user,
+            source_type="branding_deposit",
+            source_id=job.number,
+            effective_date=timezone.localdate(),
+            idempotency_key=f"branding_deposit:{job.number}",
+            lines=[("1000", deposit, 0), ("2100", 0, deposit)],
+            reason=f"Deposit for branding job {job.number}",
+        )
+    audit(user, "create", "branding_job", job.pk, f"Created branding job {job.number}")
+    return job
+
+
+@transaction.atomic
+def submit_design_version(user, job, front_description, back_description, *, logo_file=None, design_text=""):
+    """Add a new immutable design version (Step 33)."""
+    from . import permissions
+    from .blueprint_models import BrandingJob, DesignVersion
+
+    if not permissions.has_permission(user, "sale.record"):
+        raise LedgerError("Your role cannot submit designs.")
+    job = BrandingJob.objects.select_for_update().get(pk=job.pk)
+    if job.approved_design_version_id:
+        raise LedgerError("The design is approved. Submit a new request or re-approval instead of changing it.")
+    front_description = str(front_description or "").strip()
+    back_description = str(back_description or "").strip()
+    design_text = str(design_text or "").strip()
+    if not front_description or not back_description:
+        raise LedgerError("Front and back descriptions are both required.")
+    if not (logo_file or design_text):
+        raise LedgerError("Provide at least a logo file or design text.")
+    last = DesignVersion.objects.filter(job=job).order_by("-version_number").first()
+    vn = (last.version_number + 1) if last else 1
+    dv = DesignVersion.objects.create(
+        job=job,
+        version_number=vn,
+        front_description=front_description,
+        back_description=back_description,
+        design_text=design_text,
+        logo_file=logo_file or "",
+        status=DesignVersion.Status.SUBMITTED,
+    )
+    job.customer_visible_status = BrandingJob.CustomerVisibleStatus.DESIGN_ROUNDS
+    job.internal_status = BrandingJob.InternalStatus.DESIGN_ROUNDS
+    job.save(update_fields=["customer_visible_status", "internal_status"])
+    audit(user, "submit_design", "design_version", dv.pk, f"Submitted design version {vn} for {job.number}")
+    return dv
+
+
+@transaction.atomic
+def approve_design_version(user, version):
+    """Approve one exact design version and lock the agreed price (Step 34)."""
+    from . import permissions
+    from .blueprint_models import BrandingJob, DesignVersion
+
+    if not permissions.has_permission(user, "sale.record"):
+        raise LedgerError("Your role cannot approve designs.")
+    version = DesignVersion.objects.select_for_update().select_related("job").get(pk=version.pk)
+    job = BrandingJob.objects.select_for_update().get(pk=version.job_id)
+    if job.approved_design_version_id and job.approved_design_version_id != version.pk:
+        raise LedgerError("Another design version is already approved for this job.")
+    version.status = DesignVersion.Status.APPROVED
+    version.approved_at = timezone.now()
+    version.approved_by = user
+    version.save(update_fields=["status", "approved_at", "approved_by"])
+    job.approved_design_version = version
+    job.locked_at = version.approved_at
+    job.customer_visible_status = BrandingJob.CustomerVisibleStatus.APPROVED
+    job.internal_status = BrandingJob.InternalStatus.APPROVED
+    job.save(
+        update_fields=[
+            "approved_design_version",
+            "locked_at",
+            "customer_visible_status",
+            "internal_status",
+        ]
+    )
+    audit(
+        user,
+        "approve",
+        "design_version",
+        version.pk,
+        f"Approved design version {version.version_number} for {job.number}",
+        after={"version": version.version_number, "agreed_price": job.agreed_price},
+    )
+    return version
+
+
+def update_branding_price(user, job, *, agreed_price=None, discount=None):
+    """Change the agreed price or discount only before approval (Step 34)."""
+    from . import permissions
+    from .blueprint_models import BrandingJob
+
+    if not permissions.has_permission(user, "sale.record"):
+        raise LedgerError("Your role cannot change branding prices.")
+    job = BrandingJob.objects.select_for_update().get(pk=job.pk)
+    if job.approved_design_version_id or job.locked_at:
+        raise LedgerError("The price is locked after approval. Submit a new version instead.")
+    fields = []
+    if agreed_price is not None:
+        agreed_price = int(agreed_price)
+        if agreed_price < 0:
+            raise LedgerError("Price cannot be negative.")
+        job.agreed_price = agreed_price
+        fields.append("agreed_price")
+    if discount is not None:
+        if not permissions.has_permission(user, "discount.give"):
+            raise LedgerError("Your role cannot give discounts.")
+        discount = int(discount)
+        if discount < 0:
+            raise LedgerError("Discount cannot be negative.")
+        job.discount = discount
+        fields.append("discount")
+    if fields:
+        job.save(update_fields=fields)
+        audit(user, "update", "branding_job", job.pk, f"Updated price for {job.number}")
+    return job
+
+
+@transaction.atomic
+def record_job_meeting(user, job, meeting_time, attendees, agreed="", visibility="internal"):
+    from . import permissions
+    from .blueprint_models import JobMeeting
+
+    if not permissions.has_permission(user, "sale.record"):
+        raise LedgerError("Your role cannot record job meetings.")
+    if visibility not in JobMeeting.Visibility.values:
+        raise LedgerError("Visibility must be internal or customer.")
+    m = JobMeeting.objects.create(
+        job=job,
+        meeting_time=meeting_time,
+        attendees=str(attendees or "")[:300],
+        agreed=str(agreed or ""),
+        visibility=visibility,
+        created_by=user,
+    )
+    audit(user, "create", "job_meeting", m.pk, f"Recorded meeting for {job.number}")
+    return m
+
+
+@transaction.atomic
+def record_job_cost(user, job, kind, amount, reference=""):
+    """Record plain-item or printer cost into job WIP (Step 35). Internal only."""
+    from . import journal, permissions
+    from .blueprint_models import JobCost
+
+    if not permissions.has_permission(user, "cost.view"):
+        raise LedgerError("Your role cannot record job costs.")
+    if kind not in JobCost.Kind.values:
+        raise LedgerError("Cost kind must be plain_items or printer_charge.")
+    amount = int(amount or 0)
+    if amount <= 0:
+        raise LedgerError("Cost amount must be positive whole KES.")
+    jc = JobCost.objects.create(
+        job=job,
+        kind=kind,
+        amount=amount,
+        reference=str(reference or "")[:100],
+        created_by=user,
+    )
+    if kind == JobCost.Kind.PRINTER_CHARGE:
+        # Printer charge paid immediately and added to job WIP.
+        journal.post_journal(
+            user,
+            source_type="job_cost",
+            source_id=str(jc.pk),
+            effective_date=timezone.localdate(),
+            idempotency_key=f"job_cost:{jc.pk}",
+            lines=[("1250", amount, 0), ("1000", 0, amount)],
+            reason=f"Printer charge for {job.number}",
+        )
+    audit(user, "create", "job_cost", jc.pk, f"Recorded {kind} cost for {job.number}: KES {amount:,}")
+    return jc
+
+
+@transaction.atomic
+def start_branding_production(user, job, items=None):
+    """Start production: plain stock leaves inventory FIFO into WIP (Step 35).
+
+    ``items`` is an optional list of (product, quantity) pairs of plain items.
+    """
+    from . import journal, permissions
+    from .blueprint_models import BrandingJob, JobCost
+
+    if not permissions.has_permission(user, "sale.record"):
+        raise LedgerError("Your role cannot start branding production.")
+    job = BrandingJob.objects.select_for_update().get(pk=job.pk)
+    if job.internal_status == BrandingJob.InternalStatus.CANCELLED:
+        raise LedgerError("This branding job was cancelled.")
+    if not job.approved_design_version_id:
+        raise LedgerError("Approve a design version and lock the price before production.")
+    total_cost = 0
+    for entry in items or []:
+        product, qty = entry
+        result = consume_fifo(
+            user, product, qty, source_type="branding_wip", source_id=job.number
+        )
+        cost = int(result["cost"])
+        total_cost += cost
+        if cost > 0:
+            JobCost.objects.create(
+                job=job,
+                kind=JobCost.Kind.PLAIN_ITEMS,
+                amount=cost,
+                reference=f"FIFO {product.name} x {qty}",
+                created_by=user,
+            )
+    if total_cost > 0:
+        journal.post_journal(
+            user,
+            source_type="branding_wip",
+            source_id=job.number,
+            effective_date=timezone.localdate(),
+            idempotency_key=f"branding_wip:{job.number}",
+            lines=[("1250", total_cost, 0), ("1200", 0, total_cost)],
+            reason=f"Plain stock into WIP for {job.number}",
+        )
+    job.internal_status = BrandingJob.InternalStatus.IN_PRODUCTION
+    job.customer_visible_status = BrandingJob.CustomerVisibleStatus.IN_PRODUCTION
+    job.save(update_fields=["internal_status", "customer_visible_status"])
+    audit(user, "start_production", "branding_job", job.pk, f"Production started for {job.number}")
+    return job
+
+
+@transaction.atomic
+def deliver_branding_job(user, job):
+    """Deliver a branding job: post revenue and move WIP cost to COGS (Step 35)."""
+    from . import journal, permissions
+    from .blueprint_models import BrandingJob, JournalEntry
+
+    if not permissions.has_permission(user, "sale.record"):
+        raise LedgerError("Your role cannot deliver branding jobs.")
+    job = BrandingJob.objects.select_for_update().get(pk=job.pk)
+    if job.internal_status == BrandingJob.InternalStatus.DELIVERED:
+        raise LedgerError("This branding job was already delivered.")
+    if job.internal_status == BrandingJob.InternalStatus.CANCELLED:
+        raise LedgerError("This branding job was cancelled.")
+    if job.internal_status != BrandingJob.InternalStatus.IN_PRODUCTION:
+        raise LedgerError("Start production before delivering a branding job.")
+    if not JournalEntry.objects.filter(source_type="branding_sale", source_id=job.number).exists():
+        price = int(job.agreed_price or 0) - int(job.discount or 0)
+        deposit = min(int(job.deposit or 0), price) if price > 0 else 0
+        wip = sum(c.amount for c in job.costs.all())
+        lines = []
+        if price > 0:
+            if deposit > 0:
+                lines.append(("2100", deposit, 0))
+            remainder = price - deposit
+            if remainder > 0:
+                lines.append(("1100", remainder, 0))
+            lines.append(("4000", 0, price))
+        if wip > 0:
+            lines.append(("5000", wip, 0))
+            lines.append(("1250", 0, wip))
+        if lines:
+            journal.post_journal(
+                user,
+                source_type="branding_sale",
+                source_id=job.number,
+                effective_date=timezone.localdate(),
+                idempotency_key=f"branding_sale:{job.number}",
+                lines=lines,
+                reason=f"Branding delivery {job.number}",
+            )
+    job.internal_status = BrandingJob.InternalStatus.DELIVERED
+    job.customer_visible_status = BrandingJob.CustomerVisibleStatus.DELIVERED
+    job.save(update_fields=["internal_status", "customer_visible_status"])
+    audit(user, "deliver", "branding_job", job.pk, f"Delivered branding job {job.number}")
+    return job
+
+
+@transaction.atomic
+def cancel_branding_job(user, job, reason="", amount_charged=0):
+    """Cancel a job. Any amount kept is sales; job cost moves to COGS (Step 35)."""
+    from . import journal, permissions
+    from .blueprint_models import BrandingJob
+
+    if not permissions.has_permission(user, "sale.record"):
+        raise LedgerError("Your role cannot cancel branding jobs.")
+    job = BrandingJob.objects.select_for_update().get(pk=job.pk)
+    if job.internal_status == BrandingJob.InternalStatus.DELIVERED:
+        raise LedgerError("Cannot cancel a delivered branding job.")
+    if job.internal_status == BrandingJob.InternalStatus.CANCELLED:
+        raise LedgerError("This branding job was already cancelled.")
+    amount_charged = int(amount_charged or 0)
+    if amount_charged < 0:
+        raise LedgerError("Amount charged cannot be negative.")
+    wip = sum(c.amount for c in job.costs.all())
+    lines = []
+    if amount_charged > 0:
+        lines.append(("1100", amount_charged, 0))
+        lines.append(("4000", 0, amount_charged))
+    if wip > 0:
+        lines.append(("5000", wip, 0))
+        lines.append(("1250", 0, wip))
+    if lines:
+        journal.post_journal(
+            user,
+            source_type="branding_cancel",
+            source_id=job.number,
+            effective_date=timezone.localdate(),
+            idempotency_key=f"branding_cancel:{job.number}",
+            lines=lines,
+            reason=f"Cancelled branding job {job.number}: {reason}"[:300],
+        )
+    job.internal_status = BrandingJob.InternalStatus.CANCELLED
+    job.save(update_fields=["internal_status"])
+    audit(user, "cancel", "branding_job", job.pk, f"Cancelled branding job {job.number}", reason=reason)
+    return job
+
+
+create_branding_request = create_branding_job
+branding_request = create_branding_job
+submit_design = submit_design_version
+approve_design = approve_design_version
+start_production = start_branding_production
+deliver_branding = deliver_branding_job
+record_meeting = record_job_meeting
+record_printer_charge = record_job_cost
 
 
 def auto_confirm_deliveries():

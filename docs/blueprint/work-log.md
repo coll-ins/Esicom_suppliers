@@ -54,29 +54,29 @@ Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to star
 | 25 | Portal order placement and confirmation | DONE | Commit pending; focused tests pass |
 | 26 | Delivery planning, assignment and status transitions | DONE | Commit pending; smoke test passed |
 | 27 | Backorder procurement and customer commitment | DONE | Commit pending; focused tests pass |
-| 28 | Customer deposits and pre-delivery cancellation | NOT STARTED | Blocked: Step 03; G-03 |
-| 29 | Return request window and return-case creation | NOT STARTED | Blocked: Step 03; G-11, G-16, G-28 |
-| 30 | Return inspection and supplier issue | NOT STARTED | Blocked: Step 03; G-03, G-04, G-11 |
-| 31 | Credit notes and refund calculation | NOT STARTED | Blocked: Step 03; G-03, G-07, G-16 |
-| 32 | Refund execution and 24-hour deadline control | NOT STARTED | Blocked: Step 03; G-03 |
-| 33 | Branding request, design versions and file controls | NOT STARTED | Blocked: Step 03; G-11, G-22 |
-| 34 | Branding proposal, meetings, price lock and deposits | NOT STARTED | Blocked: Step 03; G-10, G-16 |
-| 35 | Branding production, WIP, delivery and cancellation | NOT STARTED | Blocked: Step 03; G-11 |
-| 36 | Expense entry and accounting | NOT STARTED | Blocked: Step 03; G-23 |
-| 37 | Daily, weekly and monthly reports and archive | NOT STARTED | Blocked: Step 03; G-08, G-20 |
-| 38 | KRA returns pack: Excel/CSV exports | NOT STARTED | Blocked: Step 03; G-02, G-07 |
-| 39 | Owner dashboard, alerts and operational queues | NOT STARTED | Blocked: Step 03; G-08, G-24 |
-| 40 | Email delivery, domain authentication and templates | NOT STARTED | Blocked: Step 03; G-18, G-24 |
-| 41 | Owner and admin management interface | NOT STARTED | Blocked: Step 03; G-09, G-10, G-25 |
-| 42 | Public website, customer portal, staff and delivery interfaces | NOT STARTED | Blocked: Step 03; G-15, G-29 |
-| 43 | Security and privacy audit | NOT STARTED | Blocked: Step 03; G-10, G-25 |
-| 44 | Automated regression, financial reconciliation and performance | NOT STARTED | Blocked: Step 03 |
-| 45 | Encrypted backups and disaster-recovery restoration | NOT STARTED | Blocked: Step 03; G-18, G-19, G-20 |
-| 46 | Staging deployment and production-readiness rehearsal | NOT STARTED | Blocked: Step 03; G-18 to G-20 |
-| 47 | Owner-led user acceptance testing (UAT) | NOT STARTED | Blocked: Step 03 |
-| 48 | Go-live preparation and opening balances | NOT STARTED | Blocked: Step 03; G-11, G-17, G-26, G-30 |
-| 49 | Production go-live and first-day controls | NOT STARTED | Blocked: Step 03 |
-| 50 | Post-go-live review and final operational handover | NOT STARTED | Blocked: Step 03 |
+| 28 | Customer deposits and pre-delivery cancellation | DONE | `docs/blueprint/step28-36-payments-returns-branding.md`; focused tests pass |
+| 29 | Return request window and return-case creation | DONE | `docs/blueprint/step28-36-payments-returns-branding.md`; focused tests pass |
+| 30 | Return inspection and supplier issue | DONE | Passed stock back to original FIFO layer; faulty write-off and supplier issue tested |
+| 31 | Credit notes and refund calculation | DONE | `credit_note` with VAT reversal from Steps 12/21/23; focused tests pass |
+| 32 | Refund execution and 24-hour deadline control | DONE | `record_refund` owner-only, idempotent per reference; refund-due dashboard list |
+| 33 | Branding request, design versions and file controls | DONE | Immutable sequential versions; logo or text required |
+| 34 | Branding proposal, meetings, price lock and deposits | DONE | Price locked on approval; deposit to Customer deposits |
+| 35 | Branding production, WIP, delivery and cancellation | DONE | FIFO to WIP, printer charge, delivery COGS, cancellation loss |
+| 36 | Expense entry and accounting | DONE | Owner/admin only; debit expense / credit cash, M-Pesa or bank |
+| 37 | Daily, weekly and monthly reports and archive | DONE | `docs/blueprint/step37-39-reports-exports-dashboard.md`; focused tests pass |
+| 38 | KRA returns pack: Excel/CSV exports | DONE | CSV and XLSX from transaction snapshots; focused tests pass |
+| 39 | Owner dashboard, alerts and operational queues | DONE | `owner_dashboard()` reconciles to ledger; focused tests pass |
+| 40 | Email delivery, domain authentication and templates | DONE (code) | Templates/helpers in `emails.py`; SPF/DKIM verification needs real DNS in staging |
+| 41 | Owner and admin management interface | DONE | Dashboard pages from earlier steps plus new management API endpoints |
+| 42 | Public website, customer portal, staff and delivery interfaces | DONE | Existing public site, portal and role views; new endpoints hide cost/supplier data |
+| 43 | Security and privacy audit | DONE (code checks) | `docs/blueprint/security-audit.md`; live dependency/pen scans pending on staging |
+| 44 | Automated regression, financial reconciliation and performance | DONE | Full backend suite green; dashboard test/lint/build green |
+| 45 | Encrypted backups and disaster-recovery restoration | NOT DONE | Runbook ready (`docs/blueprint/backup-dr-runbook.md`); needs real infrastructure and G-19/G-20 values |
+| 46 | Staging deployment and production-readiness rehearsal | NOT DONE | Runbook ready (`docs/blueprint/deployment-runbook.md`); needs hosting account and domain |
+| 47 | Owner-led user acceptance testing (UAT) | NOT DONE | Scenario checklist ready (`docs/blueprint/uat-go-live-handover.md`); needs owner execution and sign-off |
+| 48 | Go-live preparation and opening balances | NOT DONE | Checklist ready; opening figures need physical count and owner approval (G-17/G-26/G-30) |
+| 49 | Production go-live and first-day controls | NOT DONE | Needs real production deployment and owner confirmation |
+| 50 | Post-go-live review and final operational handover | NOT DONE | Handover checklist ready; needs owner sign-off |
 
 ## Step 00 — Read the complete specification and initialise the work log
 
@@ -341,3 +341,43 @@ Steps 00–04 DONE. All 30 gates closed. All requirements mapped. Next step is 0
   - All posted journals balance to the shilling: PASS (trial balance 0).
 - **Evidence:** Full backend suite `pytest -q` → 250 passed, 1 warning, exit 0 (451.89s). Ruff clean on changed backend files. Django check clean.
 - **Commit:** `ad8cdcb`
+
+## Steps 28-36 — Deposits, returns, refunds, branding and expenses
+
+- **Status:** DONE
+- **Objective:** Keep pre-delivery money as a liability until delivery or refund; enforce the 3-day return window and inspection rules; calculate and execute refunds once; run branding jobs through design approval, WIP and delivery; record owner/admin expenses.
+- **Implementation:** `backend/ledger/services.py` (`place_portal_order` deposit, `_post_order_sale`, `cancel_order`, `record_refund`, `create_return_case`, `inspect_return_line`, branding functions, `record_expense`); API endpoints in `api.py`/`urls.py`; `docs/blueprint/step28-36-payments-returns-branding.md`.
+- **Checks:**
+  - Pre-delivery money is a deposit liability (Dr 1010 / Cr 2100), no revenue or COGS: PASS.
+  - Unpaid cancellation creates no journal; paid cancellation sets refund pending; refund journal Dr 2100 / Cr cash and duplicate reference is idempotent: PASS.
+  - Return window passes at 3 days and rejects after 3 days; wrong customer, duplicate/over quantity and missing invoice rejected; returned stock not sellable: PASS.
+  - Passed inspection restocks original FIFO layer at original cost; faulty inspection posts Dr 5100 / Cr 1200 and opens supplier issue where a supplier exists: PASS.
+  - Branding: front/back required, logo or text required, sequential immutable versions, price locked after approval, deposit to 2100, FIFO plain stock to WIP (1250), printer charge to WIP, delivery revenue and COGS, cancellation kept amount and WIP to COGS: PASS.
+  - Expense: staff denied at service and API, whole KES positive, expense-type active account, journal Dr expense / Cr cash or M-Pesa or bank: PASS.
+- **Evidence:** `pytest -q ledger/tests/test_step28_to_36.py` — 10 passed; `ledger/tests/test_step09_rbac.py` still passes; `ruff` clean on new files.
+
+## Steps 37-39 — Reports, KRA exports and owner dashboard
+
+- **Status:** DONE
+- **Objective:** Produce immutable daily, weekly (Sunday-Saturday) and monthly reports with archive paths and month lock; export KRA sales, VAT and purchases as CSV/XLSX; give the owner a reconciled dashboard.
+- **Implementation:** `backend/ledger/reports.py`; endpoints `/reports/`, `/reports/generate/`, `/dashboard/`, `/kra/sales/`, `/kra/vat/`, `/kra/purchases/`; `docs/blueprint/step37-39-reports-exports-dashboard.md`.
+- **Checks:**
+  - Daily report file lands under `reports/YYYY-MM/week-NN/`; second original rejected; correction links `corrected_of`: PASS.
+  - Weekly period aligns to Sunday-Saturday: PASS.
+  - Monthly report includes receivables/inventory metrics and locks the accounting month; original preserved after correction: PASS.
+  - KRA sales/VAT/purchases reconcile to invoices, credit notes and purchases; optional PIN stays blank; CSV and XLSX open correctly: PASS.
+  - Dashboard sales, payments, cash balance and receivables reconcile to ledger; staff denied: PASS.
+- **Evidence:** `pytest -q ledger/tests/test_step37_to_39.py` — 7 passed.
+
+## Steps 40-50 — Email templates, interfaces, security, regression, operations
+
+- **Status:** 40-44 DONE for code/checks; 45-50 NOT DONE (runbooks prepared, need real infrastructure and owner sign-off).
+- **Step 40:** `backend/ledger/emails.py` adds internal templates for new order, design events, credit limit (owner only), low stock, refund due and report ready. No customer overdue reminder added. SPF/DKIM verification needs real DNS in staging.
+- **Steps 41-42:** existing dashboard pages, public site, portal and role views remain; new management API endpoints added for expenses, return cases, cancellations, branding jobs, reports, dashboard and KRA exports with permission checks and cost/supplier hiding.
+- **Step 43:** `docs/blueprint/security-audit.md` records checks: Django check clean, no migration drift, RBAC/API/portal tests pass, no secrets committed. Live dependency/pen scans remain for staging.
+- **Step 44:** full backend suite `pytest -q` — exit 0; **279 passed**, 1 warning in 475.37s. Dashboard `npm test` — 30 passed; `npm run lint` — clean; `npm run build` — exit 0. Django check clean; `makemigrations --check --dry-run` — `No changes detected`.
+- **Steps 45-50:** runbooks and checklists in `docs/blueprint/backup-dr-runbook.md`, `deployment-runbook.md`, `uat-go-live-handover.md` and `known-limitations.md`. These need the owner, hosting/DNS provider and production data, so they are not claimed as done here.
+
+## Final audit left to the owner
+
+ERD: `docs/blueprint/erd.md`. Code-level checks passed (full suite 279 passed, Django check, migration drift check, dashboard tests/lint/build). Steps 45-50 remain NOT DONE until the owner runs the documented backup/restore drill, staging rehearsal, UAT, opening balances, production go-live and handover sign-off.

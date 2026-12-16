@@ -140,6 +140,62 @@ def send_statement(customer, pdf: bytes, period: str) -> bool:
     return _send("Your Esicom Suppliers statement", body, [customer.email], [("statement.pdf", pdf, "application/pdf")])
 
 
+def send_order_received(order) -> bool:
+    """Notify the team (owner/staff) of a new portal order. Never sent to customers."""
+    body = (
+        f"New order {order.number} from {order.customer.name}.\n\n"
+        f"Requested date: {order.requested_date:%d %b %Y}.\n"
+        "Sign in to the dashboard to confirm and dispatch it."
+    )
+    return _send(f"New order {order.number}", body, team_emails())
+
+
+def send_design_event(job, event: str) -> bool:
+    """Internal team notice when a design is submitted or approved (G-24 recipients)."""
+    label = "submitted" if event == "submitted" else "approved"
+    body = f"Branding job {job.number} ({job.customer.name}): design version {label}.\n\nSign in to review it."
+    return _send(f"Branding {job.number}: design {label}", body, team_emails())
+
+
+def send_credit_limit_alert(customer, amount: int) -> bool:
+    """Internal alert to the owner when a customer passes their credit limit."""
+    body = (
+        f"{customer.name} now owes KES {amount:,}, above the agreed credit limit "
+        f"of KES {customer.credit_limit or 0:,}.\n\nDecide whether to block further credit."
+    )
+    User = get_user_model()
+    owners = list(
+        User.objects.filter(is_active=True, ledger_profile__role="owner")
+        .exclude(email="")
+        .values_list("email", flat=True)
+    )
+    return _send(f"Credit limit exceeded: {customer.name}", body, owners)
+
+
+def send_low_stock_alert(products) -> bool:
+    """Internal low-stock notice. Repeat behaviour follows G-24 alert rules."""
+    lines = [f"- {p['name']}: {p['on_hand']} left (reorder level {p['reorder_level']})" for p in products]
+    if not lines:
+        return False
+    body = "These items are at or below the reorder level:\n\n" + "\n".join(lines)
+    return _send("Esicom low stock alert", body, team_emails())
+
+
+def send_refund_due(order, amount: int) -> bool:
+    """Internal notice that a cancelled paid order needs a refund within 24 hours."""
+    body = (
+        f"Order {order.number} was cancelled after payment of KES {amount:,}.\n\n"
+        "Contact the customer, pay the agreed refund and record the method and reference."
+    )
+    return _send(f"Refund due: order {order.number}", body, team_emails())
+
+
+def send_report_ready(run, to: str) -> bool:
+    """Email the generated monthly report to the configured owner address."""
+    body = f"The {run.get_kind_display().lower()} report for {run.period} is ready."
+    return _send(f"Esicom {run.kind} report {run.period}", body, [to])
+
+
 def whatsapp_text(doc) -> str:
     kind = doc.get_doc_type_display().lower()
     text = f"Hello {doc.customer.name}, here is your Esicom Suppliers {kind} {doc.number} for KES {doc.total:,}."
