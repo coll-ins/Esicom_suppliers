@@ -2334,6 +2334,18 @@ def portal_view(methods):
 
 
 @portal_view(["GET"])
+def portal_catalogue(request):
+    if not permissions.has_permission(request.user, "portal.self"):
+        return Response({"detail": "Your role cannot do this."}, status=403)
+    if auth.customer_for_user(request.user) is None:
+        return Response({"detail": "No customer profile is linked to this account."}, status=404)
+    rows = Product.objects.filter(active=True).order_by("name")
+    return Response(
+        [{"id": p.pk, "name": p.name, "unit": p.unit, "price": p.price, "vat_exempt": p.vat_exempt} for p in rows]
+    )
+
+
+@portal_view(["GET"])
 def portal_me(request):
     if not permissions.has_permission(request.user, "portal.self"):
         return Response({"detail": "Your role cannot do this."}, status=403)

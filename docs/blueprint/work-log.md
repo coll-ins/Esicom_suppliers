@@ -50,7 +50,7 @@ Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to star
 | 21 | Invoices, discounts, delivery lines and due dates | DONE | Commit pending; focused tests pass |
 | 22 | Manual payments, allocations and receipts | DONE | Commit pending; focused tests pass |
 | 23 | VAT line calculation, settings and tax snapshots | DONE | Commit pending; focused tests pass |
-| 24 | Customer portal account and catalogue visibility | NOT STARTED | Blocked: Step 03; G-01, G-12, G-21, G-30 |
+| 24 | Customer portal account and catalogue visibility | DONE | Commit pending; focused tests pass |
 | 25 | Portal order placement and confirmation | NOT STARTED | Blocked: Step 03; G-01, G-06, G-11, G-12, G-16 |
 | 26 | Delivery planning, assignment and status transitions | NOT STARTED | Blocked: Step 03; G-05, G-11, G-15 |
 | 27 | Backorder procurement and customer commitment | NOT STARTED | Blocked: Step 03; G-11 |
