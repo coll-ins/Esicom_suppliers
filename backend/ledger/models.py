@@ -157,7 +157,12 @@ class Product(models.Model):
         return self.name
 
     def on_hand(self) -> int:
-        return self.movements.aggregate(t=Coalesce(Sum("qty"), 0))["t"]
+        try:
+            from .blueprint_models import StockBalance
+
+            return StockBalance.objects.get(product=self).quantity_on_hand
+        except Exception:  # noqa: BLE001  balance row may not exist for legacy rows
+            return self.movements.aggregate(t=Coalesce(Sum("qty"), 0))["t"]
 
 
 class StockMovement(ProtectedModel):

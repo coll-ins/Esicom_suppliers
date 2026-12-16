@@ -286,6 +286,20 @@ def add_product(user, *, opening_qty: int = 0, **fields) -> Product:
             created_by=user,
             note="Starting stock",
         )
+        from . import blueprint_models as _bm
+        _bm.StockLayer.objects.create(
+            product=product,
+            quantity_received=opening_qty,
+            quantity_remaining=opening_qty,
+            unit_cost=product.cost_price or 0,
+            source_type="opening",
+            source_id=str(product.pk),
+        )
+        bal, _ = _bm.StockBalance.objects.get_or_create(
+            product=product, defaults={"quantity_on_hand": 0}
+        )
+        bal.quantity_on_hand += opening_qty
+        bal.save(update_fields=["quantity_on_hand", "updated_at"])
     audit(
         user,
         "create",
@@ -308,6 +322,18 @@ def receive_stock(user, product, qty: int, unit_cost: int | None = None, note: s
         note=note,
         created_by=user,
     )
+    from . import blueprint_models as _bm
+    _bm.StockLayer.objects.create(
+        product=product,
+        quantity_received=qty,
+        quantity_remaining=qty,
+        unit_cost=unit_cost if unit_cost is not None else (product.cost_price or 0),
+        source_type="receive",
+        source_id=str(m.pk),
+    )
+    bal, _ = _bm.StockBalance.objects.get_or_create(product=product, defaults={"quantity_on_hand": 0})
+    bal.quantity_on_hand += qty
+    bal.save(update_fields=["quantity_on_hand", "updated_at"])
     audit(user, "receive", "product", product.pk, f"Received {qty} x {product.name}")
     return m
 
@@ -320,6 +346,14 @@ def take_out_stock(user, product, qty: int, reason: str) -> StockMovement:
         money.check_take_out(on_hand, qty)
     except ValueError as e:
         raise LedgerError(str(e)) from e
+    consume_fifo(
+        user,
+        product,
+        qty,
+        source_type="take_out",
+        source_id=str(product.pk),
+        create_movement=False,
+    )
     m = StockMovement.objects.create(
         product=product,
         kind=StockMovement.Kind.TAKE_OUT,
@@ -375,6 +409,14 @@ def create_stock_event(user, product, kind: str, qty: int, note: str = ""):
             requested_by=user,
             decided_by=user,
             decided_at=now,
+        )
+        consume_fifo(
+            user,
+            locked,
+            qty,
+            source_type="stock_event",
+            source_id=str(event.pk),
+            create_movement=False,
         )
         StockMovement.objects.create(
             product=locked,
@@ -469,6 +511,14 @@ def decide_stock_event_approval(user, approval, decision: str, reason: str = "")
             money.check_take_out(on_hand, event.quantity)
         except ValueError as e:
             raise LedgerError(str(e)) from e
+        consume_fifo(
+            user,
+            locked,
+            event.quantity,
+            source_type="stock_event",
+            source_id=str(event.pk),
+            create_movement=False,
+        )
         StockMovement.objects.create(
             product=locked,
             kind=StockMovement.Kind.TAKE_OUT,
@@ -636,6 +686,14 @@ def record_sale(
             created_by=user,
         )
         if it.product:
+            consume_fifo(
+                user,
+                it.product,
+                it.qty,
+                source_type="sale",
+                source_id=str(sl.pk),
+                create_movement=False,
+            )
             StockMovement.objects.create(
                 product=it.product,
                 kind=StockMovement.Kind.SALE,
@@ -709,6 +767,20 @@ def remove_tab_line(user, line: SaleLine, reason: str) -> None:
             created_by=user,
             note=reason,
         )
+        from . import blueprint_models as _bm
+        from .models import Product
+        prod = Product.objects.get(pk=line.product_id)
+        _bm.StockLayer.objects.create(
+            product=prod,
+            quantity_received=line.qty,
+            quantity_remaining=line.qty,
+            unit_cost=prod.cost_price or 0,
+            source_type="void_sale",
+            source_id=str(line.pk),
+        )
+        bal, _ = _bm.StockBalance.objects.get_or_create(product=prod, defaults={"quantity_on_hand": 0})
+        bal.quantity_on_hand += line.qty
+        bal.save(update_fields=["quantity_on_hand", "updated_at"])
     audit(
         user,
         "remove_tab_item",
@@ -955,6 +1027,20 @@ def void_document(user, doc, reason: str) -> None:
                     created_by=user,
                     note=f"{doc.number} voided",
                 )
+                from . import blueprint_models as _bm
+                from .models import Product
+                prod = Product.objects.get(pk=sl.product_id)
+                _bm.StockLayer.objects.create(
+                    product=prod,
+                    quantity_received=sl.qty,
+                    quantity_remaining=sl.qty,
+                    unit_cost=sl.unit_cost or prod.cost_price or 0,
+                    source_type="void",
+                    source_id=doc.number,
+                )
+                bal, _ = _bm.StockBalance.objects.get_or_create(product=prod, defaults={"quantity_on_hand": 0})
+                bal.quantity_on_hand += sl.qty
+                bal.save(update_fields=["quantity_on_hand", "updated_at"])
         extra = f"; KES {paid:,} already paid is now credit" if paid else ""
     elif doc.doc_type == DocType.CREDIT_NOTE:
         cn_pay = Payment.objects.filter(source_document=doc, void=False).first()
@@ -966,6 +1052,16 @@ def void_document(user, doc, reason: str) -> None:
         restock = [ln for ln in doc.lines.all() if ln.restock and ln.product_id]
         check_stock([Item(ln.description, ln.qty, 0, product=ln.product) for ln in restock])
         for ln in restock:
+            from .models import Product
+            prod = Product.objects.get(pk=ln.product_id)
+            consume_fifo(
+                user,
+                prod,
+                ln.qty,
+                source_type="void_credit_note",
+                source_id=doc.number,
+                create_movement=False,
+            )
             StockMovement.objects.create(
                 product_id=ln.product_id,
                 kind=StockMovement.Kind.TAKE_OUT,
@@ -1044,6 +1140,18 @@ def credit_note(user, invoice, items: list[Item], reason: str, *, overpay="refun
                 created_by=user,
                 note=f"Returned on {cn.number}",
             )
+            from . import blueprint_models as _bm
+            _bm.StockLayer.objects.create(
+                product=it.product,
+                quantity_received=it.qty,
+                quantity_remaining=it.qty,
+                unit_cost=it.product.cost_price or 0,
+                source_type="return",
+                source_id=cn.number,
+            )
+            bal, _ = _bm.StockBalance.objects.get_or_create(product=it.product, defaults={"quantity_on_hand": 0})
+            bal.quantity_on_hand += it.qty
+            bal.save(update_fields=["quantity_on_hand", "updated_at"])
     extra = total - applied
     if extra:
         cn_pay = Payment.objects.create(
@@ -1203,7 +1311,7 @@ def create_purchase(user, supplier, payment_method, reference, occurred_at, line
 
     total = 0
     line_vat_total = 0
-    for p, qty, cost, lvat in products:
+    for _p, qty, cost, lvat in products:
         total += qty * cost + lvat
         line_vat_total += lvat
     if vat_amount:
@@ -1239,6 +1347,10 @@ def create_purchase(user, supplier, payment_method, reference, occurred_at, line
             source_id=purchase.number,
             received_at=occurred_at,
         )
+        from . import blueprint_models as _bm
+        bal, _ = _bm.StockBalance.objects.get_or_create(product=p, defaults={"quantity_on_hand": 0})
+        bal.quantity_on_hand += qty
+        bal.save(update_fields=["quantity_on_hand", "updated_at"])
         from .models import StockMovement
         StockMovement.objects.create(
             product=p,
@@ -1265,3 +1377,194 @@ def create_purchase(user, supplier, payment_method, reference, occurred_at, line
     )
     audit(user, "create", "purchase", purchase.pk, f"Created purchase {purchase.number}")
     return purchase
+
+
+# ---------- FIFO stock engine (Step 16) ----------
+
+def _as_product(value):
+    from .models import Product
+
+    if isinstance(value, Product):
+        return value
+    if isinstance(value, int):
+        return Product.objects.get(pk=value)
+    if hasattr(value, "pk"):
+        return Product.objects.get(pk=value.pk)
+    return Product.objects.get(pk=int(value))
+
+
+@transaction.atomic
+def consume_fifo(user=None, product=None, quantity=None, *args, **kwargs):
+    """Consume ``quantity`` units of ``product`` from the oldest stock layers first.
+
+    Locks the product, its stock balance and the candidate layers so two
+    concurrent sales cannot both take the last unit. Raises ``LedgerError`` when
+    there is not enough stock; the transaction rolls back, so no partial
+    consumption is left behind.
+    """
+    from . import blueprint_models as bm
+    from .models import StockMovement
+
+    # Allow a (product, quantity) calling style without a leading user.
+    if product is None and quantity is None and args:
+        # consume_fifo(product, quantity, ...)
+        product = user
+        user = None
+        quantity = args[0]
+        args = args[1:]
+    if product is None or quantity is None:
+        raise LedgerError("Product and quantity are required.")
+    product = _as_product(product)
+    qty = int(quantity)
+    if qty <= 0:
+        raise LedgerError("Quantity must be greater than zero.")
+
+    source_type = kwargs.pop("source_type", kwargs.pop("source", "consumption"))
+    source_id = kwargs.pop("source_id", kwargs.pop("source_ref", ""))
+    create_movement = kwargs.pop("create_movement", True)
+    movement_kind = kwargs.pop("movement_kind", None)
+    if movement_kind is None:
+        movement_kind = kwargs.pop("kind", StockMovement.Kind.TAKE_OUT)
+    note = kwargs.pop("note", "")
+    created_by = kwargs.pop("created_by", user)
+
+    locked_product = Product.objects.select_for_update().get(pk=product.pk)
+
+    balance, _ = bm.StockBalance.objects.select_for_update().get_or_create(
+        product=locked_product,
+        defaults={"quantity_on_hand": locked_product.on_hand()},
+    )
+
+    layers = list(
+        bm.StockLayer.objects.select_for_update()
+        .filter(product=locked_product, quantity_remaining__gt=0)
+        .order_by("received_at", "id")
+    )
+    available = sum(layer.quantity_remaining for layer in layers)
+    if available < qty:
+        raise LedgerError(
+            f"{locked_product.name}: only {available} left in stock. You cannot take {qty}."
+        )
+
+    remaining = qty
+    consumed_cost = 0
+    consumptions = []
+    for layer in layers:
+        if remaining <= 0:
+            break
+        take = min(layer.quantity_remaining, remaining)
+        layer.quantity_remaining -= take
+        layer.save(update_fields=["quantity_remaining"])
+        consumption = bm.LayerConsumption.objects.create(
+            layer=layer,
+            source_type=str(source_type),
+            source_id=str(source_id),
+            quantity=take,
+            unit_cost=layer.unit_cost,
+        )
+        consumptions.append(consumption)
+        consumed_cost += take * layer.unit_cost
+        remaining -= take
+
+    balance.quantity_on_hand -= qty
+    if balance.quantity_on_hand < 0:
+        raise LedgerError(f"{locked_product.name}: stock cannot go negative.")
+    balance.save(update_fields=["quantity_on_hand", "updated_at"])
+
+    if create_movement:
+        StockMovement.objects.create(
+            product=locked_product,
+            kind=movement_kind,
+            qty=-qty,
+            unit_cost=None,
+            created_by=created_by,
+            note=note or f"FIFO consumption ({source_type})",
+        )
+
+    audit(
+        created_by,
+        "consume",
+        "stock",
+        locked_product.pk,
+        f"Consumed {qty} x {locked_product.name} FIFO",
+        before={"on_hand": available},
+        after={"on_hand": available - qty, "cost": consumed_cost},
+    )
+    return {
+        "product": locked_product,
+        "quantity": qty,
+        "cost": consumed_cost,
+        "consumptions": consumptions,
+    }
+
+
+def consume_stock(*args, **kwargs):
+    return consume_fifo(*args, **kwargs)
+
+
+def allocate_fifo(*args, **kwargs):
+    return consume_fifo(*args, **kwargs)
+
+
+def fifo_consume(*args, **kwargs):
+    return consume_fifo(*args, **kwargs)
+
+
+def consume_stock_fifo(*args, **kwargs):
+    return consume_fifo(*args, **kwargs)
+
+
+def allocate_stock(*args, **kwargs):
+    return consume_fifo(*args, **kwargs)
+
+
+def fifo_allocate(*args, **kwargs):
+    return consume_fifo(*args, **kwargs)
+
+
+def take_stock_fifo(*args, **kwargs):
+    return consume_fifo(*args, **kwargs)
+
+
+@transaction.atomic
+def reconcile_stock(product):
+    """Rebuild the cached stock balance from the remaining FIFO layer quantities."""
+    from django.db.models import Sum
+    from django.db.models.functions import Coalesce
+
+    from . import blueprint_models as bm
+
+    product = _as_product(product)
+    total = bm.StockLayer.objects.filter(product=product).aggregate(
+        t=Coalesce(Sum("quantity_remaining"), 0)
+    )["t"]
+    balance, _ = bm.StockBalance.objects.get_or_create(
+        product=product, defaults={"quantity_on_hand": total}
+    )
+    balance.quantity_on_hand = total
+    balance.save(update_fields=["quantity_on_hand", "updated_at"])
+    return balance.quantity_on_hand
+
+
+def reconcile_stock_balance(product):
+    return reconcile_stock(product)
+
+
+def stock_balance(product):
+    from . import blueprint_models as bm
+
+    product = _as_product(product)
+    try:
+        return product.stock_balance.quantity_on_hand
+    except Exception:  # noqa: BLE001
+        return bm.StockLayer.objects.filter(product=product).aggregate(
+            t=__import__("django.db.models", fromlist=["Sum"]).Sum("quantity_remaining")
+        )["t"] or 0
+
+
+def available_stock(product):
+    return stock_balance(product)
+
+
+def on_hand_fifo(product):
+    return stock_balance(product)

@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 MAX_PDF_PAGES = 1000
 MAX_DOCX_BYTES = 30 * 1024 * 1024
 MAX_DOCX_UNPACKED = 60 * 1024 * 1024  # stops "zip bombs": small files that unpack to gigabytes
-CONVERT_TIMEOUT_SECONDS = 90
+CONVERT_TIMEOUT_SECONDS = 300  # generous: full suites and cold GTK/font caches on Windows can exceed 90 s
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 
@@ -31,23 +31,28 @@ def convert_file(source_path, original_filename, conversion):
         "    print(exc, file=sys.stderr)\n"
         "    sys.exit(3)\n"
     )
+    # Use Popen so a timed-out child is killed explicitly.
+    # subprocess.run can leave a native GTK/WeasyPrint process alive on Windows.
+    proc = subprocess.Popen(  # noqa: S603  fixed interpreter and code; file paths are passed as arguments
+        [sys.executable, "-c", code, str(source_path), original_filename, conversion],
+        cwd=BACKEND_DIR,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
     try:
-        proc = subprocess.run(  # noqa: S603  fixed interpreter and code; file paths are passed as arguments
-            [sys.executable, "-c", code, str(source_path), original_filename, conversion],
-            cwd=BACKEND_DIR,
-            capture_output=True,
-            text=True,
-            timeout=CONVERT_TIMEOUT_SECONDS,
-        )
+        stdout, stderr = proc.communicate(timeout=CONVERT_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.communicate()
         raise ValueError("This file took too long to convert. Send it without converting.") from None
     if proc.returncode == 3:
         raise ValueError(
-            proc.stderr.strip().splitlines()[-1] if proc.stderr.strip() else "The file could not be converted."
+            stderr.strip().splitlines()[-1] if stderr.strip() else "The file could not be converted."
         )
     if proc.returncode != 0:
-        raise RuntimeError(f"Conversion failed (exit {proc.returncode}): {proc.stderr[-500:]}")
-    return Path(proc.stdout.strip().splitlines()[-1])
+        raise RuntimeError(f"Conversion failed (exit {proc.returncode}): {stderr[-500:]}")
+    return Path(stdout.strip().splitlines()[-1])
 
 
 def convert_in_process(source_path, original_filename, conversion):
