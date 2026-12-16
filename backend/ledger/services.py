@@ -1133,21 +1133,6 @@ def auto_confirm_deliveries():
     return out
 
 
-# Aliases for compatibility with varying caller names.
-confirm_delivery = confirm_order
-order_confirm = confirm_order
-mark_out_for_delivery = dispatch_order
-out_for_delivery = dispatch_order
-send_out_for_delivery = dispatch_order
-dispatch = dispatch_order
-assign_delivery_person = assign_delivery
-set_delivery_person = assign_delivery
-mark_delivered = mark_order_delivered
-complete_delivery = mark_order_delivered
-deliver_order = mark_order_delivered
-record_failed_delivery = record_delivery_attempt
-record_delivery_note = record_delivery_attempt
-
 
 def _post_payment_journal(user, payment) -> None:
     if payment is None or payment.amount <= 0:
