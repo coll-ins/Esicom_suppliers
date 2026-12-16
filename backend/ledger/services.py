@@ -207,18 +207,43 @@ def _lock_customer(customer) -> Customer:
     return Customer.objects.select_for_update().get(pk=customer.pk)
 
 
-def _new_document(doc_type, customer, items: list[Item], user, *, issued_on=None, percent=None, **fields) -> Document:
+def _allocate_discount(grosses: list[int], discount: int) -> list[int]:
+    discount = max(0, int(discount or 0))
+    total = sum(grosses)
+    if discount <= 0 or total <= 0:
+        return [0 for _ in grosses]
+    if discount > total:
+        discount = total
+    floors = [discount * gross // total for gross in grosses]
+    remainder = discount - sum(floors)
+    order = sorted(
+        range(len(grosses)),
+        key=lambda i: (discount * grosses[i] % total, grosses[i]),
+        reverse=True,
+    )
+    for i in order[:remainder]:
+        floors[i] += 1
+    return floors
+
+
+def _new_document(
+    doc_type, customer, items: list[Item], user, *, issued_on=None, percent=None, discount=0, **fields
+) -> Document:
     issued_on = issued_on or today()
     number, year, seq = next_number(doc_type, issued_on)
     percent = BusinessSettings.load().vat_percent if percent is None else percent
+    discount = fields.pop("discount", discount)
+    discount = max(0, int(discount or 0))
+    grosses = [money.line_amount(it.qty, it.unit_price) for it in items]
+    line_discounts = _allocate_discount(grosses, discount)
     subtotal = vat = 0
     rows = []
-    for pos, it in enumerate(items, start=1):
-        amount = money.line_amount(it.qty, it.unit_price)
+    for pos, (it, gross, line_discount) in enumerate(zip(items, grosses, line_discounts, strict=True), start=1):
+        amount = gross - line_discount
         line_vat = money.line_vat(amount, it.vat_exempt, percent)
         subtotal += amount
         vat += line_vat
-        rows.append((pos, it, amount, line_vat))
+        rows.append((pos, it, amount, line_vat, line_discount))
     doc = Document.objects.create(
         doc_type=doc_type,
         number=number,
@@ -230,6 +255,7 @@ def _new_document(doc_type, customer, items: list[Item], user, *, issued_on=None
         subtotal=subtotal,
         vat=vat,
         total=subtotal + vat,
+        discount=discount,
         created_by=user,
         **fields,
     )
@@ -247,7 +273,7 @@ def _new_document(doc_type, customer, items: list[Item], user, *, issued_on=None
                 vat=line_vat,
                 restock=it.restock,
             )
-            for pos, it, amount, line_vat in rows
+            for pos, it, amount, line_vat, _ in rows
         ]
     )
     return doc
@@ -633,9 +659,13 @@ def _apply_credit(customer, invoice) -> None:
         balance -= use
 
 
-def _issue_invoice(user, customer, sale_lines, *, due_on=None, is_final=False, related=None) -> Document:
+def _issue_invoice(user, customer, sale_lines, *, due_on=None, is_final=False, related=None, discount=None) -> Document:
     settings = BusinessSettings.load()
     terms = customer.payment_terms_days if customer.payment_terms_days is not None else settings.payment_terms_days
+    discount = max(0, int(discount or 0))
+    from . import permissions as _permissions
+    if discount and not _permissions.has_permission(user, "discount.give"):
+        raise LedgerError("You do not have permission to give discounts.")
     items = [Item(sl.description, sl.qty, sl.unit_price, sl.vat_exempt, sl.product) for sl in sale_lines]
     invoice = _new_document(
         DocType.INVOICE,
@@ -645,6 +675,7 @@ def _issue_invoice(user, customer, sale_lines, *, due_on=None, is_final=False, r
         due_on=due_on or today() + timedelta(days=terms),
         is_final=is_final,
         related=related,
+        discount=discount,
     )
     SaleLine.objects.filter(pk__in=[sl.pk for sl in sale_lines]).update(invoice=invoice)
     _apply_credit(customer, invoice)
@@ -698,8 +729,17 @@ def _post_sale_journal(user, invoice, payment, consumed_cost: int) -> None:
     method = getattr(payment, "method", None)
     payment_account = {"cash": "1000", "mpesa": "1010", "bank": "1020"}.get(str(method or "").lower(), "1100")
     lines = [(payment_account, invoice.total, 0)]
-    if invoice.subtotal > 0:
-        lines.append(("4000", 0, invoice.subtotal))
+    sales_amount = 0
+    delivery_amount = 0
+    for line in invoice.lines.all():
+        if "delivery" in (line.description or "").lower():
+            delivery_amount += line.amount
+        else:
+            sales_amount += line.amount
+    if sales_amount > 0:
+        lines.append(("4000", 0, sales_amount))
+    if delivery_amount > 0:
+        lines.append(("4200", 0, delivery_amount))
     if invoice.vat > 0:
         lines.append(("2000", 0, invoice.vat))
     if consumed_cost > 0:
@@ -727,7 +767,15 @@ def _open_tab(customer) -> Tab:
 
 
 def record_sale(
-    user, customer, items: list[Item], *, payment: dict | None = None, due_on=None, force_invoice=False, related=None
+    user,
+    customer,
+    items: list[Item],
+    *,
+    payment: dict | None = None,
+    due_on=None,
+    force_invoice=False,
+    related=None,
+    discount=None,
 ) -> SaleResult:
     """payment: {amount, method, reference, overpay: 'refund'|'credit'} for money paid now."""
     if not items:
@@ -784,7 +832,9 @@ def record_sale(
 
     if customer.is_walk_in and not payment:
         raise LedgerError("Walk-in sales must be paid now. Pick or add the customer to sell on credit.")
-    invoice = _issue_invoice(user, customer, lines, due_on=today() if payment else due_on, related=related)
+    invoice = _issue_invoice(
+        user, customer, lines, due_on=today() if payment else due_on, related=related, discount=discount
+    )
     pay, over = None, 0
     if payment:
         # Credit kept from earlier may already have paid the invoice; then the money goes to other
@@ -797,7 +847,7 @@ def record_sale(
 
 
 @transaction.atomic
-def bill_tab(user, customer, *, close=False) -> Document | None:
+def bill_tab(user, customer, *, close=False, discount=None) -> Document | None:
     customer = _lock_customer(customer)
     tab = Tab.objects.filter(customer=customer, closed_at__isnull=True).first()
     if not tab:
@@ -805,7 +855,7 @@ def bill_tab(user, customer, *, close=False) -> Document | None:
     lines = list(unbilled_lines(customer).filter(tab=tab))
     if not lines and not close:
         raise LedgerError("Nothing new to bill: every item on this tab is already on an invoice.")
-    invoice = _issue_invoice(user, customer, lines, is_final=close) if lines else None
+    invoice = _issue_invoice(user, customer, lines, is_final=close, discount=discount) if lines else None
     if invoice is not None:
         consumed_cost = sum((sl.qty or 0) * (sl.unit_cost or 0) for sl in lines)
         _post_sale_journal(user, invoice, None, consumed_cost)
@@ -1025,7 +1075,7 @@ def make_receipt(user, payment) -> Document:
 
 
 @transaction.atomic
-def create_quotation(user, customer, items: list[Item], *, valid_until=None, lead=None) -> Document:
+def create_quotation(user, customer, items: list[Item], *, valid_until=None, lead=None, discount=None) -> Document:
     settings = BusinessSettings.load()
     qtn = _new_document(
         DocType.QUOTATION,
@@ -1034,6 +1084,7 @@ def create_quotation(user, customer, items: list[Item], *, valid_until=None, lea
         user,
         due_on=valid_until or today() + timedelta(days=settings.quotation_valid_days),
         lead=lead,
+        discount=discount,
     )
     if lead is not None:
         lead.status = "quoted"
@@ -1057,7 +1108,7 @@ def convert_quotation(user, qtn) -> SaleResult:
     if qtn.children.filter(doc_type=DocType.INVOICE, void=False).exists():
         raise LedgerError("This quotation already has an invoice.")
     items = [Item(ln.description, ln.qty, ln.unit_price, ln.vat_exempt, ln.product) for ln in qtn.lines.all()]
-    return record_sale(user, qtn.customer, items, force_invoice=True, related=qtn)
+    return record_sale(user, qtn.customer, items, force_invoice=True, related=qtn, discount=getattr(qtn, "discount", 0))
 
 
 # ---------- corrections ----------

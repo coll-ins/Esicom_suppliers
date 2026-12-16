@@ -274,6 +274,7 @@ class Document(ProtectedModel):
     subtotal = models.PositiveIntegerField(default=0)
     vat = models.PositiveIntegerField(default=0)
     total = models.PositiveIntegerField(default=0)
+    discount = models.PositiveIntegerField(default=0)
     vat_percent = models.PositiveSmallIntegerField(default=16)  # rate used when issued
     # Credit notes: the part of the total that reduced the invoice balance.
     credit_applied = models.PositiveIntegerField(default=0)

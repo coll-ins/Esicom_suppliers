@@ -1563,10 +1563,13 @@ def sales(request):
     due_on = parse_date(data.get("due_on"), "Due date")
     if due_on and due_on < services.today():
         raise ValueError("The due date cannot be in the past.")
+    discount = None
+    if data.get("discount") not in (None, ""):
+        discount = whole_kes(data.get("discount"), "Discount", minimum=0)
 
     def make():
         customer = customer_from(data, request)
-        result = services.record_sale(request.user, customer, items, payment=paid_now, due_on=due_on)
+        result = services.record_sale(request.user, customer, items, payment=paid_now, due_on=due_on, discount=discount)
         receipt = None
         if result.payment and flag(data.get("receipt")):
             receipt = services.make_receipt(request.user, result.payment)
