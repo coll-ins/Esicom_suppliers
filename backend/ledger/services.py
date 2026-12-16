@@ -690,6 +690,36 @@ class SaleResult:
 
 
 @transaction.atomic
+def _post_sale_journal(user, customer, invoice, payment, consumed_cost: int) -> None:
+    if invoice is None or invoice.total <= 0:
+        return
+    from . import journal
+
+    method = getattr(payment, "method", None)
+    if method is None and isinstance(payment, dict):
+        method = payment.get("method")
+    payment_account = {"cash": "1000", "mpesa": "1010", "bank": "1020"}.get(str(method or "").lower())
+    if payment_account is None:
+        payment_account = "1100"  # accounts receivable for unpaid/credit sales
+    lines = [(payment_account, invoice.total, 0)]
+    if invoice.subtotal > 0:
+        lines.append(("4000", 0, invoice.subtotal))
+    if invoice.vat > 0:
+        lines.append(("2000", 0, invoice.vat))
+    if consumed_cost and consumed_cost > 0:
+        lines.append(("5000", consumed_cost, 0))
+        lines.append(("1200", 0, consumed_cost))
+    journal.post_journal(
+        user,
+        source_type="sale",
+        source_id=invoice.number,
+        effective_date=invoice.issued_on,
+        idempotency_key=f"sale:{invoice.number}",
+        lines=lines,
+        reason=f"Sale {invoice.number}",
+    )
+
+
 def record_sale(
     user, customer, items: list[Item], *, payment: dict | None = None, due_on=None, force_invoice=False, related=None
 ) -> SaleResult:
@@ -700,6 +730,7 @@ def record_sale(
     before = _exposure(customer)
     check_stock(items)
     lines = []
+    consumed_cost = 0
     for it in items:
         sl = SaleLine.objects.create(
             customer=customer,
@@ -712,7 +743,7 @@ def record_sale(
             created_by=user,
         )
         if it.product:
-            consume_fifo(
+            fifo_result = consume_fifo(
                 user,
                 it.product,
                 it.qty,
@@ -720,6 +751,7 @@ def record_sale(
                 source_id=str(sl.pk),
                 create_movement=False,
             )
+            consumed_cost += fifo_result["cost"]
             StockMovement.objects.create(
                 product=it.product,
                 kind=StockMovement.Kind.SALE,
@@ -755,6 +787,7 @@ def record_sale(
         # open invoices or is handled as extra (refund or credit).
         ids = [invoice.pk] if invoice.balance() > 0 else None
         pay, over = _record_payment(user, customer, invoice_ids=ids, **payment)
+    _post_sale_journal(user, customer, invoice, pay, consumed_cost)
     alert = None if payment else _check_credit_limit(customer, before)
     return SaleResult(invoice, None, pay, over, alert)
 
