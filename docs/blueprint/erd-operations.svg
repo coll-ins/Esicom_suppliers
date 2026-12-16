@@ -1,0 +1,241 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="1300" viewBox="0 0 1680 1300">
+<rect width="1680" height="1300" fill="#f7f5ef"/>
+<text x="40" y="48" font-family="Segoe UI, Arial, sans-serif" font-size="28" font-weight="800" fill="#18324f">Esicom Suppliers — Operations ERD: Orders, Returns, Branding, Approvals and Reports</text>
+<text x="40" y="74" font-family="Segoe UI, Arial, sans-serif" font-size="14" fill="#53677d">These tables connect to Customer, Product, Document, StockLayer, JournalEntry and User in the Core ERD.</text>
+<rect x="40" y="90" width="1600" height="3" rx="1.5" fill="#18324f"/>
+<path d="M175.0 310.0 C175.0 365.0 175.0 365.0 175.0 420.0" fill="none" stroke="#7f8fa3" stroke-width="1.7"/>
+<circle cx="175.0" cy="420.0" r="3" fill="#7f8fa3"/>
+<rect x="158.0" y="355.0" width="34.0" height="18" rx="5" fill="#f7f5ef" stroke="#d8d2c4" stroke-width="0.8"/><text x="175.0" y="368.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#465b72">1:*</text>
+<path d="M175.0 592.0 C175.0 647.0 175.0 605.0 175.0 660.0" fill="none" stroke="#7f8fa3" stroke-width="1.7"/>
+<circle cx="175.0" cy="660.0" r="3" fill="#7f8fa3"/>
+<rect x="147.5" y="616.0" width="55.0" height="18" rx="5" fill="#f7f5ef" stroke="#d8d2c4" stroke-width="0.8"/><text x="175.0" y="629.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#465b72">1:0..1</text>
+<path d="M40.0 135.0 C-30.0 135.0 155.0 795.0 155.0 850.0" fill="none" stroke="#7f8fa3" stroke-width="1.7"/>
+<circle cx="155.0" cy="850.0" r="3" fill="#7f8fa3"/>
+<rect x="43.8" y="461.9" width="55.0" height="18" rx="5" fill="#f7f5ef" stroke="#d8d2c4" stroke-width="0.8"/><text x="71.2" y="474.9" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#465b72">1:0..1</text>
+<path d="M535.0 292.0 C535.0 347.0 535.0 335.0 535.0 390.0" fill="none" stroke="#7f8fa3" stroke-width="1.7"/>
+<circle cx="535.0" cy="390.0" r="3" fill="#7f8fa3"/>
+<rect x="518.0" y="331.0" width="34.0" height="18" rx="5" fill="#f7f5ef" stroke="#d8d2c4" stroke-width="0.8"/><text x="535.0" y="344.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#465b72">1:*</text>
+<path d="M535.0 544.0 C535.0 599.0 535.0 575.0 535.0 630.0" fill="none" stroke="#7f8fa3" stroke-width="1.7"/>
+<circle cx="535.0" cy="630.0" r="3" fill="#7f8fa3"/>
+<rect x="507.5" y="577.0" width="55.0" height="18" rx="5" fill="#f7f5ef" stroke="#d8d2c4" stroke-width="0.8"/><text x="535.0" y="590.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#465b72">1:0..1</text>
+<path d="M535.0 784.0 C535.0 839.0 535.0 785.0 535.0 840.0" fill="none" stroke="#7f8fa3" stroke-width="1.7"/>
+<circle cx="535.0" cy="840.0" r="3" fill="#7f8fa3"/>
+<rect x="507.5" y="802.0" width="55.0" height="18" rx="5" fill="#f7f5ef" stroke="#d8d2c4" stroke-width="0.8"/><text x="535.0" y="815.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#465b72">1:0..*</text>
+<path d="M895.0 292.0 C895.0 347.0 895.0 375.0 895.0 430.0" fill="none" stroke="#7f8fa3" stroke-width="1.7"/>
+<circle cx="895.0" cy="430.0" r="3" fill="#7f8fa3"/>
+<rect x="878.0" y="351.0" width="34.0" height="18" rx="5" fill="#f7f5ef" stroke="#d8d2c4" stroke-width="0.8"/><text x="895.0" y="364.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#465b72">1:*</text>
+<path d="M760.0 176.0 C690.0 176.0 1100.0 718.0 1030.0 718.0" fill="none" stroke="#7f8fa3" stroke-width="1.7"/>
+<circle cx="1030.0" cy="718.0" r="3" fill="#7f8fa3"/>
+<rect x="878.0" y="437.0" width="34.0" height="18" rx="5" fill="#f7f5ef" stroke="#d8d2c4" stroke-width="0.8"/><text x="895.0" y="450.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#465b72">1:*</text>
+<path d="M760.0 246.0 C690.0 246.0 1100.0 919.0 1030.0 919.0" fill="none" stroke="#7f8fa3" stroke-width="1.7"/>
+<circle cx="1030.0" cy="919.0" r="3" fill="#7f8fa3"/>
+<rect x="878.0" y="572.5" width="34.0" height="18" rx="5" fill="#f7f5ef" stroke="#d8d2c4" stroke-width="0.8"/><text x="895.0" y="585.5" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#465b72">1:*</text>
+<path d="M760.0 166.0 C690.0 166.0 1100.0 1108.0 1030.0 1108.0" fill="none" stroke="#7f8fa3" stroke-width="1.7"/>
+<circle cx="1030.0" cy="1108.0" r="3" fill="#7f8fa3"/>
+<rect x="878.0" y="627.0" width="34.0" height="18" rx="5" fill="#f7f5ef" stroke="#d8d2c4" stroke-width="0.8"/><text x="895.0" y="640.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#465b72">1:*</text>
+<rect x="40" y="120" width="270" height="190" rx="10" fill="#ffffff" stroke="#b9c4cf" stroke-width="1.5"/>
+<path d="M40 132 Q40 120 52 120 H298 Q310 120 310 132 V154 H40 Z" fill="#18324f"/>
+<text x="52" y="143" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff">SalesOrder</text>
+<text x="54" y="174" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">id</text>
+<rect x="276" y="162" width="24" height="15" rx="4" fill="#fbf1dd"/><text x="288" y="174" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#b7791f">PK</text>
+<text x="54" y="192" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">number</text>
+<text x="54" y="210" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">customer</text>
+<rect x="276" y="198" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="288" y="210" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<text x="54" y="228" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">status</text>
+<text x="54" y="246" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">paid_now</text>
+<text x="54" y="264" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">delivery_person</text>
+<rect x="276" y="252" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="288" y="264" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<text x="54" y="282" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">delivered_at</text>
+<text x="54" y="300" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">dispatched_at</text>
+<rect x="40" y="420" width="270" height="172" rx="10" fill="#ffffff" stroke="#b9c4cf" stroke-width="1.5"/>
+<path d="M40 432 Q40 420 52 420 H298 Q310 420 310 432 V454 H40 Z" fill="#18324f"/>
+<text x="52" y="443" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff">OrderLine</text>
+<text x="54" y="474" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">id</text>
+<rect x="276" y="462" width="24" height="15" rx="4" fill="#fbf1dd"/><text x="288" y="474" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#b7791f">PK</text>
+<text x="54" y="492" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">order</text>
+<rect x="276" y="480" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="288" y="492" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<text x="54" y="510" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">product</text>
+<rect x="276" y="498" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="288" y="510" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<text x="54" y="528" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">quantity</text>
+<text x="54" y="546" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">unit_price</text>
+<text x="54" y="564" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">discount</text>
+<text x="54" y="582" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">tab</text>
+<rect x="276" y="570" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="288" y="582" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<rect x="40" y="660" width="270" height="118" rx="10" fill="#ffffff" stroke="#b9c4cf" stroke-width="1.5"/>
+<path d="M40 672 Q40 660 52 660 H298 Q310 660 310 672 V694 H40 Z" fill="#18324f"/>
+<text x="52" y="683" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff">BackorderNeed</text>
+<text x="54" y="714" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">id</text>
+<rect x="276" y="702" width="24" height="15" rx="4" fill="#fbf1dd"/><text x="288" y="714" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#b7791f">PK</text>
+<text x="54" y="732" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">order_line</text>
+<rect x="276" y="720" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="288" y="732" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<text x="54" y="750" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">shortfall_quantity</text>
+<text x="54" y="768" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">status</text>
+<rect x="40" y="850" width="270" height="172" rx="10" fill="#ffffff" stroke="#b9c4cf" stroke-width="1.5"/>
+<path d="M40 862 Q40 850 52 850 H298 Q310 850 310 862 V884 H40 Z" fill="#18324f"/>
+<text x="52" y="873" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff">OrderCancellation</text>
+<text x="54" y="904" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">id</text>
+<rect x="276" y="892" width="24" height="15" rx="4" fill="#fbf1dd"/><text x="288" y="904" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#b7791f">PK</text>
+<text x="54" y="922" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">order</text>
+<rect x="276" y="910" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="288" y="922" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<text x="54" y="940" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">reason</text>
+<text x="54" y="958" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">cancelled_at</text>
+<text x="54" y="976" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">refund_status</text>
+<text x="54" y="994" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">refund_method</text>
+<text x="54" y="1012" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">refunded_at</text>
+<rect x="400" y="120" width="270" height="172" rx="10" fill="#ffffff" stroke="#b9c4cf" stroke-width="1.5"/>
+<path d="M400 132 Q400 120 412 120 H658 Q670 120 670 132 V154 H400 Z" fill="#18324f"/>
+<text x="412" y="143" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff">ReturnCase</text>
+<text x="414" y="174" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">id</text>
+<rect x="636" y="162" width="24" height="15" rx="4" fill="#fbf1dd"/><text x="648" y="174" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#b7791f">PK</text>
+<text x="414" y="192" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">number</text>
+<text x="414" y="210" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">invoice</text>
+<rect x="636" y="198" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="648" y="210" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<text x="414" y="228" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">customer</text>
+<rect x="636" y="216" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="648" y="228" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<text x="414" y="246" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">order</text>
+<rect x="636" y="234" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="648" y="246" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<text x="414" y="264" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">status</text>
+<text x="414" y="282" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">delivered_at</text>
+<rect x="400" y="390" width="270" height="154" rx="10" fill="#ffffff" stroke="#b9c4cf" stroke-width="1.5"/>
+<path d="M400 402 Q400 390 412 390 H658 Q670 390 670 402 V424 H400 Z" fill="#18324f"/>
+<text x="412" y="413" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff">ReturnLine</text>
+<text x="414" y="444" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">id</text>
+<rect x="636" y="432" width="24" height="15" rx="4" fill="#fbf1dd"/><text x="648" y="444" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#b7791f">PK</text>
+<text x="414" y="462" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">case</text>
+<rect x="636" y="450" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="648" y="462" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<text x="414" y="480" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">product</text>
+<rect x="636" y="468" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="648" y="480" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<text x="414" y="498" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">original_layer</text>
+<rect x="636" y="486" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="648" y="498" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<text x="414" y="516" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">quantity</text>
+<text x="414" y="534" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">status</text>
+<rect x="400" y="630" width="270" height="154" rx="10" fill="#ffffff" stroke="#b9c4cf" stroke-width="1.5"/>
+<path d="M400 642 Q400 630 412 630 H658 Q670 630 670 642 V664 H400 Z" fill="#18324f"/>
+<text x="412" y="653" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff">ReturnInspection</text>
+<text x="414" y="684" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">id</text>
+<rect x="636" y="672" width="24" height="15" rx="4" fill="#fbf1dd"/><text x="648" y="684" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#b7791f">PK</text>
+<text x="414" y="702" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">line</text>
+<rect x="636" y="690" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="648" y="702" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<text x="414" y="720" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">inspector</text>
+<rect x="636" y="708" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="648" y="720" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<text x="414" y="738" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">outcome</text>
+<text x="414" y="756" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">cause</text>
+<text x="414" y="774" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">inspected_at</text>
+<rect x="400" y="840" width="270" height="154" rx="10" fill="#ffffff" stroke="#b9c4cf" stroke-width="1.5"/>
+<path d="M400 852 Q400 840 412 840 H658 Q670 840 670 852 V874 H400 Z" fill="#18324f"/>
+<text x="412" y="863" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff">SupplierIssue</text>
+<text x="414" y="894" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">id</text>
+<rect x="636" y="882" width="24" height="15" rx="4" fill="#fbf1dd"/><text x="648" y="894" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#b7791f">PK</text>
+<text x="414" y="912" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">supplier</text>
+<rect x="636" y="900" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="648" y="912" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<text x="414" y="930" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">product</text>
+<rect x="636" y="918" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="648" y="930" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<text x="414" y="948" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">inspection</text>
+<rect x="636" y="936" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="648" y="948" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<text x="414" y="966" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">status</text>
+<text x="414" y="984" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">note</text>
+<rect x="400" y="1060" width="270" height="154" rx="10" fill="#ffffff" stroke="#b9c4cf" stroke-width="1.5"/>
+<path d="M400 1072 Q400 1060 412 1060 H658 Q670 1060 670 1072 V1094 H400 Z" fill="#18324f"/>
+<text x="412" y="1083" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff">ReportRun</text>
+<text x="414" y="1114" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">id</text>
+<rect x="636" y="1102" width="24" height="15" rx="4" fill="#fbf1dd"/><text x="648" y="1114" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#b7791f">PK</text>
+<text x="414" y="1132" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">kind</text>
+<text x="414" y="1150" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">period</text>
+<text x="414" y="1168" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">file_path</text>
+<text x="414" y="1186" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">emailed_at</text>
+<text x="414" y="1204" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">corrected_of</text>
+<rect x="636" y="1192" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="648" y="1204" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<rect x="760" y="120" width="270" height="172" rx="10" fill="#ffffff" stroke="#b9c4cf" stroke-width="1.5"/>
+<path d="M760 132 Q760 120 772 120 H1018 Q1030 120 1030 132 V154 H760 Z" fill="#18324f"/>
+<text x="772" y="143" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff">BrandingJob</text>
+<text x="774" y="174" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">id</text>
+<rect x="996" y="162" width="24" height="15" rx="4" fill="#fbf1dd"/><text x="1008" y="174" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#b7791f">PK</text>
+<text x="774" y="192" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">number</text>
+<text x="774" y="210" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">customer</text>
+<rect x="996" y="198" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="1008" y="210" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<text x="774" y="228" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">internal_status</text>
+<text x="774" y="246" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">agreed_price</text>
+<text x="774" y="264" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">deposit</text>
+<text x="774" y="282" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">approved_design_version</text>
+<rect x="996" y="270" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="1008" y="282" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<rect x="760" y="430" width="270" height="136" rx="10" fill="#ffffff" stroke="#b9c4cf" stroke-width="1.5"/>
+<path d="M760 442 Q760 430 772 430 H1018 Q1030 430 1030 442 V464 H760 Z" fill="#18324f"/>
+<text x="772" y="453" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff">DesignVersion</text>
+<text x="774" y="484" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">id</text>
+<rect x="996" y="472" width="24" height="15" rx="4" fill="#fbf1dd"/><text x="1008" y="484" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#b7791f">PK</text>
+<text x="774" y="502" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">job</text>
+<rect x="996" y="490" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="1008" y="502" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<text x="774" y="520" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">version_number</text>
+<text x="774" y="538" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">status</text>
+<text x="774" y="556" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">approved_by</text>
+<rect x="996" y="544" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="1008" y="556" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<rect x="760" y="650" width="270" height="136" rx="10" fill="#ffffff" stroke="#b9c4cf" stroke-width="1.5"/>
+<path d="M760 662 Q760 650 772 650 H1018 Q1030 650 1030 662 V684 H760 Z" fill="#18324f"/>
+<text x="772" y="673" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff">JobMeeting</text>
+<text x="774" y="704" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">id</text>
+<rect x="996" y="692" width="24" height="15" rx="4" fill="#fbf1dd"/><text x="1008" y="704" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#b7791f">PK</text>
+<text x="774" y="722" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">job</text>
+<rect x="996" y="710" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="1008" y="722" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<text x="774" y="740" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">meeting_time</text>
+<text x="774" y="758" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">visibility</text>
+<text x="774" y="776" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">created_by</text>
+<rect x="996" y="764" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="1008" y="776" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<rect x="760" y="860" width="270" height="118" rx="10" fill="#ffffff" stroke="#b9c4cf" stroke-width="1.5"/>
+<path d="M760 872 Q760 860 772 860 H1018 Q1030 860 1030 872 V894 H760 Z" fill="#18324f"/>
+<text x="772" y="883" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff">JobFile</text>
+<text x="774" y="914" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">id</text>
+<rect x="996" y="902" width="24" height="15" rx="4" fill="#fbf1dd"/><text x="1008" y="914" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#b7791f">PK</text>
+<text x="774" y="932" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">job</text>
+<rect x="996" y="920" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="1008" y="932" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<text x="774" y="950" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">file</text>
+<text x="774" y="968" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">visibility</text>
+<rect x="760" y="1040" width="270" height="136" rx="10" fill="#ffffff" stroke="#b9c4cf" stroke-width="1.5"/>
+<path d="M760 1052 Q760 1040 772 1040 H1018 Q1030 1040 1030 1052 V1074 H760 Z" fill="#18324f"/>
+<text x="772" y="1063" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff">JobCost</text>
+<text x="774" y="1094" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">id</text>
+<rect x="996" y="1082" width="24" height="15" rx="4" fill="#fbf1dd"/><text x="1008" y="1094" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#b7791f">PK</text>
+<text x="774" y="1112" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">job</text>
+<rect x="996" y="1100" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="1008" y="1112" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<text x="774" y="1130" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">kind</text>
+<text x="774" y="1148" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">amount</text>
+<text x="774" y="1166" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">created_by</text>
+<rect x="996" y="1154" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="1008" y="1166" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<rect x="1120" y="120" width="270" height="118" rx="10" fill="#ffffff" stroke="#b9c4cf" stroke-width="1.5"/>
+<path d="M1120 132 Q1120 120 1132 120 H1378 Q1390 120 1390 132 V154 H1120 Z" fill="#18324f"/>
+<text x="1132" y="143" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff">JobRun</text>
+<text x="1134" y="174" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">id</text>
+<rect x="1356" y="162" width="24" height="15" rx="4" fill="#fbf1dd"/><text x="1368" y="174" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#b7791f">PK</text>
+<text x="1134" y="192" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">name</text>
+<text x="1134" y="210" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">day</text>
+<text x="1134" y="228" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">at</text>
+<rect x="1120" y="290" width="270" height="118" rx="10" fill="#ffffff" stroke="#b9c4cf" stroke-width="1.5"/>
+<path d="M1120 302 Q1120 290 1132 290 H1378 Q1390 290 1390 302 V324 H1120 Z" fill="#18324f"/>
+<text x="1132" y="313" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff">ReminderSent</text>
+<text x="1134" y="344" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">id</text>
+<rect x="1356" y="332" width="24" height="15" rx="4" fill="#fbf1dd"/><text x="1368" y="344" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#b7791f">PK</text>
+<text x="1134" y="362" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">invoice</text>
+<rect x="1356" y="350" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="1368" y="362" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<text x="1134" y="380" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">kind</text>
+<text x="1134" y="398" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">skipped</text>
+<rect x="1120" y="460" width="270" height="136" rx="10" fill="#ffffff" stroke="#b9c4cf" stroke-width="1.5"/>
+<path d="M1120 472 Q1120 460 1132 460 H1378 Q1390 460 1390 472 V494 H1120 Z" fill="#18324f"/>
+<text x="1132" y="483" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff">Alert</text>
+<text x="1134" y="514" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">id</text>
+<rect x="1356" y="502" width="24" height="15" rx="4" fill="#fbf1dd"/><text x="1368" y="514" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#b7791f">PK</text>
+<text x="1134" y="532" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">kind</text>
+<text x="1134" y="550" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">message</text>
+<text x="1134" y="568" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">customer</text>
+<rect x="1356" y="556" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="1368" y="568" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<text x="1134" y="586" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">resolved</text>
+<rect x="1120" y="650" width="270" height="136" rx="10" fill="#ffffff" stroke="#b9c4cf" stroke-width="1.5"/>
+<path d="M1120 662 Q1120 650 1132 650 H1378 Q1390 650 1390 662 V684 H1120 Z" fill="#18324f"/>
+<text x="1132" y="673" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff">RequestKey</text>
+<text x="1134" y="704" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">id</text>
+<rect x="1356" y="692" width="24" height="15" rx="4" fill="#fbf1dd"/><text x="1368" y="704" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#b7791f">PK</text>
+<text x="1134" y="722" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">key</text>
+<text x="1134" y="740" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">user</text>
+<rect x="1356" y="728" width="24" height="15" rx="4" fill="#e6f0fb"/><text x="1368" y="740" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1f6fb2">FK</text>
+<text x="1134" y="758" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">fingerprint</text>
+<text x="1134" y="776" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#18324f">response</text>
+<path d="M630 1060 C660 1005 730 1025 725 1095 C720 1130 680 1118 670 1102" fill="none" stroke="#7f8fa3" stroke-width="1.7"/><text x="416" y="1232" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#465b72">corrected_of self-link</text>
+</svg>
