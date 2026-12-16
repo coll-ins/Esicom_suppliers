@@ -1098,3 +1098,27 @@ try:
     CentralJournalPostingService = _j.JournalPostingService
 except ImportError:  # pragma: no cover
     pass
+# Step 12 reversals, corrections and reconciliation (lazy re-exports)
+def reverse_journal(*args, **kwargs):
+    from . import controls as _controls
+    return _controls.reverse_journal(*args, **kwargs)
+
+def correct_journal(*args, **kwargs):
+    from . import controls as _controls
+    return _controls.correct_journal(*args, **kwargs)
+
+def reconcile(*args, **kwargs):
+    from . import controls as _controls
+    return _controls.reconcile(*args, **kwargs)
+
+def reconciliation_report(*args, **kwargs):
+    from . import controls as _controls
+    return _controls.reconciliation_report(*args, **kwargs)
+
+
+
+def __getattr__(name):
+    if name == "ReversalError":
+        from . import controls as _controls
+        return _controls.ReversalError
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
