@@ -340,4 +340,4 @@ Steps 00–04 DONE. All 30 gates closed. All requirements mapped. Next step is 0
   - Failure midway rolls back all linked changes: PASS (single transaction).
   - All posted journals balance to the shilling: PASS (trial balance 0).
 - **Evidence:** Full backend suite `pytest -q` → 250 passed, 1 warning, exit 0 (451.89s). Ruff clean on changed backend files. Django check clean.
-- **Commit:** pending
+- **Commit:** `ad8cdcb`
