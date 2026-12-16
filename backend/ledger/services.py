@@ -914,6 +914,52 @@ def remove_tab_line(user, line: SaleLine, reason: str) -> None:
 # ---------- payments ----------
 
 
+@transaction.atomic
+def place_portal_order(
+    user,
+    customer,
+    items: list[Item],
+    *,
+    requested_date=None,
+    area="",
+    delivery_charge=0,
+    discount=0,
+    paid_now=0,
+) -> object:
+    from .blueprint_models import OrderLine, SalesOrder
+
+    customer = _lock_customer(customer)
+    requested_date = requested_date or today()
+    delivery_charge = max(0, int(delivery_charge or 0))
+    discount = max(0, int(discount or 0))
+    paid_now = max(0, int(paid_now or 0))
+    number, _year, _seq = next_number("ORD", today())
+    order = SalesOrder.objects.create(
+        number=number,
+        customer=customer,
+        status=SalesOrder.Status.PLACED,
+        requested_date=requested_date,
+        area=area or "",
+        delivery_charge=delivery_charge,
+        discount=discount,
+        paid_now=paid_now,
+        created_by=user,
+    )
+    grosses = [money.line_amount(it.qty, it.unit_price) for it in items]
+    line_discounts = _allocate_discount(grosses, discount)
+    for it, line_discount in zip(items, line_discounts, strict=True):
+        OrderLine.objects.create(
+            order=order,
+            product=it.product,
+            description=it.description,
+            quantity=it.qty,
+            unit_price=it.unit_price,
+            apply_vat=not it.vat_exempt,
+            discount=line_discount,
+        )
+    return order
+
+
 def _post_payment_journal(user, payment) -> None:
     if payment is None or payment.amount <= 0:
         return

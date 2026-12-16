@@ -83,6 +83,7 @@ urlpatterns = [
     path("portal/me/", api.portal_me),
     path("portal/catalogue/", api.portal_catalogue),
     path("portal/products/", api.portal_catalogue),
+    path("portal/orders/", api.portal_order_create),
     path("accounts/", api.accounts),
     path("accounts/export/", api.accounts_export),
     path("periods/", api.accounting_periods),

@@ -2345,6 +2345,45 @@ def portal_catalogue(request):
     )
 
 
+@portal_view(["POST"])
+def portal_order_create(request):
+    customer = auth.customer_for_user(request.user)
+    if customer is None:
+        return Response({"detail": "No customer profile is linked to this account."}, status=404)
+    data = body(request)
+    items = parse_items(data.get("items"), can_exempt=False, with_vat=flag(data.get("with_vat", True)))
+    requested_date = parse_date(data.get("requested_date"), "Requested date")
+    area = clean_text(data.get("area", ""), "Area", max_len=120)
+    delivery_charge = 0
+    if data.get("delivery_charge") not in (None, ""):
+        delivery_charge = whole_kes(data.get("delivery_charge"), "Delivery charge", minimum=0)
+    paid_now = 0
+    if data.get("paid_now") not in (None, ""):
+        paid_now = whole_kes(data.get("paid_now"), "Paid now", minimum=0)
+    order = services.place_portal_order(
+        request.user,
+        customer,
+        items,
+        requested_date=requested_date,
+        area=area,
+        delivery_charge=delivery_charge,
+        paid_now=paid_now,
+    )
+    return Response(
+        {
+            "id": order.pk,
+            "number": order.number,
+            "status": order.status,
+            "requested_date": order.requested_date,
+            "lines": [
+                {"description": ln.description, "quantity": ln.quantity, "unit_price": ln.unit_price}
+                for ln in order.lines.all()
+            ],
+        },
+        status=201,
+    )
+
+
 @portal_view(["GET"])
 def portal_me(request):
     if not permissions.has_permission(request.user, "portal.self"):
