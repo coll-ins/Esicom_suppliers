@@ -163,7 +163,11 @@ class StockLayer(ProtectedModel):
 
     class Meta:
         ordering = ["received_at", "id"]
-        indexes = [models.Index(fields=["product", "received_at"])]
+        indexes = [
+            models.Index(fields=["product", "received_at"]),
+            models.Index(fields=["product", "quantity_remaining"]),
+            models.Index(fields=["source_type", "source_id"]),
+        ]
         constraints = [
             models.CheckConstraint(condition=Q(quantity_received__gt=0), name="stock_layer_received_positive"),
             models.CheckConstraint(condition=Q(quantity_remaining__gte=0), name="stock_layer_remaining_nonnegative"),
@@ -183,6 +187,7 @@ class StockBalance(models.Model):
         constraints = [
             models.CheckConstraint(condition=Q(quantity_on_hand__gte=0), name="stock_balance_nonnegative"),
         ]
+        indexes = [models.Index(fields=["updated_at"])]
 
 
 class LayerConsumption(ProtectedModel):
@@ -195,7 +200,10 @@ class LayerConsumption(ProtectedModel):
 
     class Meta:
         ordering = ["created_at", "id"]
-        indexes = [models.Index(fields=["source_type", "source_id"])]
+        indexes = [
+            models.Index(fields=["source_type", "source_id"]),
+            models.Index(fields=["layer"]),
+        ]
         constraints = [
             models.CheckConstraint(condition=Q(quantity__gt=0), name="layer_consumption_quantity_positive"),
             models.CheckConstraint(condition=Q(unit_cost__gte=0), name="layer_consumption_cost_nonnegative"),

@@ -188,6 +188,13 @@ class StockMovement(ProtectedModel):
 
     class Meta:
         ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(fields=["product", "created_at"]),
+            models.Index(fields=["product", "kind"]),
+        ]
+        constraints = [
+            models.CheckConstraint(condition=~Q(qty=0), name="stock_movement_qty_nonzero"),
+        ]
 
 
 class Tab(models.Model):
