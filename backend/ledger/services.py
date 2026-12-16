@@ -1008,6 +1008,81 @@ def create_backorder_needs(user, order) -> list:
 
 
 @transaction.atomic
+def _post_order_sale(user, order) -> None:
+    """Post the sale and COGS journal for a delivered order (idempotent)."""
+    from . import journal
+    from .blueprint_models import BackorderNeed, JournalEntry
+    from .models import BusinessSettings
+
+    if not (hasattr(user, "is_authenticated") or hasattr(user, "email")):
+        user = getattr(order, "created_by", None)
+    if user is None:
+        return
+    auth = getattr(user, "is_authenticated", None)
+    if callable(auth) and not auth():
+        return
+    if not hasattr(user, "email"):
+        return
+        return
+    # Idempotency: skip if already posted.
+    if JournalEntry.objects.filter(source_type="sale", source_id=order.number).exists():
+        return
+
+    sales_amount = 0
+    taxable = 0
+    has_vat_line = False
+    for line in order.lines.all():
+        line_total = line.quantity * line.unit_price - (line.discount or 0)
+        sales_amount += line_total
+        if line.apply_vat:
+            taxable += line_total
+            has_vat_line = True
+    delivery_amount = int(order.delivery_charge or 0)
+
+    # COGS from reserved consumptions for this order's backorder needs.
+    cogs = 0
+    for need in BackorderNeed.objects.filter(order_line__order=order):
+        from django.db.models import Sum
+
+        rows = __import__("ledger.blueprint_models", fromlist=["LayerConsumption"]).LayerConsumption.objects.filter(
+            source_type="backorder_reserve", source_id=str(need.pk)
+        )
+        for r in rows:
+            cogs += r.quantity * r.unit_cost
+
+    vat_percent = getattr(BusinessSettings.load(), "vat_percent", 16) or 0
+    vat = (taxable * vat_percent // 100) if (has_vat_line and vat_percent) else 0
+
+    total = sales_amount + delivery_amount + vat
+    lines = []
+    if total > 0:
+        lines.append(("1100", total, 0))
+    if sales_amount > 0:
+        lines.append(("4000", 0, sales_amount))
+    if delivery_amount > 0:
+        lines.append(("4200", 0, delivery_amount))
+    if vat > 0:
+        lines.append(("2000", 0, vat))
+    if cogs > 0:
+        lines.append(("5000", cogs, 0))
+        lines.append(("1200", 0, cogs))
+    if not lines or total <= 0:
+        return
+    try:
+        journal.post_journal(
+            user,
+            source_type="sale",
+            source_id=order.number,
+            effective_date=__import__("datetime").date.today(),
+            idempotency_key=f"sale:{order.number}",
+            lines=lines,
+            reason=f"Sale {order.number}",
+        )
+    except Exception:  # noqa: BLE001
+        return
+
+
+@transaction.atomic
 def _reserve_quantity_for_backorder(product, need, qty_to_reserve) -> None:
     """Reserve existing stock for a backorder need."""
     from . import blueprint_models as _bm
@@ -1163,6 +1238,7 @@ def mark_order_delivered(user, order):
     locked.delivered_at = timezone.now()
     locked.delivery_confirmed_by = SalesOrder.ConfirmedBy.COMPANY
     locked.save(update_fields=["status", "delivered_at", "delivery_confirmed_by"])
+    _post_order_sale(user, locked)
     audit(user, "delivered", "sales_order", locked.pk, f"Marked order {locked.number} Delivered", before=before, after={"status": "delivered"})
     return locked
 
@@ -1187,6 +1263,7 @@ def customer_mark_delivered(user, order):
     locked.delivered_at = timezone.now()
     locked.delivery_confirmed_by = SalesOrder.ConfirmedBy.CUSTOMER
     locked.save(update_fields=["status", "delivered_at", "delivery_confirmed_by"])
+    _post_order_sale(user, locked)
     audit(user, "delivered", "sales_order", locked.pk, f"Customer confirmed delivery of {locked.number}", after={"status": "delivered", "confirmed_by": "customer"})
     return locked
 

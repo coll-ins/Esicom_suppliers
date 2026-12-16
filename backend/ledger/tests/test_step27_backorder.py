@@ -5,7 +5,7 @@ from datetime import date
 import pytest
 
 from ledger import services
-from ledger.blueprint_models import BackorderNeed
+from ledger.blueprint_models import BackorderNeed, JournalEntry, SalesOrder
 from ledger.models import Alert, Customer, Role
 
 from .conftest import item, make_user
@@ -77,3 +77,25 @@ def test_available_stock_reserved_at_order_time():
     assert services.stock_balance(product) == 0
     with pytest.raises(services.LedgerError):
         services.consume_fifo(owner, product, 1, source_type="sale", source_id="other")
+
+
+def test_one_sale_event_per_delivery():
+    owner = make_user("bo27s-owner@example.com", Role.OWNER)
+    product = services.add_product(owner, opening_qty=2, name="Step27s item", price=100, cost_price=50)
+    customer = Customer.objects.create(name="Bo Customer S", email="bo27s@example.com")
+
+    order = services.place_portal_order(
+        owner, customer, [item(product, 5)], requested_date=date.today()
+    )
+    services.receive_stock(owner, product, 3)
+    # Move to out for delivery so it can be marked delivered.
+    services.confirm_order(owner, order)
+    services.dispatch_order(owner, order)
+
+    services.mark_order_delivered(owner, order)
+    assert JournalEntry.objects.filter(source_type="sale", source_id=order.number).count() == 1
+
+    # Second delivery attempt does not create another sale event.
+    with pytest.raises(services.LedgerError):
+        services.mark_order_delivered(owner, order)
+    assert JournalEntry.objects.filter(source_type="sale", source_id=order.number).count() == 1
