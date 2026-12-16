@@ -62,3 +62,18 @@ def test_received_stock_reserved_for_backorder():
     assert services.stock_balance(product) == 2
     with pytest.raises(services.LedgerError):
         services.consume_fifo(owner, product, 3, source_type="sale", source_id="other")
+
+
+def test_available_stock_reserved_at_order_time():
+    owner = make_user("bo27a-owner@example.com", Role.OWNER)
+    product = services.add_product(owner, opening_qty=5, name="Step27a item", price=100, cost_price=50)
+    customer = Customer.objects.create(name="Bo Customer A", email="bo27a@example.com")
+
+    # Order 8 when 5 available -> shortfall 3; the 5 available must be reserved.
+    services.place_portal_order(
+        owner, customer, [item(product, 8)], requested_date=date.today()
+    )
+
+    assert services.stock_balance(product) == 0
+    with pytest.raises(services.LedgerError):
+        services.consume_fifo(owner, product, 1, source_type="sale", source_id="other")

@@ -1000,8 +1000,46 @@ def create_backorder_needs(user, order) -> list:
                     f"to fulfil backorder."
                 ),
             )
+            # Reserve any stock already available so another customer cannot buy it.
+            if available > 0:
+                _reserve_quantity_for_backorder(line.product, need, available)
             needs.append(need)
     return needs
+
+
+@transaction.atomic
+def _reserve_quantity_for_backorder(product, need, qty_to_reserve) -> None:
+    """Reserve existing stock for a backorder need."""
+    from . import blueprint_models as _bm
+    from django.db.models import Sum
+
+    bal = _bm.StockBalance.objects.select_for_update().get(product=product)
+    layers = list(
+        _bm.StockLayer.objects.select_for_update()
+        .filter(product=product, quantity_remaining__gt=0)
+        .order_by("received_at", "id")
+    )
+    remaining = qty_to_reserve
+    for layer in layers:
+        if remaining <= 0:
+            break
+        take = min(layer.quantity_remaining, remaining)
+        if take <= 0:
+            continue
+        layer.quantity_remaining -= take
+        layer.save(update_fields=["quantity_remaining"])
+        _bm.LayerConsumption.objects.create(
+            layer=layer,
+            source_type="backorder_reserve",
+            source_id=str(need.pk),
+            quantity=take,
+            unit_cost=layer.unit_cost,
+        )
+        remaining -= take
+    bal.quantity_on_hand -= qty_to_reserve - remaining
+    if bal.quantity_on_hand < 0:
+        bal.quantity_on_hand = 0
+    bal.save(update_fields=["quantity_on_hand", "updated_at"])
 
 
 @transaction.atomic
@@ -2028,7 +2066,7 @@ def stock_balance(product):
 
     product = _as_product(product)
     try:
-        return product.stock_balance.quantity_on_hand
+        return bm.StockBalance.objects.get(product=product).quantity_on_hand
     except Exception:  # noqa: BLE001
         return bm.StockLayer.objects.filter(product=product).aggregate(
             t=__import__("django.db.models", fromlist=["Sum"]).Sum("quantity_remaining")
