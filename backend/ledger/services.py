@@ -368,6 +368,30 @@ def take_out_stock(user, product, qty: int, reason: str) -> StockMovement:
 # ---------- stock events and staff approvals (Step 09) ----------
 
 
+def _stock_event_expense_account(kind: str) -> str:
+    if kind == "business_internal_use":
+        return "5200"
+    if kind == "personal_internal_use":
+        return "3200"
+    return "5100"
+
+
+def _post_stock_event_journal(user, event, kind: str, cost: int, reason: str) -> None:
+    if not cost or cost <= 0:
+        return
+    from . import journal
+
+    expense_account = _stock_event_expense_account(kind)
+    journal.post_journal(
+        user,
+        source_type="stock_event",
+        source_id=str(event.pk),
+        lines=[(expense_account, cost, 0), ("1200", 0, cost)],
+        effective_date=getattr(event, "occurred_at", None),
+        reason=(reason or "")[:300],
+    )
+
+
 def _stock_event_kind_label(kind: str) -> str:
     from .blueprint_models import StockEvent
 
@@ -410,7 +434,7 @@ def create_stock_event(user, product, kind: str, qty: int, note: str = ""):
             decided_by=user,
             decided_at=now,
         )
-        consume_fifo(
+        fifo_result = consume_fifo(
             user,
             locked,
             qty,
@@ -425,6 +449,7 @@ def create_stock_event(user, product, kind: str, qty: int, note: str = ""):
             note=f"{label}: {note}" if note else label,
             created_by=user,
         )
+        _post_stock_event_journal(user, event, kind, fifo_result["cost"], note or label)
         audit(
             user,
             "post",
@@ -511,7 +536,7 @@ def decide_stock_event_approval(user, approval, decision: str, reason: str = "")
             money.check_take_out(on_hand, event.quantity)
         except ValueError as e:
             raise LedgerError(str(e)) from e
-        consume_fifo(
+        fifo_result = consume_fifo(
             user,
             locked,
             event.quantity,
@@ -526,6 +551,7 @@ def decide_stock_event_approval(user, approval, decision: str, reason: str = "")
             note=f"{label}: {event.note}" if event.note else label,
             created_by=user,
         )
+        _post_stock_event_journal(user, event, event.kind, fifo_result["cost"], event.note or label)
         event.status = StockEvent.Status.POSTED
         approval.status = ApprovalRequest.Status.APPROVED
         summary = f"Approved {label} of {event.quantity} x {locked.name}"
