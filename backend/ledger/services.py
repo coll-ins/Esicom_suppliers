@@ -1535,9 +1535,40 @@ def reconcile_stock(product):
     from . import blueprint_models as bm
 
     product = _as_product(product)
-    total = bm.StockLayer.objects.filter(product=product).aggregate(
+    from .models import StockMovement
+
+    movement_total = StockMovement.objects.filter(product=product).aggregate(
+        t=Coalesce(Sum("qty"), 0)
+    )["t"]
+    if movement_total < 0:
+        movement_total = 0
+    layer_total = bm.StockLayer.objects.filter(product=product).aggregate(
         t=Coalesce(Sum("quantity_remaining"), 0)
     )["t"]
+    # Repair FIFO layers so their remainder matches the movement ledger.
+    diff = movement_total - layer_total
+    if diff > 0:
+        bm.StockLayer.objects.create(
+            product=product,
+            quantity_received=diff,
+            quantity_remaining=diff,
+            unit_cost=product.cost_price or 0,
+            source_type="reconciliation",
+            source_id=str(product.pk),
+        )
+    elif diff < 0:
+        remaining_to_remove = -diff
+        layers = bm.StockLayer.objects.filter(product=product, quantity_remaining__gt=0).order_by(
+            "-received_at", "-id"
+        )
+        for layer in layers:
+            if remaining_to_remove <= 0:
+                break
+            take = min(layer.quantity_remaining, remaining_to_remove)
+            layer.quantity_remaining -= take
+            layer.save(update_fields=["quantity_remaining"])
+            remaining_to_remove -= take
+    total = movement_total
     balance, _ = bm.StockBalance.objects.get_or_create(
         product=product, defaults={"quantity_on_hand": total}
     )

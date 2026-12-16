@@ -162,7 +162,7 @@ def test_stock_layer_constraints_reject_negative_and_over_consumed_quantities(ow
 
 
 def test_stock_balance_rejects_negative_quantity(owner, paper):
-    balance = bm.StockBalance.objects.create(product=paper, quantity_on_hand=5)
+    balance, _ = bm.StockBalance.objects.get_or_create(product=paper, defaults={"quantity_on_hand": 5})
     balance.quantity_on_hand = -1
     _expect_integrity_error(balance.save)
 
