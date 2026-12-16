@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Band, Bars, Button, ButtonLink, Card, Choice, Empty, ErrorBox, Field, Input, Loading, Notice, PageHeader, Table, TotalsRows, dateText, todayIso, useLoad } from '../components/ui'
-import { get, post } from '../lib/api'
+import { get, post, reportFileUrl } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { kes, num } from '../lib/money'
 
@@ -213,7 +213,10 @@ function Archive() {
               <td className="font-bold capitalize">{r.kind}</td>
               <td>{r.period}</td>
               <td>{dateText(r.generated_at)}</td>
-              <td className="break-all text-sm text-muted">{r.file_path}</td>
+              <td>
+                <div className="break-all text-sm text-muted">{r.file_path.split(/[\\/]/).pop()}</div>
+                <a href={reportFileUrl(r.id)} download className="mt-1 inline-flex min-h-11 items-center font-bold text-blue underline">Download</a>
+              </td>
               <td>{r.corrected_of ? `#${r.corrected_of}` : 'Original'}</td>
               <td className="text-right"><Button variant="quiet" loading={busy} onClick={() => { setKind(r.kind); generate(r.id, r.period) }}>Corrected copy</Button></td>
             </tr>

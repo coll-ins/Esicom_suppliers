@@ -65,6 +65,36 @@ def archive_path(kind: str, period: str, filename: str) -> Path:
     return folder / filename
 
 
+def report_file_path(run):
+    """Resolve a saved report file only when it is inside the report archive."""
+    raw = str(getattr(run, "file_path", "") or "").strip()
+    if not raw:
+        return None
+    root = _archive_root().resolve()
+    stored = Path(raw)
+    candidates = [stored]
+    if not stored.is_absolute():
+        base = Path(getattr(settings, "MEDIA_ROOT", None) or (Path(settings.BASE_DIR) / "media"))
+        candidates.extend([base / stored, root / stored])
+    for candidate in candidates:
+        try:
+            resolved = candidate.resolve()
+        except OSError:
+            continue
+        if resolved != root and root not in resolved.parents:
+            continue
+        if resolved.is_file():
+            return resolved
+    return None
+
+
+def report_download_name(run) -> str:
+    raw = str(getattr(run, "file_path", "") or "").strip()
+    name = Path(raw).name if raw else ""
+    name = name.replace('"', "").replace("\\", "")
+    return name or f"{run.kind}-{run.period}.csv"
+
+
 def _money_in_range(start, end):
     return Payment.objects.filter(void=False, received_on__range=(start, end)).exclude(
         method=Payment.Method.CREDIT_NOTE

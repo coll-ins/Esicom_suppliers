@@ -137,6 +137,46 @@ def test_expense_api_denies_staff_and_posts_for_owner(owner, staff):
     assert staff_client.get("/api/ledger/expenses/").status_code == 403
 
 
+def test_report_download_for_saved_reports_and_permissions(owner, staff, customer, paper):
+    from pathlib import Path
+
+    from django.conf import settings
+
+    reports.generate_daily_report(owner, date(2026, 12, 17))
+    reports.generate_weekly_report(owner, date(2026, 12, 13))
+    reports.generate_monthly_report(owner, "2026-11")
+    owner_client = logged_in(owner)
+    staff_client = logged_in(staff)
+    filenames = set()
+    for run in ReportRun.objects.all():
+        resp = owner_client.get(f"/api/ledger/reports/{run.pk}/download/")
+        assert resp.status_code == 200
+        assert resp["Cache-Control"] == "private, no-store"
+        disposition = resp["Content-Disposition"]
+        assert disposition.startswith('attachment; filename="')
+        filenames.add(disposition.split('filename="', 1)[1].rstrip('"'))
+        assert b"metric,value" in resp.content
+        assert staff_client.get(f"/api/ledger/reports/{run.pk}/download/").status_code == 403
+    assert filenames == {
+        "daily-2026-12-17.csv",
+        "weekly-2026-12-13.csv",
+        "monthly-2026-11.csv",
+    }
+
+    last = ReportRun.objects.get(kind="monthly", period="2026-11")
+    saved = reports.report_file_path(last)
+    assert saved is not None
+    saved.unlink()
+    assert owner_client.get(f"/api/ledger/reports/{last.pk}/download/").status_code == 404
+
+    outside = ReportRun.objects.create(
+        kind="daily",
+        period="2026-12-16",
+        file_path=(Path(settings.BASE_DIR) / "manage.py").as_posix(),
+    )
+    assert owner_client.get(f"/api/ledger/reports/{outside.pk}/download/").status_code == 404
+
+
 def test_dashboard_and_report_api_for_owner(owner, staff):
     owner_client = logged_in(owner)
     staff_client = logged_in(staff)

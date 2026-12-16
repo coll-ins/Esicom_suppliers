@@ -68,6 +68,7 @@ export const put = (path, body) => api(path, { method: 'PUT', body })
 export const pdfUrl = (id) => `${BASE}/documents/${id}/pdf/`
 export const qrUrl = () => `${BASE}/qr.png`
 export const uploadUrl = (id, kind) => `${BASE}/uploads/${id}/${kind}/`
+export const reportFileUrl = (id) => `${BASE}/reports/${id}/download/`
 
 // POST that returns a PDF (statements); opens it in a new tab.
 export async function postForPdf(path, body) {

@@ -5,6 +5,7 @@ import logging
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.mail import EmailMessage
+from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +40,20 @@ def team_emails() -> list[str]:
         .exclude(email="")
         .values_list("email", flat=True)
     )
+
+
+def owner_emails() -> list[str]:
+    """Owner account addresses plus the configured LEDGER_OWNER_EMAIL fallback."""
+    User = get_user_model()
+    emails = list(
+        User.objects.filter(is_active=True, ledger_profile__role="owner")
+        .exclude(email="")
+        .values_list("email", flat=True)
+    )
+    configured = (getattr(settings, "LEDGER_OWNER_EMAIL", "") or "").strip()
+    if configured and configured.lower() not in {e.lower() for e in emails}:
+        emails.append(configured)
+    return emails
 
 
 def send_alert(alert_id: int) -> bool:
@@ -163,13 +178,7 @@ def send_credit_limit_alert(customer, amount: int) -> bool:
         f"{customer.name} now owes KES {amount:,}, above the agreed credit limit "
         f"of KES {customer.credit_limit or 0:,}.\n\nDecide whether to block further credit."
     )
-    User = get_user_model()
-    owners = list(
-        User.objects.filter(is_active=True, ledger_profile__role="owner")
-        .exclude(email="")
-        .values_list("email", flat=True)
-    )
-    return _send(f"Credit limit exceeded: {customer.name}", body, owners)
+    return _send(f"Credit limit exceeded: {customer.name}", body, owner_emails())
 
 
 def send_low_stock_alert(products) -> bool:
@@ -181,19 +190,54 @@ def send_low_stock_alert(products) -> bool:
     return _send("Esicom low stock alert", body, team_emails())
 
 
-def send_refund_due(order, amount: int) -> bool:
-    """Internal notice that a cancelled paid order needs a refund within 24 hours."""
+def send_refund_due(order, amount: int, due_by=None, now=None) -> bool:
+    """Owner notice that a cancelled paid order needs a refund within 24 hours."""
+    body = f"Order {order.number} was cancelled after payment of KES {amount:,}."
+    if due_by is not None:
+        when = timezone.localtime(due_by).strftime("%d %b %Y, %H:%M")
+        current = now or timezone.now()
+        if current > due_by:
+            body += f"\n\nThe 24-hour refund deadline was {when} and has passed."
+        else:
+            body += f"\n\nThe 24-hour refund deadline is {when}."
+    body += "\n\nContact the customer, pay the agreed refund and record the method and reference."
+    return _send(f"Refund due: order {order.number}", body, owner_emails())
+
+
+def send_report_ready(run, to=None) -> bool:
+    """Email a generated report file to the owner (or the given address)."""
+    from .reports import report_download_name, report_file_path
+
+    recipients = [to] if isinstance(to, str) else list(to) if to else owner_emails()
+    path = report_file_path(run)
+    if path is None:
+        logger.error("Report file for run %s is missing", run.pk)
+        return False
+    try:
+        content = path.read_bytes()
+    except OSError:
+        logger.exception("Could not read report file for run %s", run.pk)
+        return False
     body = (
-        f"Order {order.number} was cancelled after payment of KES {amount:,}.\n\n"
-        "Contact the customer, pay the agreed refund and record the method and reference."
+        f"The {run.get_kind_display().lower()} report for {run.period} is ready. "
+        "The report file is attached."
     )
-    return _send(f"Refund due: order {order.number}", body, team_emails())
+    return _send(
+        f"Esicom {run.kind} report {run.period}",
+        body,
+        recipients,
+        [(report_download_name(run), content, "text/csv")],
+    )
 
 
-def send_report_ready(run, to: str) -> bool:
-    """Email the generated monthly report to the configured owner address."""
-    body = f"The {run.get_kind_display().lower()} report for {run.period} is ready."
-    return _send(f"Esicom {run.kind} report {run.period}", body, [to])
+def send_job_failure_alert(job: str, period: str, error: str) -> bool:
+    """Tell the owner when a scheduled report job or email fails (G-20)."""
+    body = (
+        f"The scheduled {job} for {period} failed.\n\n"
+        f"Error: {str(error)[:500]}\n\n"
+        "Check the backend logs and fix the cause before the next scheduled run."
+    )
+    return _send(f"Esicom scheduled job failed: {job} {period}", body, owner_emails())
 
 
 def whatsapp_text(doc) -> str:

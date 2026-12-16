@@ -54,6 +54,7 @@ for _key in (
     "GMAIL_REFRESH_TOKEN",
     "BREVO_API_KEY",
     "LEDGER_RUN_DAILY_JOBS",
+    "LEDGER_OWNER_EMAIL",
 ):
     os.environ.pop(_key, None)
 
@@ -106,6 +107,7 @@ GMAIL_CLIENT_SECRET = ""
 GMAIL_REFRESH_TOKEN = ""
 BREVO_API_KEY = ""
 LEDGER_RUN_DAILY_JOBS = False
+LEDGER_OWNER_EMAIL = ""
 
 MIDDLEWARE = [
     middleware

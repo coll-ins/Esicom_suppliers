@@ -8,8 +8,11 @@ Focused tests: `backend/ledger/tests/test_step37_to_39.py`.
 - `generate_weekly_report(user, week_start, corrected_of=None)` aligns any date to **Sunday-Saturday**; the archive path and `ReportRun` period use the Sunday start date.
 - `generate_monthly_report(user, month, corrected_of=None)` writes `reports/YYYY-MM/monthly-YYYY-MM.csv`, includes sales, VAT, credit notes, money received, expenses, COGS, receivables and inventory value, and locks the accounting month through `accounting.record_report_run`.
 - A second original for the same kind/period is rejected; corrections link `corrected_of` and leave the original row in place.
-- API: `GET /api/ledger/reports/`, `POST /api/ledger/reports/generate/` with `{kind, period, corrected_of}`.
-- Email: `emails.send_report_ready(run, to)` sends the monthly notice to the configured owner address.
+- API: `GET /api/ledger/reports/`, `POST /api/ledger/reports/generate/` with `{kind, period, corrected_of}`, `GET /api/ledger/reports/<id>/download/` (permission `report.view`) returns the saved CSV as an attachment. The download handler rejects missing files and paths outside `MEDIA_ROOT/reports`.
+- Dashboard: the Reports Archive table shows the file name with a Download link for each saved daily, weekly or monthly report.
+- Email: `emails.send_report_ready(run, to=None)` attaches the saved report file and sends it to owner accounts (plus the configured `LEDGER_OWNER_EMAIL` fallback).
+- Scheduling (`jobs.run_scheduled_jobs`, also called by `run_daily_jobs` and middleware) uses Africa/Nairobi: daily report at 20:00, weekly report for the completed Sunday-Saturday week on Sunday at 20:00, and monthly report for the previous month on the 1st at 08:00 (which locks that month). Weekly and monthly reports are emailed to the owner; `ReportRun.emailed_at` is set only after a successful send. Failed report jobs alert the owner email (throttled to avoid repeat spam).
+- Refund-due reminders (`jobs.send_refund_due_reminders`) email the owner once per day for each cancelled paid order with a pending refund. The message shows the 24-hour deadline and marks it as passed when overdue. Reminders stop after `record_refund` marks the refund paid.
 
 ## Step 38 — KRA returns pack (Excel/CSV)
 - `sales_export_rows` / `vat_summary_rows` / `purchase_export_rows` build exports from transaction snapshots (invoice/credit note/purchase rows), not current product settings.

@@ -3029,6 +3029,22 @@ def reports_list(request):
     )
 
 
+@ledger_view(["GET"], perm="report.view")
+def report_download(request, pk):
+    from .blueprint_models import ReportRun
+
+    run = get_object_or_404(ReportRun, pk=pk)
+    path = reports.report_file_path(run)
+    if path is None:
+        return Response({"detail": "The report file was not found in the archive."}, status=404)
+    try:
+        content = path.read_bytes()
+    except OSError:
+        return Response({"detail": "The report file could not be read."}, status=404)
+    content_type = "text/csv; charset=utf-8" if path.suffix.lower() == ".csv" else "application/octet-stream"
+    return _export_response(content, reports.report_download_name(run), content_type)
+
+
 @ledger_view(["POST"], perm="report.view")
 def reports_generate(request):
     data = body(request)
@@ -3052,6 +3068,7 @@ def reports_generate(request):
             "kind": run.kind,
             "period": run.period,
             "file_path": run.file_path,
+            "download_url": f"/api/ledger/reports/{run.pk}/download/",
             "generated_at": run.generated_at,
             "corrected_of": run.corrected_of_id,
         },

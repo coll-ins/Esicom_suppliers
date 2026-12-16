@@ -117,6 +117,7 @@ urlpatterns = [
     path("dashboard/", api.dashboard),
     path("reports/", api.reports_list),
     path("reports/generate/", api.reports_generate),
+    path("reports/<int:pk>/download/", api.report_download),
     path("kra/sales/", api.kra_sales_export),
     path("kra/vat/", api.kra_vat_export),
     path("kra/purchases/", api.kra_purchases_export),

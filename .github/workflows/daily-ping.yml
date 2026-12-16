@@ -2,7 +2,7 @@
 # with no traffic, and the next real request then waits 50+ seconds for it to wake up.
 # Pinging every 10 minutes (under that 15-minute window) keeps it warm, so staff and
 # customers never hit a cold start. This also naturally triggers the ledger's daily jobs
-# (due-date reminder emails), which run on the first request of each day.
+# (due-date reminders, scheduled reports and refund-due reminders) after API requests.
 #
 # This is a free workaround, not a guarantee: GitHub can delay a scheduled run under load,
 # and if one is ever late the next real visitor still pays the 50-second wake-up cost.

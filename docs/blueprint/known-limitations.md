@@ -6,8 +6,9 @@
 - **3D design studio** for branding: not built.
 
 ## Current limitations
-- Refund due timer (24 hours from completed inspection) is shown on the dashboard as a pending list; there is no background overdue-email scheduler for refunds yet. The owner sees the list and records the refund.
-- Weekly and monthly report emails are manual via `emails.send_report_ready`; automatic scheduling must be configured in the deployment scheduler.
+- Refund-due reminders now email the owner once per day for each cancelled paid order with a pending refund, until the refund is recorded. The dashboard still shows the same refund-due list.
+- Scheduled jobs use the existing request-triggered daily job system (middleware plus the 10-minute ping workflow). If the backend is asleep at a scheduled minute, the job runs on the next request and catches up the most recent due report. A separate external scheduler is still needed for exact-minute execution when no requests arrive.
+- Scheduled report emails send the saved CSV file to owner accounts (plus `LEDGER_OWNER_EMAIL`). Daily reports are generated at 20:00; weekly and monthly reports are emailed when generated. A copy to the office disk is not automated.
 - KRA exports produce CSV and basic XLSX for manual filing only; there is no eTIMS integration or automated KRA submission.
 - Automatic low-stock repeat notifications follow the existing `Alert` rules; per-recipient repeat cadence from G-24 must be confirmed in settings.
 - Public website content is edited through the existing quotes/content tables; no new page builder was added in Steps 41-50.
