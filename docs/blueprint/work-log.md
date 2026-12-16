@@ -375,9 +375,9 @@ Steps 00–04 DONE. All 30 gates closed. All requirements mapped. Next step is 0
 - **Step 40:** `backend/ledger/emails.py` adds internal templates for new order, design events, credit limit (owner only), low stock, refund due and report ready. No customer overdue reminder added. SPF/DKIM verification needs real DNS in staging.
 - **Steps 41-42:** existing dashboard pages, public site, portal and role views remain; new management API endpoints added for expenses, return cases, cancellations, branding jobs, reports, dashboard and KRA exports with permission checks and cost/supplier hiding.
 - **Step 43:** `docs/blueprint/security-audit.md` records checks: Django check clean, no migration drift, RBAC/API/portal tests pass, no secrets committed. Live dependency/pen scans remain for staging.
-- **Step 44:** full backend suite `pytest -q` — exit 0; **279 passed**, 1 warning in 475.37s. Dashboard `npm test` — 30 passed; `npm run lint` — clean; `npm run build` — exit 0. Django check clean; `makemigrations --check --dry-run` — `No changes detected`.
+- **Step 44:** full backend suite `pytest -q` — exit 0; **283 passed**, 1 warning in 569.26s (after the deposit mapping and refund audit updates). Dashboard `npm test` — 30 passed; `npm run lint` — clean; `npm run build` — exit 0. Django check clean; `makemigrations --check --dry-run` — `No changes detected`.
 - **Steps 45-50:** runbooks and checklists in `docs/blueprint/backup-dr-runbook.md`, `deployment-runbook.md`, `uat-go-live-handover.md` and `known-limitations.md`. These need the owner, hosting/DNS provider and production data, so they are not claimed as done here.
 
 ## Final audit left to the owner
 
-ERD: `docs/blueprint/erd.md`. Code-level checks passed (full suite 279 passed, Django check, migration drift check, dashboard tests/lint/build). Steps 45-50 remain NOT DONE until the owner runs the documented backup/restore drill, staging rehearsal, UAT, opening balances, production go-live and handover sign-off.
+ERD: `docs/blueprint/erd.md`. Code-level checks passed (full suite 283 passed, Django check, migration drift check, dashboard tests/lint/build). Steps 45-50 remain NOT DONE until the owner runs the documented backup/restore drill, staging rehearsal, UAT, opening balances, production go-live and handover sign-off.
