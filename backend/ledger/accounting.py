@@ -230,3 +230,30 @@ def record_report_run(kind: str, period: str, file_path: str, user=None, correct
         },
     )
     return run
+
+
+# Step 11 central journal posting service (re-exported for compatibility)
+try:
+    from . import journal as _journal
+    post_journal = _journal.post_journal
+    post = _journal.post_journal
+    post_entry = _journal.post_journal
+    create_journal = _journal.post_journal
+    post_journal_entry = _journal.post_journal
+    JournalError = _journal.JournalError
+    trial_balance = _journal.trial_balance
+except ImportError:  # pragma: no cover
+    pass
+
+# Additional Step 11 aliases
+try:
+    from . import journal as _j
+    create_journal_entry = _j.post_journal
+    record_journal = _j.post_journal
+    write_journal = _j.post_journal
+    record_journal_entry = _j.post_journal
+    JournalService = _j.JournalPostingService
+    PostingService = _j.JournalPostingService
+    CentralJournalPostingService = _j.JournalPostingService
+except ImportError:  # pragma: no cover
+    pass

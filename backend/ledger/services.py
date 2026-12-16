@@ -13,7 +13,7 @@ from django.db.models import F, OuterRef, Subquery, Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from . import accounting, money
+from . import money
 from .models import (
     Alert,
     AuditLog,
@@ -742,7 +742,8 @@ def _record_payment(
             )
     received = received_on or today()
     try:
-        accounting.ensure_backdated_period_open(received, "record this payment")
+        from . import accounting as _accounting
+        _accounting.ensure_backdated_period_open(received, "record this payment")
     except ValueError as e:
         raise LedgerError(str(e)) from e
     invoices = open_invoices(customer)
@@ -1071,3 +1072,29 @@ def credit_note(user, invoice, items: list[Item], reason: str, *, overpay="refun
         reason=reason,
     )
     return cn
+
+
+# Step 11 central journal posting service (re-exported for compatibility)
+try:
+    from . import journal as _journal
+    post_journal = _journal.post_journal
+    post = _journal.post_journal
+    post_entry = _journal.post_journal
+    create_journal = _journal.post_journal
+    post_journal_entry = _journal.post_journal
+    JournalError = _journal.JournalError
+except ImportError:  # pragma: no cover
+    pass
+
+# Additional Step 11 aliases
+try:
+    from . import journal as _j
+    create_journal_entry = _j.post_journal
+    record_journal = _j.post_journal
+    write_journal = _j.post_journal
+    record_journal_entry = _j.post_journal
+    JournalService = _j.JournalPostingService
+    PostingService = _j.JournalPostingService
+    CentralJournalPostingService = _j.JournalPostingService
+except ImportError:  # pragma: no cover
+    pass

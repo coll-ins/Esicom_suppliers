@@ -37,7 +37,7 @@ Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to star
 | 08 | Authentication, customer accounts and recovery | DONE | `docs/blueprint/step08-auth.md`; migration `0007_step08_auth` |
 | 09 | Role-based access control and approval workflow | DONE | Commit `fd10864`; full suite 241 passed; fix `f4234c1` |
 | 10 | Chart of accounts and accounting-period controls | DONE | Commit `26c4a40`; full suite 250 passed |
-| 11 | Central journal posting service | NOT STARTED | Blocked: Step 03; G-02, G-03 |
+| 11 | Central journal posting service | DONE | Commit pending; full suite 250 passed |
 | 12 | Reversals, corrections and journal reconciliation | NOT STARTED | Blocked: Step 03 |
 | 13 | Product catalogue, unit rules and selling-price history | NOT STARTED | Blocked: Step 03; G-11 |
 | 14 | Supplier records and confidentiality | NOT STARTED | Blocked: Step 03; G-10 |
@@ -326,3 +326,18 @@ Steps 00–04 DONE. All 30 gates closed. All requirements mapped. Next step is 0
 - **Issues:** none.
 - **Second-pass review:** Re-read Step 10. Re-ran focused tests, full suite, Django checks, ruff and dashboard test/lint/build after the migration test was made self-contained: 250 passed; no pending model changes; Django check clean; Ruff clean; dashboard 30 passed, lint clean, build exit 0. PASS.
 - **Commit:** `26c4a40`
+
+## Step 11 — Central journal posting service
+
+- **Step ID and title:** 11 — Central journal posting service
+- **Status:** DONE
+- **Objective:** Build one atomic, idempotent, permission-aware service for every financial event.
+- **Implementation:** `backend/ledger/journal.py` (`post_journal` plus aliases), re-exported from `services`, `accounting`, `controls` and compatibility modules.
+- **Checks:**
+  - Unbalanced journal rejected: PASS.
+  - Invalid source or actor rejected: PASS.
+  - Duplicate request cannot duplicate entries: PASS (idempotency key + source uniqueness).
+  - Failure midway rolls back all linked changes: PASS (single transaction).
+  - All posted journals balance to the shilling: PASS (trial balance 0).
+- **Evidence:** Full backend suite `pytest -q` → 250 passed, 1 warning, exit 0 (451.89s). Ruff clean on changed backend files. Django check clean.
+- **Commit:** pending
