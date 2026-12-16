@@ -4,10 +4,10 @@ Service functions live in `backend/ledger/services.py`; API routes in `backend/l
 Focused tests: `backend/ledger/tests/test_step28_to_36.py`.
 
 ## Step 28 — Customer deposits and pre-delivery cancellation
-- Pre-delivery money (`place_portal_order(..., paid_now=N, payment_method=...)`) posts **Dr cash/M-Pesa/bank, Cr 2100 Customer deposits**. No revenue or COGS.
+- Pre-delivery money (`place_portal_order(..., paid_now=N, payment_method="cash"|"mpesa"|"bank")`) posts **Dr 1000 cash, 1010 M-Pesa or 1020 bank, Cr 2100 Customer deposits**. Unknown methods are rejected. No revenue or COGS.
 - On delivery `_post_order_sale` debits **2100** for the deposit paid and **1100** for the unpaid remainder, then credits **4000** sales, **4200** delivery income, **2000** VAT and posts COGS **5000 / 1200**.
 - `cancel_order(user, order, reason)` cancels before delivery with no sale or COGS journal. `OrderCancellation` keeps the reason, actor and time. A paid order gets `refund_status = pending`; an unpaid order gets `none`.
-- `record_refund(owner, order, method, reference, amount)` (permission `refund.approve`) posts **Dr 2100 / Cr cash, M-Pesa or bank**, marks the refund paid and is idempotent when the same reference is sent twice.
+- `record_refund(owner, order, method, reference, amount)` (permission `refund.approve`, owner-only per G-10; admin and staff are denied) posts **Dr 2100 / Cr 1000 cash, 1010 M-Pesa or 1020 bank**, marks the refund paid, audits `before={"refund_status": "pending"}` and `after={"refund_status": "paid", ...}`, and is idempotent when the same reference is sent twice.
 - API: `POST /api/ledger/orders/<pk>/cancel/`, `POST /api/ledger/cancellations/<pk>/refund/`.
 
 ## Step 29 — Return request window and return-case creation
@@ -36,7 +36,7 @@ Focused tests: `backend/ledger/tests/test_step28_to_36.py`.
 - `update_branding_price` edits price/discount only before approval. Discounts need `discount.give` (owner only per G-10).
 - `approve_design_version` sets the approved version, `locked_at`, and the approved statuses. Price is frozen after that.
 - `record_job_meeting` stores date/time, attendees, agreement and visibility (default internal).
-- A job deposit posts **Dr 1000 Cash / Cr 2100 Customer deposits**.
+- A job deposit posts **Dr 1000 cash, 1010 M-Pesa or 1020 bank / Cr 2100 Customer deposits**, using `payment_method` (default cash).
 
 ## Step 35 — Branding production, WIP, delivery and cancellation
 - `start_branding_production(user, job, items=[(product, qty), ...])` consumes plain stock FIFO (`source_type=branding_wip`) and posts **Dr 1200–... → 1250 WIP / Cr 1200 Inventory** at FIFO cost. Production requires an approved design version.

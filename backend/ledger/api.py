@@ -2432,6 +2432,7 @@ def portal_order_create(request):
         area=area,
         delivery_charge=delivery_charge,
         paid_now=paid_now,
+        payment_method=str(data.get("payment_method") or "mpesa"),
     )
     return Response(
         {
@@ -2862,6 +2863,7 @@ def branding_jobs(request):
             deposit=int(data.get("deposit") or 0),
             discount=int(data.get("discount") or 0),
             deposit_required=flag(data.get("deposit_required")),
+            payment_method=str(data.get("payment_method") or "cash"),
         )
         return Response(
             branding_job_json(job, detail=True, include_costs=permissions.has_permission(request.user, "cost.view")),

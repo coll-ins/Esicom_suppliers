@@ -1013,6 +1013,10 @@ def place_portal_order(
 
     if not items:
         raise LedgerError("Add at least one item.")
+    method = str(payment_method or "mpesa").strip().lower()
+    deposit_account = {"cash": "1000", "mpesa": "1010", "bank": "1020"}.get(method)
+    if deposit_account is None:
+        raise LedgerError("Payment method must be cash, mpesa or bank.")
     customer = _lock_customer(customer)
     requested_date = requested_date or today()
     delivery_charge = max(0, int(delivery_charge or 0))
@@ -1050,16 +1054,13 @@ def place_portal_order(
     if paid_now > 0:
         from . import journal
 
-        debit_code = {"cash": "1000", "mpesa": "1010", "bank": "1020"}.get(
-            str(payment_method or "mpesa").lower(), "1010"
-        )
         journal.post_journal(
             user,
             source_type="deposit",
             source_id=order.number,
             effective_date=timezone.localdate(),
             idempotency_key=f"deposit:{order.number}",
-            lines=[(debit_code, paid_now, 0), ("2100", 0, paid_now)],
+            lines=[(deposit_account, paid_now, 0), ("2100", 0, paid_now)],
             reason=f"Customer deposit for {order.number}",
         )
     return order
@@ -1617,7 +1618,12 @@ def record_refund(
         cancellation.pk,
         f"Refund paid for {cancellation.order.number}",
         before={"refund_status": "pending"},
-        after={"status": "paid", "amount": amount, "method": method, "reference": reference},
+        after={
+            "refund_status": "paid",
+            "amount": amount,
+            "method": method,
+            "reference": reference,
+        },
     )
     return cancellation
 
@@ -1713,6 +1719,7 @@ def create_branding_job(
     deposit=0,
     discount=0,
     deposit_required=False,
+    payment_method="cash",
 ):
     """Create a branding request (Steps 33-34)."""
     from . import journal, permissions
@@ -1720,6 +1727,10 @@ def create_branding_job(
 
     if not permissions.has_permission(user, "sale.record"):
         raise LedgerError("Your role cannot create branding jobs.")
+    deposit_method = str(payment_method or "cash").strip().lower()
+    deposit_account = {"cash": "1000", "mpesa": "1010", "bank": "1020"}.get(deposit_method)
+    if deposit_account is None:
+        raise LedgerError("Payment method must be cash, mpesa or bank.")
     item_description = str(item_description or "").strip()[:300]
     if not item_description:
         raise LedgerError("Item description is required.")
@@ -1761,7 +1772,7 @@ def create_branding_job(
             source_id=job.number,
             effective_date=timezone.localdate(),
             idempotency_key=f"branding_deposit:{job.number}",
-            lines=[("1000", deposit, 0), ("2100", 0, deposit)],
+            lines=[(deposit_account, deposit, 0), ("2100", 0, deposit)],
             reason=f"Deposit for branding job {job.number}",
         )
     audit(user, "create", "branding_job", job.pk, f"Created branding job {job.number}")

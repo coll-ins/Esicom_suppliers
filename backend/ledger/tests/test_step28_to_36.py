@@ -17,9 +17,9 @@ from ledger.blueprint_models import (
     Supplier,
     SupplierIssue,
 )
-from ledger.models import Customer
+from ledger.models import Customer, Role
 
-from .conftest import item
+from .conftest import item, make_user
 
 pytestmark = pytest.mark.django_db
 
@@ -38,7 +38,7 @@ def _account_totals(entry):
 def test_pre_delivery_money_is_customer_deposit_not_sales(owner, paper):
     customer = Customer.objects.create(name="Deposit Co", email="dep@example.com")
     order = services.place_portal_order(
-        owner, customer, [item(paper, 2)], paid_now=paper.price * 2
+        owner, customer, [item(paper, 2)], paid_now=paper.price * 2, payment_method="mpesa"
     )
     entry = JournalEntry.objects.get(source_type="deposit", source_id=order.number)
     codes = {ln.account.code: (ln.debit, ln.credit) for ln in entry.lines.all()}
@@ -46,6 +46,20 @@ def test_pre_delivery_money_is_customer_deposit_not_sales(owner, paper):
     assert codes["2100"] == (0, paper.price * 2)
     assert "4000" not in codes
     assert not JournalEntry.objects.filter(source_type="sale").exists()
+
+
+@pytest.mark.parametrize("method,account", [("cash", "1000"), ("mpesa", "1010"), ("bank", "1020")])
+def test_deposit_method_maps_to_the_right_cash_account(owner, paper, method, account):
+    customer = Customer.objects.create(name=f"Deposit {method}", email=f"dep-{method}@example.com")
+    order = services.place_portal_order(
+        owner, customer, [item(paper, 1)], paid_now=paper.price, payment_method=method
+    )
+    entry = JournalEntry.objects.get(source_type="deposit", source_id=order.number)
+    codes = {ln.account.code: (ln.debit, ln.credit) for ln in entry.lines.all()}
+    assert codes[account] == (paper.price, 0)
+    assert codes["2100"] == (0, paper.price)
+    with pytest.raises(services.LedgerError):
+        services.place_portal_order(owner, customer, [item(paper, 1)], paid_now=paper.price, payment_method="cheque")
 
 
 def test_unpaid_cancellation_creates_no_journal(owner, paper):
@@ -85,8 +99,48 @@ def test_refund_requires_owner_permission(staff, owner, paper):
     customer = Customer.objects.create(name="Perm Co", email="perm@example.com")
     order = services.place_portal_order(owner, customer, [item(paper, 1)], paid_now=paper.price)
     services.cancel_order(owner, order, reason="Test")
+    admin = make_user("refund-admin@example.com", Role.ADMIN)
     with pytest.raises(services.LedgerError):
         services.record_refund(staff, order, method="cash", reference="X", amount=paper.price)
+    # G-10: refund approval is owner-only; admin is denied.
+    with pytest.raises(services.LedgerError):
+        services.record_refund(admin, order, method="cash", reference="X", amount=paper.price)
+
+
+def test_refund_flow_audit_matches_the_recorded_refund(owner_client, owner, paper):
+    customer = Customer.objects.create(name="Audit Refund Co", email="auditrefund@example.com")
+    order = services.place_portal_order(
+        owner, customer, [item(paper, 1)], paid_now=paper.price, payment_method="mpesa"
+    )
+    cancel = owner_client.post(
+        f"/api/ledger/orders/{order.pk}/cancel/",
+        {"reason": "Customer cancelled"},
+        content_type="application/json",
+    )
+    assert cancel.status_code == 200, cancel.content
+    cancellation = OrderCancellation.objects.get(order=order)
+    assert cancellation.refund_status == OrderCancellation.RefundStatus.PENDING
+    refund = owner_client.post(
+        f"/api/ledger/cancellations/{cancellation.pk}/refund/",
+        {"method": "mpesa", "reference": "REF-AUDIT-1", "amount": paper.price},
+        content_type="application/json",
+    )
+    assert refund.status_code == 200, refund.content
+    assert refund.json()["refund_status"] == OrderCancellation.RefundStatus.PAID
+    event = services.AuditLog.objects.filter(
+        action="refund", entity="order_cancellation", entity_id=str(cancellation.pk)
+    ).get()
+    assert event.before == {"refund_status": "pending"}
+    assert event.after == {
+        "refund_status": "paid",
+        "amount": paper.price,
+        "method": "mpesa",
+        "reference": "REF-AUDIT-1",
+    }
+    entry = JournalEntry.objects.get(source_type="refund", source_id=order.number)
+    codes = {ln.account.code: (ln.debit, ln.credit) for ln in entry.lines.all()}
+    assert codes["2100"] == (paper.price, 0)
+    assert codes["1010"] == (0, paper.price)
 
 
 # ---------- Steps 29-30: return window, inspection, supplier issue ----------
@@ -179,7 +233,14 @@ def test_branding_design_versions_and_price_lock(owner, staff, customer):
     assert BrandingJob.objects.filter(pk=job.pk).exists()
     entry = JournalEntry.objects.get(source_type="branding_deposit", source_id=job.number)
     codes = {ln.account.code: (ln.debit, ln.credit) for ln in entry.lines.all()}
+    assert codes["1000"] == (1000, 0)
     assert codes["2100"] == (0, 1000)
+    mpesa_job = services.create_branding_job(
+        owner, customer, "Branded mugs", agreed_price=2000, deposit=300, payment_method="mpesa"
+    )
+    mpesa_entry = JournalEntry.objects.get(source_type="branding_deposit", source_id=mpesa_job.number)
+    mpesa_codes = {ln.account.code: (ln.debit, ln.credit) for ln in mpesa_entry.lines.all()}
+    assert mpesa_codes["1010"] == (300, 0) and mpesa_codes["2100"] == (0, 300)
 
     v1 = services.submit_design_version(owner, job, "Front logo", "Back contact", design_text="Logo text")
     assert v1.version_number == 1
