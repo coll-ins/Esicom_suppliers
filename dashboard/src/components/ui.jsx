@@ -221,8 +221,17 @@ const pills = {
   paid: 'bg-ok-bg text-ok', issued: 'bg-pale text-blue', unpaid: 'bg-warn-bg text-warn', overdue: 'bg-danger-bg text-danger',
   void: 'bg-line text-muted', ok: 'bg-ok-bg text-ok', reorder: 'bg-warn-bg text-warn', out: 'bg-danger-bg text-danger',
   new: 'bg-pale text-blue', contacted: 'bg-warn-bg text-warn', quoted: 'bg-ok-bg text-ok', closed: 'bg-line text-muted',
+  open: 'bg-pale text-blue', in_inspection: 'bg-warn-bg text-warn', completed: 'bg-ok-bg text-ok', restocked: 'bg-ok-bg text-ok',
+  written_off: 'bg-danger-bg text-danger', cancelled: 'bg-line text-muted', pending: 'bg-warn-bg text-warn',
+  requested: 'bg-pale text-blue', proposal: 'bg-pale text-blue', design_rounds: 'bg-pale text-blue', approved: 'bg-ok-bg text-ok',
+  submitted: 'bg-pale text-blue', revision_requested: 'bg-warn-bg text-warn', in_production: 'bg-warn-bg text-warn', delivered: 'bg-ok-bg text-ok',
+  placed: 'bg-pale text-blue', confirmed: 'bg-pale text-blue', out_for_delivery: 'bg-warn-bg text-warn',
 }
-const pillText = { ok: 'In stock', reorder: 'At reorder level', out: 'Out of stock' }
+const pillText = {
+  ok: 'In stock', reorder: 'At reorder level', out: 'Out of stock', in_inspection: 'In inspection',
+  restocked: 'Back in stock', written_off: 'Written off', design_rounds: 'Design rounds', in_production: 'In production',
+  out_for_delivery: 'Out for delivery', revision_requested: 'Revision requested',
+}
 
 export function Pill({ status }) {
   return (

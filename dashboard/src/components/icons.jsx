@@ -16,6 +16,10 @@ const paths = {
   menu: 'M4 6h16M4 12h16M4 18h16',
   logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
   quote: 'M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M12 11v6M9 14h6',
+  dashboard: 'M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z',
+  expense: 'M3 6h18v12H3zM3 10h18M7 15h4',
+  returns: 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
+  branding: 'M20.6 13.4 12 22l-9-9 8.6-8.6a2 2 0 0 1 1.4-.6H19a2 2 0 0 1 2 2v5.2a2 2 0 0 1-.4 1.4zM7 17h.01M16 8h.01',
 }
 
 export function Icon({ name, className = 'size-5' }) {

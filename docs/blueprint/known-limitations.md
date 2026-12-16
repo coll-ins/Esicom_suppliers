@@ -11,5 +11,5 @@
 - KRA exports produce CSV and basic XLSX for manual filing only; there is no eTIMS integration or automated KRA submission.
 - Automatic low-stock repeat notifications follow the existing `Alert` rules; per-recipient repeat cadence from G-24 must be confirmed in settings.
 - Public website content is edited through the existing quotes/content tables; no new page builder was added in Steps 41-50.
-- The dashboard frontend has an owner home page and management pages from earlier steps; the new endpoints (`/dashboard/`, `/expenses/`, `/return-cases/`, `/branding-jobs/`, `/reports/`, `/kra/*`) are API-ready and need UI wiring if the owner wants them as screens.
+- The dashboard now has screens for Dashboard, Expenses, Returns, Branding jobs, and the Reports page has Archive and KRA export tabs. Branding production plain-item consumption needs API/service calls or a later UI field; the screen starts production without plain items.
 - Operational steps 45-49 (cloud backup, staging, production deployment, UAT and go-live) are documented runbooks and must be executed by the owner on real infrastructure.

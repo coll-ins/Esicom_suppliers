@@ -5,12 +5,15 @@ import { useAuth } from './lib/auth'
 import { can } from './lib/permissions'
 import Account from './pages/Account'
 import Audit from './pages/Audit'
+import Branding from './pages/Branding'
 import BuyList from './pages/BuyList'
 import CreditNote from './pages/CreditNote'
+import Dashboard from './pages/Dashboard'
 import CustomerView from './pages/CustomerView'
 import Customers from './pages/Customers'
 import DocumentView from './pages/DocumentView'
 import Documents from './pages/Documents'
+import Expenses from './pages/Expenses'
 import Home from './pages/Home'
 import Leads from './pages/Leads'
 import Login from './pages/Login'
@@ -18,6 +21,7 @@ import Payments from './pages/Payments'
 import ProductView from './pages/ProductView'
 import QrCode from './pages/QrCode'
 import Reports from './pages/Reports'
+import Returns from './pages/Returns'
 import Sell from './pages/Sell'
 import Settings from './pages/Settings'
 import Stock from './pages/Stock'
@@ -46,6 +50,10 @@ export default function App() {
         <Route path="stock/:id" element={<ProductView />} />
         <Route path="buy-list" element={<BuyList />} />
         <Route path="reports" element={can(me, 'report.view') ? <Reports /> : <Navigate to="/" replace />} />
+        <Route path="dashboard" element={can(me, 'report.view') ? <Dashboard /> : <Navigate to="/" replace />} />
+        <Route path="expenses" element={can(me, 'expense.record') ? <Expenses /> : <Navigate to="/" replace />} />
+        <Route path="returns" element={can(me, 'return.inspect') ? <Returns /> : <Navigate to="/" replace />} />
+        <Route path="branding" element={can(me, 'sale.record') ? <Branding /> : <Navigate to="/" replace />} />
         <Route path="leads" element={<Leads />} />
         <Route path="uploads" element={<Uploads />} />
         <Route path="qr" element={<QrCode />} />

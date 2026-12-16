@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Band, Bars, Card, Choice, Empty, ErrorBox, Field, Input, Loading, PageHeader, Table, TotalsRows, todayIso, useLoad } from '../components/ui'
-import { get } from '../lib/api'
+import { Band, Bars, Button, ButtonLink, Card, Choice, Empty, ErrorBox, Field, Input, Loading, Notice, PageHeader, Table, TotalsRows, dateText, todayIso, useLoad } from '../components/ui'
+import { get, post } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { kes, num } from '../lib/money'
 
@@ -161,6 +161,94 @@ function Vat() {
   )
 }
 
+function Archive() {
+  const [kind, setKind] = useState('daily')
+  const [period, setPeriod] = useState(todayIso())
+  const [runs, error, reload] = useLoad(() => get('/reports/'))
+  const [busy, setBusy] = useState(false)
+  const [saveError, setSaveError] = useState(null)
+  const [saved, setSaved] = useState(null)
+  const inputType = kind === 'daily' ? 'date' : kind === 'weekly' ? 'date' : 'month'
+
+  const generate = async (correctedOf, originalPeriod) => {
+    setBusy(true)
+    setSaveError(null)
+    setSaved(null)
+    try {
+      const body = { kind, period: originalPeriod || period }
+      if (correctedOf) body.corrected_of = correctedOf
+      const run = await post('/reports/generate/', body)
+      setSaved(`${run.kind} report for ${run.period} saved to the archive.`)
+      reload()
+    } catch (err) {
+      setSaveError(err)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="grid gap-4">
+      <Card className="grid gap-4">
+        <h2 className="text-[18px]">Generate a report</h2>
+        <p className="m-0 text-sm text-muted">Daily and weekly reports save under reports/YYYY-MM/week-NN/. Generating a monthly report locks that accounting month.</p>
+        <div className="max-w-md"><Choice label="Report kind" value={kind} onChange={setKind} options={[{ value: 'daily', label: 'Daily' }, { value: 'weekly', label: 'Weekly' }, { value: 'monthly', label: 'Monthly' }]} /></div>
+        <div className="grid max-w-md items-end gap-3 sm:grid-cols-[1fr_auto]">
+          <Field label={kind === 'daily' ? 'Date' : kind === 'weekly' ? 'Any day in the week (Sunday to Saturday)' : 'Month'}>
+            {(p) => <Input {...p} type={inputType} value={period} onChange={(e) => setPeriod(e.target.value)} />}
+          </Field>
+          <Button loading={busy} disabled={!period} onClick={() => generate()}>Generate</Button>
+        </div>
+        <ErrorBox error={saveError} />
+        {saved ? <Notice>{saved}</Notice> : null}
+      </Card>
+
+      <ErrorBox error={error} onRetry={reload} />
+      {!runs && !error ? <Loading /> : null}
+      {runs && !runs.length ? <Empty title="No reports generated yet">Generate a daily, weekly or monthly report above.</Empty> : null}
+      {runs?.length ? (
+        <Table head={['Kind', 'Period', 'Generated', 'File', 'Correction of', { label: '', right: true }]}>
+          {runs.map((r) => (
+            <tr key={r.id}>
+              <td className="font-bold capitalize">{r.kind}</td>
+              <td>{r.period}</td>
+              <td>{dateText(r.generated_at)}</td>
+              <td className="break-all text-sm text-muted">{r.file_path}</td>
+              <td>{r.corrected_of ? `#${r.corrected_of}` : 'Original'}</td>
+              <td className="text-right"><Button variant="quiet" loading={busy} onClick={() => { setKind(r.kind); generate(r.id, r.period) }}>Corrected copy</Button></td>
+            </tr>
+          ))}
+        </Table>
+      ) : null}
+    </div>
+  )
+}
+
+function Kra({ range }) {
+  const q = `from=${range.from}&to=${range.to}`
+  const files = [
+    ['Sales and credit notes', 'sales'],
+    ['VAT summary', 'vat'],
+    ['Purchases', 'purchases'],
+  ]
+  return (
+    <div className="grid gap-4">
+      <p className="m-0 text-muted">Manual KRA filing pack built from transaction records. This does not file returns or connect to eTIMS.</p>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {files.map(([label, key]) => (
+          <Card key={key} className="grid gap-3">
+            <h2 className="text-[17px]">{label}</h2>
+            <div className="flex flex-wrap gap-2">
+              <ButtonLink href={`/ledger-api/kra/${key}/?${q}&format=csv`} download>Download CSV</ButtonLink>
+              <ButtonLink href={`/ledger-api/kra/${key}/?${q}&format=xlsx`} download>Download Excel</ButtonLink>
+            </div>
+          </Card>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export default function Reports() {
   const { me } = useAuth()
   const [tab, setTab] = useState('money')
@@ -168,13 +256,14 @@ export default function Reports() {
   const tabs = [
     { value: 'money', label: 'Money' }, { value: 'aging', label: 'Owed' }, { value: 'sales', label: 'Sales' },
     ...(me.role === 'owner' ? [{ value: 'profit', label: 'Profit' }] : []), { value: 'vat', label: 'VAT' },
+    { value: 'archive', label: 'Archive' }, { value: 'kra', label: 'KRA exports' },
   ]
   return (
     <>
       <PageHeader title="Reports" />
       <div className="mb-5 grid gap-4">
         <div className="overflow-x-auto"><div className="min-w-[420px] max-w-2xl"><Choice label="Report" value={tab} onChange={setTab} options={tabs} /></div></div>
-        {['money', 'sales', 'profit'].includes(tab) ? (
+        {['money', 'sales', 'profit', 'kra'].includes(tab) ? (
           <div className="grid max-w-lg grid-cols-2 gap-4">
             <Field label="From">{(p) => <Input {...p} type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} />}</Field>
             <Field label="To">{(p) => <Input {...p} type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} />}</Field>
@@ -186,6 +275,8 @@ export default function Reports() {
       {tab === 'sales' ? <Sales range={range} /> : null}
       {tab === 'profit' ? <Profit range={range} /> : null}
       {tab === 'vat' ? <Vat /> : null}
+      {tab === 'archive' ? <Archive /> : null}
+      {tab === 'kra' ? <Kra range={range} /> : null}
     </>
   )
 }
