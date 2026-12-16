@@ -720,6 +720,16 @@ def _post_sale_journal(user, customer, invoice, payment, consumed_cost: int) -> 
     )
 
 
+def _open_tab(customer) -> Tab:
+    tab = Tab.objects.filter(customer=customer, closed_at__isnull=True).first()
+    if tab is not None:
+        return tab
+    try:
+        return Tab.objects.create(customer=customer)
+    except IntegrityError:
+        return Tab.objects.get(customer=customer, closed_at__isnull=True)
+
+
 def record_sale(
     user, customer, items: list[Item], *, payment: dict | None = None, due_on=None, force_invoice=False, related=None
 ) -> SaleResult:
@@ -764,9 +774,7 @@ def record_sale(
 
     to_tab = customer.billing == Customer.Billing.TAB and not payment and not force_invoice and not customer.is_walk_in
     if to_tab:
-        tab = Tab.objects.filter(customer=customer, closed_at__isnull=True).first() or Tab.objects.create(
-            customer=customer
-        )
+        tab = _open_tab(customer)
         SaleLine.objects.filter(pk__in=[sl.pk for sl in lines]).update(tab=tab)
         audit(
         user,
@@ -802,6 +810,9 @@ def bill_tab(user, customer, *, close=False) -> Document | None:
     if not lines and not close:
         raise LedgerError("Nothing new to bill: every item on this tab is already on an invoice.")
     invoice = _issue_invoice(user, customer, lines, is_final=close) if lines else None
+    if invoice is not None:
+        consumed_cost = sum((sl.qty or 0) * (sl.unit_cost or 0) for sl in lines)
+        _post_sale_journal(user, customer, invoice, None, consumed_cost)
     if close:
         tab.closed_at = timezone.now()
         tab.save(update_fields=["closed_at"])
