@@ -45,3 +45,20 @@ def test_backorder_need_not_created_when_stock_sufficient():
     )
     assert not BackorderNeed.objects.filter(order_line__order=order).exists()
     assert not Alert.objects.filter(kind="backorder").exists()
+
+
+def test_received_stock_reserved_for_backorder():
+    owner = make_user("bo27r-owner@example.com", Role.OWNER)
+    product = services.add_product(owner, opening_qty=2, name="Step27r item", price=100, cost_price=50)
+    customer = Customer.objects.create(name="Bo Customer R", email="bo27r@example.com")
+
+    services.place_portal_order(
+        owner, customer, [item(product, 5)], requested_date=date.today()
+    )
+    # Receive the shortfall quantity.
+    services.receive_stock(owner, product, 3)
+
+    # Reserved stock is no longer available for other sales.
+    assert services.stock_balance(product) == 2
+    with pytest.raises(services.LedgerError):
+        services.consume_fifo(owner, product, 3, source_type="sale", source_id="other")

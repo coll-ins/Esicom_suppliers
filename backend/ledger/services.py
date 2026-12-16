@@ -354,7 +354,7 @@ def receive_stock(user, product, qty: int, unit_cost: int | None = None, note: s
         created_by=user,
     )
     from . import blueprint_models as _bm
-    _bm.StockLayer.objects.create(
+    layer = _bm.StockLayer.objects.create(
         product=product,
         quantity_received=qty,
         quantity_remaining=qty,
@@ -365,6 +365,7 @@ def receive_stock(user, product, qty: int, unit_cost: int | None = None, note: s
     bal, _ = _bm.StockBalance.objects.get_or_create(product=product, defaults={"quantity_on_hand": 0})
     bal.quantity_on_hand += qty
     bal.save(update_fields=["quantity_on_hand", "updated_at"])
+    _reserve_received_for_backorders(user, product, layer)
     audit(user, "receive", "product", product.pk, f"Received {qty} x {product.name}")
     return m
 
@@ -1001,6 +1002,39 @@ def create_backorder_needs(user, order) -> list:
             )
             needs.append(need)
     return needs
+
+
+@transaction.atomic
+def _reserve_received_for_backorders(user, product, layer) -> None:
+    """Reserve newly received stock for pending backorder needs."""
+    from . import blueprint_models as _bm
+    from django.db.models import Sum
+
+    needs = _bm.BackorderNeed.objects.filter(
+        order_line__product=product, status=_bm.BackorderNeed.Status.TO_BUY
+    ).select_related("order_line")
+    bal = _bm.StockBalance.objects.select_for_update().get(product=product)
+    for need in needs:
+        already = _bm.LayerConsumption.objects.filter(
+            source_type="backorder_reserve", source_id=str(need.pk)
+        ).aggregate(t=Sum("quantity"))["t"] or 0
+        remaining_need = need.shortfall_quantity - already
+        if remaining_need <= 0:
+            continue
+        reserve_qty = min(remaining_need, layer.quantity_remaining)
+        if reserve_qty <= 0:
+            continue
+        layer.quantity_remaining -= reserve_qty
+        layer.save(update_fields=["quantity_remaining"])
+        _bm.LayerConsumption.objects.create(
+            layer=layer,
+            source_type="backorder_reserve",
+            source_id=str(need.pk),
+            quantity=reserve_qty,
+            unit_cost=layer.unit_cost,
+        )
+        bal.quantity_on_hand -= reserve_qty
+        bal.save(update_fields=["quantity_on_hand", "updated_at"])
 
 
 # ---------- delivery planning, assignment and status transitions (Step 26) ----------
