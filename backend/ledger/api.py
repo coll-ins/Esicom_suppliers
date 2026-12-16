@@ -2483,15 +2483,6 @@ def portal_order_delivered(request, pk):
     return Response({"id": locked.pk, "number": locked.number, "status": locked.status, "delivered_at": locked.delivered_at})
 
 
-# Aliases for compatibility with varying caller names.
-delivery_out_for_delivery = delivery_dispatch
-delivery_mark_delivered = delivery_delivered
-delivery_record_attempt = delivery_attempt
-delivery_note_view = delivery_attempt
-portal_delivered = portal_order_delivered
-portal_order_mark_delivered = portal_order_delivered
-
-
 # ---------- chart of accounts and accounting periods (Step 10) ----------
 
 
