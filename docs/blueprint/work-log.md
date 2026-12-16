@@ -40,7 +40,7 @@ Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to star
 | 11 | Central journal posting service | DONE | Commit pending; full suite 250 passed |
 | 12 | Reversals, corrections and journal reconciliation | DONE | Commit `c503f79`; full suite 250 passed |
 | 13 | Product catalogue, unit rules and selling-price history | DONE | Commit `d87506b`; focused tests pass |
-| 14 | Supplier records and confidentiality | NOT STARTED | Blocked: Step 03; G-10 |
+| 14 | Supplier records and confidentiality | DONE | Commit pending; focused tests pass |
 | 15 | Purchasing and receipt of inventory | NOT STARTED | Blocked: Step 03; G-02, G-11, G-16 |
 | 16 | FIFO stock engine and concurrent stock protection | NOT STARTED | Blocked: Step 03; G-02, G-11 |
 | 17 | Stock events, internal use and stock loss | NOT STARTED | Blocked: Step 03 |

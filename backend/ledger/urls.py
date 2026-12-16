@@ -36,6 +36,8 @@ urlpatterns = [
     path("customers/<int:pk>/refund/", api.refund),
     path("tab-lines/<int:pk>/remove/", api.tab_line_remove),
     path("products/", api.products),
+    path("suppliers/", api.suppliers),
+    path("suppliers/<int:pk>/", api.supplier_detail),
     path("products/<int:pk>/", api.product_detail),
     path("products/<int:pk>/receive/", api.product_receive),
     path("products/<int:pk>/take-out/", api.product_take_out),

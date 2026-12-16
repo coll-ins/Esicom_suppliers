@@ -51,6 +51,7 @@ from .blueprint_models import (
     ReturnLine,
     SalesOrder,
     StockEvent,
+    Supplier,
 )
 from .models import (
     Alert,
@@ -2354,3 +2355,79 @@ def accounting_period_reopen(request, pk):
     reason = clean_text(body(request).get("reason"), "Reason", min_len=3, max_len=300)
     period = accounting.reopen_period(period, request.user, reason)
     return Response(period_json(period))
+
+
+def _supplier_json(s):
+    return {
+        "id": s.pk,
+        "name": s.name,
+        "phone": s.phone,
+        "email": s.email,
+        "kra_pin": s.kra_pin,
+        "notes": s.notes,
+        "active": s.active,
+        "created_at": s.created_at,
+        "updated_at": s.updated_at,
+    }
+
+
+@ledger_view(["GET", "POST"], perm="supplier.view")
+def suppliers(request):
+    if request.method == "POST":
+        if not is_admin_or_owner(request.user):
+            raise ValueError("Only the owner or admin can create suppliers.")
+        data = body(request)
+        name = clean_text(data.get("name"), "Supplier name", min_len=2, max_len=160)
+        if Supplier.objects.filter(name__iexact=name).exists():
+            raise ValueError("A supplier with this name already exists.")
+        s = Supplier.objects.create(
+            name=name,
+            phone=clean_text(data.get("phone", ""), "Phone", max_len=30),
+            email=(data.get("email") or "").strip(),
+            kra_pin=clean_text(data.get("kra_pin", ""), "KRA PIN", max_len=20),
+            notes=clean_text(data.get("notes", ""), "Notes", max_len=500),
+            active=flag(data.get("active", True)),
+            created_by=request.user,
+        )
+        services.audit(request.user, "create", "supplier", s.pk, f"Created supplier {s.name}")
+        return Response(_supplier_json(s), status=201)
+    qs = Supplier.objects.all()
+    q = request.query_params.get("q", "").strip()
+    if q:
+        qs = qs.filter(name__icontains=q)
+    qs = qs.filter(active=request.query_params.get("active", "1") != "0")
+    return Response([_supplier_json(s) for s in qs[:500]])
+
+
+@ledger_view(["GET", "PATCH"], perm="supplier.view")
+def supplier_detail(request, pk):
+    s = get_object_or_404(Supplier, pk=pk)
+    if request.method == "PATCH":
+        if not is_admin_or_owner(request.user):
+            raise ValueError("Only the owner or admin can edit suppliers.")
+        data = body(request)
+        if "name" in data:
+            name = clean_text(data["name"], "Supplier name", min_len=2, max_len=160)
+            if Supplier.objects.filter(name__iexact=name).exclude(pk=s.pk).exists():
+                raise ValueError("A supplier with this name already exists.")
+            s.name = name
+        if "phone" in data:
+            s.phone = clean_text(data["phone"], "Phone", max_len=30)
+        if "email" in data:
+            s.email = (data["email"] or "").strip()
+        if "kra_pin" in data:
+            s.kra_pin = clean_text(data["kra_pin"], "KRA PIN", max_len=20)
+        if "notes" in data:
+            s.notes = clean_text(data["notes"], "Notes", max_len=500)
+        if "active" in data:
+            s.active = flag(data["active"])
+        s.save()
+        services.audit(request.user, "update", "supplier", s.pk, f"Updated supplier {s.name}")
+    # transaction history / balance based on posted purchases
+    purchases = s.purchases.all() if hasattr(s, "purchases") else []
+    total = sum(getattr(p, "total", 0) for p in purchases)
+    return Response({
+        **_supplier_json(s),
+        "purchase_count": len(purchases) if not hasattr(purchases, "count") else purchases.count(),
+        "total_purchased": total,
+    })
