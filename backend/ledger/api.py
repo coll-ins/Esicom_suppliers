@@ -1296,7 +1296,7 @@ def parse_product_fields(data, *, partial=False) -> dict:
     if not partial or "name" in data:
         out["name"] = clean_text(data.get("name"), "Product name", min_len=2, max_len=160)
     if not partial or "price" in data:
-        out["price"] = whole_kes(data.get("price"), "Selling price (excluding VAT)")
+        out["price"] = whole_kes(data.get("price"), "Selling price (excluding VAT)", minimum=1)
     if "unit" in data:
         out["unit"] = clean_text(data.get("unit"), "Unit", min_len=1, max_len=30) or "piece"
     if "cost_price" in data:
@@ -1364,9 +1364,16 @@ def product_detail(request, pk):
         if "name" in fields and _name_taken(fields["name"], exclude=p.pk):
             raise ValueError("A product with this name already exists.")
         before = {k: getattr(p, k) for k in fields}
+        price_changed = "price" in fields and fields["price"] != p.price
+        old_price = p.price if price_changed else None
         for k, v in fields.items():
             setattr(p, k, v)
         with transaction.atomic():
+            if price_changed:
+                from .blueprint_models import ProductPriceHistory
+                ProductPriceHistory.objects.create(
+                    product=p, old_price=old_price, new_price=fields["price"], changed_by=request.user
+                )
             p.save()
             services.audit(
                 request.user,

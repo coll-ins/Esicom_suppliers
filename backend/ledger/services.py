@@ -1122,3 +1122,41 @@ def __getattr__(name):
         from . import controls as _controls
         return _controls.ReversalError
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+@transaction.atomic
+def change_product_price(user, product, new_price):
+    """Owner-only selling price change recorded in ProductPriceHistory."""
+    from . import permissions
+    from .blueprint_models import ProductPriceHistory
+
+    if not permissions.has_permission(user, "price.change"):
+        raise LedgerError("Only the owner can change the selling price.")
+    new_price = int(new_price)
+    if new_price <= 0:
+        raise LedgerError("Selling price must be greater than zero.")
+    if new_price == product.price:
+        return product
+    old_price = product.price
+    ProductPriceHistory.objects.create(
+        product=product, old_price=old_price, new_price=new_price, changed_by=user
+    )
+    product.price = new_price
+    product.save(update_fields=["price"])
+    audit(
+        user,
+        "update",
+        "product",
+        product.pk,
+        f"Changed price of {product.name} to {new_price}",
+        before={"price": old_price},
+        after={"price": new_price},
+    )
+    return product
+
+
+# aliases
+change_price = change_product_price
+update_product_price = change_product_price
+set_product_price = change_product_price
+set_price = change_product_price
