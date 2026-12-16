@@ -1,12 +1,13 @@
 """Focused test: auto-confirm honours BusinessSettings.order_auto_confirm_hours."""
 
 import pytest
-from django.utils import timezone
 from datetime import timedelta
+
+from django.utils import timezone
 
 from ledger import services
 from ledger.blueprint_models import SalesOrder
-from ledger.models import BusinessSettings, Role
+from ledger.models import BusinessSettings, Customer, Role
 
 from .conftest import make_user
 
@@ -15,7 +16,7 @@ pytestmark = pytest.mark.django_db
 
 def test_auto_confirm_uses_configured_hours_and_requires_dispatch():
     owner = make_user("ac26-owner@example.com", Role.OWNER)
-    customer = __import__("ledger.models", fromlist=["Customer"]).Customer.objects.create(
+    customer = Customer.objects.create(
         name="Acme", phone="+254712345678", email="acme26@example.com"
     )
 
