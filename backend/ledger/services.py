@@ -912,6 +912,25 @@ def remove_tab_line(user, line: SaleLine, reason: str) -> None:
 # ---------- payments ----------
 
 
+def _post_payment_journal(user, payment) -> None:
+    if payment is None or payment.amount <= 0:
+        return
+    if payment.method not in {"cash", "mpesa", "bank"}:
+        return
+    from . import journal
+
+    account = {"cash": "1000", "mpesa": "1010", "bank": "1020"}[payment.method]
+    journal.post_journal(
+        user,
+        source_type="payment",
+        source_id=str(payment.pk),
+        effective_date=payment.received_on,
+        idempotency_key=f"payment:{payment.pk}",
+        lines=[(account, payment.amount, 0), ("1100", 0, payment.amount)],
+        reason=f"Payment {payment.pk}",
+    )
+
+
 def _record_payment(
     user, customer, *, amount, method, reference="", received_on=None, invoice_ids=None, overpay="refund"
 ):
@@ -980,6 +999,7 @@ def _record_payment(
     )
     if customer.credit_limit is not None and _exposure(customer) <= customer.credit_limit:
         Alert.objects.filter(customer=customer, kind="credit_limit", resolved=False).update(resolved=True)
+    _post_payment_journal(user, payment)
     return payment, extra
 
 
