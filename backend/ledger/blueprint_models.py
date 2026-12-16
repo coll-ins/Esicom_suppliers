@@ -467,6 +467,7 @@ class SalesOrder(models.Model):
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.PLACED)
     requested_date = models.DateField()
     confirmed_date = models.DateField(null=True, blank=True)
+    dispatched_at = models.DateTimeField(null=True, blank=True)
     area = models.CharField(max_length=120, blank=True)
     delivery_charge = models.PositiveIntegerField(default=0)
     discount = models.PositiveIntegerField(default=0)

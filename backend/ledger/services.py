@@ -971,6 +971,182 @@ def place_portal_order(
     return order
 
 
+# ---------- delivery planning, assignment and status transitions (Step 26) ----------
+
+
+def _lock_order(order):
+    from .blueprint_models import SalesOrder
+
+    return SalesOrder.objects.select_for_update().get(pk=order.pk)
+
+
+@transaction.atomic
+def confirm_order(user, order, *, confirmed_date=None):
+    """Move a placed order to Confirmed and set its confirmed date."""
+    from . import permissions
+    from .blueprint_models import SalesOrder
+
+    if not (permissions.has_permission(user, "delivery.view_all") or permissions.has_permission(user, "sale.record")):
+        raise LedgerError("Your role cannot confirm orders.")
+    locked = SalesOrder.objects.select_for_update().get(pk=order.pk)
+    if locked.status != SalesOrder.Status.PLACED:
+        raise LedgerError("Only a placed order can be confirmed.")
+    before = {"status": locked.status}
+    locked.status = SalesOrder.Status.CONFIRMED
+    locked.confirmed_date = confirmed_date or locked.requested_date or today()
+    locked.save(update_fields=["status", "confirmed_date"])
+    audit(user, "confirm", "sales_order", locked.pk, f"Confirmed order {locked.number}", before=before, after={"status": "confirmed"})
+    return locked
+
+
+@transaction.atomic
+def dispatch_order(user, order, *, delivery_person=None, delivery_note=None):
+    """Move a confirmed order to Out for delivery and record dispatch."""
+    from . import permissions
+    from .blueprint_models import SalesOrder
+
+    if not permissions.has_permission(user, "delivery.view_all"):
+        raise LedgerError("Only the owner or admin can dispatch deliveries.")
+    locked = SalesOrder.objects.select_for_update().get(pk=order.pk)
+    if locked.status != SalesOrder.Status.CONFIRMED:
+        raise LedgerError("Only a confirmed order can be dispatched.")
+    before = {"status": locked.status, "delivery_person": locked.delivery_person_id}
+    if delivery_person is not None:
+        locked.delivery_person = delivery_person
+    locked.status = SalesOrder.Status.OUT_FOR_DELIVERY
+    locked.dispatched_at = timezone.now()
+    if delivery_note is not None:
+        locked.delivery_note = delivery_note[:300]
+    locked.save(update_fields=["status", "delivery_person", "dispatched_at", "delivery_note"])
+    audit(user, "dispatch", "sales_order", locked.pk, f"Dispatched order {locked.number}", before=before, after={"status": "out_for_delivery"})
+    return locked
+
+
+@transaction.atomic
+def assign_delivery(user, order, delivery_person):
+    """Assign (or reassign) a delivery person to an order."""
+    from . import permissions
+    from .blueprint_models import SalesOrder
+
+    if not permissions.has_permission(user, "delivery.view_all"):
+        raise LedgerError("Only the owner or admin can assign deliveries.")
+    locked = SalesOrder.objects.select_for_update().get(pk=order.pk)
+    locked.delivery_person = delivery_person
+    locked.save(update_fields=["delivery_person"])
+    audit(user, "assign", "sales_order", locked.pk, f"Assigned delivery for {locked.number}", after={"delivery_person": getattr(delivery_person, "pk", delivery_person)})
+    return locked
+
+
+@transaction.atomic
+def mark_order_delivered(user, order):
+    """Mark an out-for-delivery order as Delivered (company tap)."""
+    from . import permissions
+    from .blueprint_models import SalesOrder
+
+    if not permissions.has_permission(user, "delivery.mark_delivered"):
+        raise LedgerError("Your role cannot mark deliveries delivered.")
+    locked = SalesOrder.objects.select_for_update().get(pk=order.pk)
+    if locked.status == SalesOrder.Status.DELIVERED:
+        raise LedgerError("This delivery is already marked Delivered.")
+    if locked.status == SalesOrder.Status.CANCELLED:
+        raise LedgerError("This order was cancelled.")
+    if locked.status != SalesOrder.Status.OUT_FOR_DELIVERY and locked.status != SalesOrder.Status.CONFIRMED:
+        raise LedgerError("Only an out-for-delivery order can be marked Delivered.")
+    if not permissions.has_permission(user, "delivery.view_all") and locked.delivery_person_id != getattr(user, "pk", None):
+        raise LedgerError("You can only mark your own deliveries.")
+    before = {"status": locked.status, "delivered_at": locked.delivered_at}
+    locked.status = SalesOrder.Status.DELIVERED
+    locked.delivered_at = timezone.now()
+    locked.delivery_confirmed_by = SalesOrder.ConfirmedBy.COMPANY
+    locked.save(update_fields=["status", "delivered_at", "delivery_confirmed_by"])
+    audit(user, "delivered", "sales_order", locked.pk, f"Marked order {locked.number} Delivered", before=before, after={"status": "delivered"})
+    return locked
+
+
+@transaction.atomic
+def customer_mark_delivered(user, order):
+    """Customer taps Delivered on their own order."""
+    from . import auth as _auth
+    from .blueprint_models import SalesOrder
+
+    customer = _auth.customer_for_user(user)
+    if customer is None or order.customer_id != customer.pk:
+        raise LedgerError("You can only confirm your own delivery.")
+    locked = SalesOrder.objects.select_for_update().get(pk=order.pk)
+    if locked.customer_id != customer.pk:
+        raise LedgerError("You can only confirm your own delivery.")
+    if locked.status == SalesOrder.Status.DELIVERED:
+        raise LedgerError("This delivery is already marked Delivered.")
+    if locked.status != SalesOrder.Status.OUT_FOR_DELIVERY:
+        raise LedgerError("Only an out-for-delivery order can be marked Delivered.")
+    locked.status = SalesOrder.Status.DELIVERED
+    locked.delivered_at = timezone.now()
+    locked.delivery_confirmed_by = SalesOrder.ConfirmedBy.CUSTOMER
+    locked.save(update_fields=["status", "delivered_at", "delivery_confirmed_by"])
+    audit(user, "delivered", "sales_order", locked.pk, f"Customer confirmed delivery of {locked.number}", after={"status": "delivered", "confirmed_by": "customer"})
+    return locked
+
+
+@transaction.atomic
+def record_delivery_attempt(user, order, note: str = ""):
+    """Record a failed/partial delivery attempt; order stays out for delivery."""
+    from . import permissions
+    from .blueprint_models import SalesOrder
+
+    if not (permissions.has_permission(user, "delivery.view_all") or permissions.has_permission(user, "delivery.view_assigned")):
+        raise LedgerError("Your role cannot record delivery attempts.")
+    locked = SalesOrder.objects.select_for_update().get(pk=order.pk)
+    if locked.status != SalesOrder.Status.OUT_FOR_DELIVERY:
+        raise LedgerError("Only an out-for-delivery order can have an attempt recorded.")
+    if not permissions.has_permission(user, "delivery.view_all") and locked.delivery_person_id != getattr(user, "pk", None):
+        raise LedgerError("You can only record attempts for your own deliveries.")
+    note = (note or "").strip()[:300]
+    if note:
+        locked.delivery_note = (locked.delivery_note + "\n" + note).strip()[:300] if locked.delivery_note else note
+    locked.save(update_fields=["delivery_note"])
+    audit(user, "delivery_attempt", "sales_order", locked.pk, f"Delivery attempt recorded for {locked.number}", after={"status": "out_for_delivery"}, reason=note)
+    return locked
+
+
+def auto_confirm_deliveries():
+    """Auto-confirm (mark delivered) standard orders out for delivery beyond the configured hours."""
+    from .blueprint_models import SalesOrder
+    from .models import BusinessSettings
+
+    hours = getattr(BusinessSettings.load(), "order_auto_confirm_hours", 24) or 24
+    cutoff = timezone.now() - timedelta(hours=hours)
+    qs = SalesOrder.objects.filter(status=SalesOrder.Status.OUT_FOR_DELIVERY, dispatched_at__isnull=False, dispatched_at__lte=cutoff)
+    out = []
+    for order in qs:
+        with transaction.atomic():
+            locked = SalesOrder.objects.select_for_update().get(pk=order.pk)
+            if locked.status != SalesOrder.Status.OUT_FOR_DELIVERY:
+                continue
+            locked.status = SalesOrder.Status.DELIVERED
+            locked.delivered_at = timezone.now()
+            locked.delivery_confirmed_by = SalesOrder.ConfirmedBy.AUTOMATIC
+            locked.save(update_fields=["status", "delivered_at", "delivery_confirmed_by"])
+            audit(None, "auto_confirm", "sales_order", locked.pk, f"Auto-confirmed delivery of {locked.number}", after={"status": "delivered", "confirmed_by": "automatic"})
+            out.append(locked)
+    return out
+
+
+# Aliases for compatibility with varying caller names.
+confirm_delivery = confirm_order
+order_confirm = confirm_order
+mark_out_for_delivery = dispatch_order
+out_for_delivery = dispatch_order
+send_out_for_delivery = dispatch_order
+dispatch = dispatch_order
+assign_delivery_person = assign_delivery
+set_delivery_person = assign_delivery
+mark_delivered = mark_order_delivered
+complete_delivery = mark_order_delivered
+deliver_order = mark_order_delivered
+record_failed_delivery = record_delivery_attempt
+record_delivery_note = record_delivery_attempt
+
+
 def _post_payment_journal(user, payment) -> None:
     if payment is None or payment.amount <= 0:
         return

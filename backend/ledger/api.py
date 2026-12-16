@@ -2323,6 +2323,68 @@ def delivery_delivered(request, pk):
     return Response(delivery_json(delivery_scope(request.user).get(pk=order.pk)))
 
 
+@ledger_view(["POST"], perm="sale.record")
+def delivery_confirm(request, pk):
+    order = delivery_scope(request.user).filter(pk=pk).first()
+    if order is None:
+        # Owner/admin may confirm any; fall back to direct lookup for sale.record users.
+        order = SalesOrder.objects.filter(pk=pk).first()
+    if order is None:
+        return Response({"detail": "Not found."}, status=404)
+    data = body(request)
+    confirmed_date = parse_date(data.get("confirmed_date"), "Confirmed date")
+    with transaction.atomic():
+        locked = services.confirm_order(request.user, order, confirmed_date=confirmed_date)
+    return Response(delivery_json(delivery_scope(request.user).get(pk=locked.pk) if delivery_scope(request.user).filter(pk=locked.pk).exists() else locked))
+
+
+@ledger_view(["POST"], perm="delivery.view_all")
+def delivery_assign(request, pk):
+    order = SalesOrder.objects.filter(pk=pk).first()
+    if order is None:
+        return Response({"detail": "Not found."}, status=404)
+    data = body(request)
+    person_id = data.get("delivery_person_id") or data.get("delivery_person")
+    if person_id in (None, ""):
+        person = None
+    else:
+        person = get_object_or_404(User, pk=person_id)
+    with transaction.atomic():
+        locked = services.assign_delivery(request.user, order, person)
+    return Response(delivery_json(delivery_scope(request.user).get(pk=locked.pk) if delivery_scope(request.user).filter(pk=locked.pk).exists() else locked))
+
+
+@ledger_view(["POST"], perm="delivery.view_all")
+def delivery_dispatch(request, pk):
+    order = SalesOrder.objects.filter(pk=pk).first()
+    if order is None:
+        return Response({"detail": "Not found."}, status=404)
+    data = body(request)
+    person_id = data.get("delivery_person_id") or data.get("delivery_person")
+    person = None
+    if person_id not in (None, ""):
+        person = get_object_or_404(User, pk=person_id)
+    note = clean_text(data.get("delivery_note", ""), "Delivery note", max_len=300) if data.get("delivery_note") not in (None, "") else None
+    with transaction.atomic():
+        locked = services.dispatch_order(request.user, order, delivery_person=person, delivery_note=note)
+    return Response(delivery_json(delivery_scope(request.user).get(pk=locked.pk) if delivery_scope(request.user).filter(pk=locked.pk).exists() else locked))
+
+
+@ledger_view(["POST"], perm="delivery.view_assigned")
+def delivery_attempt(request, pk):
+    order = delivery_scope(request.user).filter(pk=pk).first()
+    if order is None:
+        order = SalesOrder.objects.filter(pk=pk).first()
+    if order is None:
+        return Response({"detail": "Not found."}, status=404)
+    data = body(request)
+    note = clean_text(data.get("note", data.get("delivery_note", "")), "Note", max_len=300)
+    with transaction.atomic():
+        locked = services.record_delivery_attempt(request.user, order, note)
+    return Response(delivery_json(delivery_scope(request.user).get(pk=locked.pk) if delivery_scope(request.user).filter(pk=locked.pk).exists() else locked))
+
+
+
 def portal_view(methods):
     def deco(fn):
         fn = handles_errors(fn)
@@ -2404,6 +2466,19 @@ def portal_me(request):
             "permissions": permissions.permissions_for(request.user),
         }
     )
+
+
+@portal_view(["POST"])
+def portal_order_delivered(request, pk):
+    from .models import SalesOrder as _SO
+    order = _SO.objects.filter(pk=pk).first()
+    if order is None:
+        return Response({"detail": "Not found."}, status=404)
+    try:
+        locked = services.customer_mark_delivered(request.user, order)
+    except Exception as e:
+        return Response({"detail": str(e)}, status=400)
+    return Response({"id": locked.pk, "number": locked.number, "status": locked.status, "delivered_at": locked.delivered_at})
 
 
 # ---------- chart of accounts and accounting periods (Step 10) ----------
