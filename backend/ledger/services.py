@@ -1115,11 +1115,10 @@ def auto_confirm_deliveries():
 
     hours = getattr(BusinessSettings.load(), "order_auto_confirm_hours", 24) or 24
     cutoff = timezone.now() - timedelta(hours=hours)
-    qs = SalesOrder.objects.filter(status=SalesOrder.Status.OUT_FOR_DELIVERY)
+    qs = SalesOrder.objects.filter(status=SalesOrder.Status.OUT_FOR_DELIVERY, dispatched_at__isnull=False)
     out = []
     for order in qs:
-        effective = order.dispatched_at or order.placed_at
-        if effective is None or effective > cutoff:
+        if order.dispatched_at > cutoff:
             continue
         with transaction.atomic():
             locked = SalesOrder.objects.select_for_update().get(pk=order.pk)
