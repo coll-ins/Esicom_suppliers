@@ -2,39 +2,9 @@ import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { roleLabel, visibleItems } from '../lib/permissions'
+import { NAV, TABS } from '../lib/nav'
 import { asset } from './ui'
 import { Icon } from './icons'
-
-// permission: server permission codename needed to see the link (Step 09).
-const NAV = [
-  { to: '/', label: 'Home', icon: 'home', end: true, permission: 'report.view' },
-  { to: '/dashboard', label: 'Dashboard', icon: 'dashboard', permission: 'report.view' },
-  { to: '/sell', label: 'Record a sale', icon: 'sell', permission: 'sale.record' },
-  { to: '/documents', label: 'Documents', icon: 'docs', permission: 'sale.record' },
-  { to: '/customers', label: 'Customers', icon: 'customers', permission: 'sale.record' },
-  { to: '/payments', label: 'Payments', icon: 'payments', permission: 'payment.record' },
-  { to: '/stock', label: 'Stock', icon: 'stock', permission: 'stock.view' },
-  { to: '/buy-list', label: 'Buy list', icon: 'buy', permission: 'stock.view' },
-  { to: '/returns', label: 'Returns', icon: 'returns', permission: 'return.inspect' },
-  { to: '/branding', label: 'Branding', icon: 'branding', permission: 'sale.record' },
-  { to: '/expenses', label: 'Expenses', icon: 'expense', permission: 'expense.record' },
-  { to: '/reports', label: 'Reports', icon: 'reports', permission: 'report.view' },
-  { to: '/quotations/new', label: 'New quotation', icon: 'quote', permission: 'sale.record' },
-  { to: '/leads', label: 'Website leads', icon: 'leads', permission: 'sale.record' },
-  { to: '/uploads', label: 'File uploads', icon: 'uploads', permission: 'sale.record' },
-  { to: '/qr', label: 'Upload QR code', icon: 'qr', permission: 'sale.record' },
-  { to: '/settings', label: 'Settings', icon: 'settings', permission: 'settings.manage' },
-  { to: '/audit', label: 'Audit log', icon: 'audit', permission: 'audit.view' },
-  { to: '/account', label: 'My account', icon: 'customers' },
-]
-
-// Phone bottom bar: the four things done most at the counter, plus everything else.
-const TABS = [
-  { to: '/', label: 'Home', icon: 'home', end: true, permission: 'report.view' },
-  { to: '/sell', label: 'Sell', icon: 'sell', permission: 'sale.record' },
-  { to: '/documents', label: 'Documents', icon: 'docs', permission: 'sale.record' },
-  { to: '/stock', label: 'Stock', icon: 'stock', permission: 'stock.view' },
-]
 
 const linkCls = ({ isActive }) =>
   `flex min-h-11 items-center gap-3 rounded-[var(--radius-control)] px-3 text-[15px] font-bold transition-colors duration-150 ${
