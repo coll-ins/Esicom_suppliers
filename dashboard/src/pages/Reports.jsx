@@ -207,12 +207,13 @@ function Archive() {
       {!runs && !error ? <Loading /> : null}
       {runs && !runs.length ? <Empty title="No reports generated yet">Generate a daily, weekly or monthly report above.</Empty> : null}
       {runs?.length ? (
-        <Table head={['Kind', 'Period', 'Generated', 'File', 'Correction of', { label: '', right: true }]}>
+        <Table head={['Kind', 'Period', 'Generated', 'Emailed', 'File', 'Correction of', { label: '', right: true }]}>
           {runs.map((r) => (
             <tr key={r.id}>
               <td className="font-bold capitalize">{r.kind}</td>
               <td>{r.period}</td>
               <td>{dateText(r.generated_at)}</td>
+              <td className={r.emailed_at ? '' : 'text-sm text-muted'}>{r.emailed_at ? dateText(r.emailed_at) : 'Not emailed'}</td>
               <td>
                 <div className="break-all text-sm text-muted">{r.file_path.split(/[\\/]/).pop()}</div>
                 <a href={reportFileUrl(r.id)} download className="mt-1 inline-flex min-h-11 items-center font-bold text-blue underline">Download</a>
