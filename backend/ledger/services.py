@@ -957,9 +957,11 @@ def place_portal_order(
         paid_now=paid_now,
         created_by=user,
     )
+    from . import blueprint_models as _bm
+
     line_discounts = _allocate_discount(grosses, discount)
     for it, line_discount in zip(items, line_discounts, strict=True):
-        OrderLine.objects.create(
+        line = OrderLine.objects.create(
             order=order,
             product=it.product,
             description=it.description,
@@ -968,7 +970,37 @@ def place_portal_order(
             apply_vat=not it.vat_exempt,
             discount=line_discount,
         )
+    create_backorder_needs(user, order)
     return order
+
+
+@transaction.atomic
+def create_backorder_needs(user, order) -> list:
+    """Scan an order's lines and create to-buy needs for any shortfall."""
+    from . import blueprint_models as _bm
+    from .models import Alert
+
+    needs = []
+    for line in order.lines.all():
+        if line.product_id is None:
+            continue
+        available = stock_balance(line.product)
+        if line.quantity > available:
+            shortfall = line.quantity - available
+            need = _bm.BackorderNeed.objects.create(
+                order_line=line,
+                shortfall_quantity=shortfall,
+                created_by=user,
+            )
+            Alert.objects.create(
+                kind="backorder",
+                message=(
+                    f"Order {order.number}: buy {shortfall} x {line.product.name} "
+                    f"to fulfil backorder."
+                ),
+            )
+            needs.append(need)
+    return needs
 
 
 # ---------- delivery planning, assignment and status transitions (Step 26) ----------

@@ -53,7 +53,7 @@ Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to star
 | 24 | Customer portal account and catalogue visibility | DONE | Commit pending; focused tests pass |
 | 25 | Portal order placement and confirmation | DONE | Commit pending; focused tests pass |
 | 26 | Delivery planning, assignment and status transitions | DONE | Commit pending; smoke test passed |
-| 27 | Backorder procurement and customer commitment | NOT STARTED | Blocked: Step 03; G-11 |
+| 27 | Backorder procurement and customer commitment | DONE | Commit pending; focused tests pass |
 | 28 | Customer deposits and pre-delivery cancellation | NOT STARTED | Blocked: Step 03; G-03 |
 | 29 | Return request window and return-case creation | NOT STARTED | Blocked: Step 03; G-11, G-16, G-28 |
 | 30 | Return inspection and supplier issue | NOT STARTED | Blocked: Step 03; G-03, G-04, G-11 |
