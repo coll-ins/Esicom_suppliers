@@ -690,23 +690,19 @@ class SaleResult:
 
 
 @transaction.atomic
-def _post_sale_journal(user, customer, invoice, payment, consumed_cost: int) -> None:
+def _post_sale_journal(user, invoice, payment, consumed_cost: int) -> None:
     if invoice is None or invoice.total <= 0:
         return
     from . import journal
 
     method = getattr(payment, "method", None)
-    if method is None and isinstance(payment, dict):
-        method = payment.get("method")
-    payment_account = {"cash": "1000", "mpesa": "1010", "bank": "1020"}.get(str(method or "").lower())
-    if payment_account is None:
-        payment_account = "1100"  # accounts receivable for unpaid/credit sales
+    payment_account = {"cash": "1000", "mpesa": "1010", "bank": "1020"}.get(str(method or "").lower(), "1100")
     lines = [(payment_account, invoice.total, 0)]
     if invoice.subtotal > 0:
         lines.append(("4000", 0, invoice.subtotal))
     if invoice.vat > 0:
         lines.append(("2000", 0, invoice.vat))
-    if consumed_cost and consumed_cost > 0:
+    if consumed_cost > 0:
         lines.append(("5000", consumed_cost, 0))
         lines.append(("1200", 0, consumed_cost))
     journal.post_journal(
@@ -795,7 +791,7 @@ def record_sale(
         # open invoices or is handled as extra (refund or credit).
         ids = [invoice.pk] if invoice.balance() > 0 else None
         pay, over = _record_payment(user, customer, invoice_ids=ids, **payment)
-    _post_sale_journal(user, customer, invoice, pay, consumed_cost)
+    _post_sale_journal(user, invoice, pay, consumed_cost)
     alert = None if payment else _check_credit_limit(customer, before)
     return SaleResult(invoice, None, pay, over, alert)
 
@@ -812,7 +808,7 @@ def bill_tab(user, customer, *, close=False) -> Document | None:
     invoice = _issue_invoice(user, customer, lines, is_final=close) if lines else None
     if invoice is not None:
         consumed_cost = sum((sl.qty or 0) * (sl.unit_cost or 0) for sl in lines)
-        _post_sale_journal(user, customer, invoice, None, consumed_cost)
+        _post_sale_journal(user, invoice, None, consumed_cost)
     if close:
         tab.closed_at = timezone.now()
         tab.save(update_fields=["closed_at"])
