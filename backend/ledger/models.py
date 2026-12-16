@@ -112,6 +112,16 @@ class Customer(models.Model):
     allow_partial = models.BooleanField(default=False)
     credit_limit = models.PositiveIntegerField(null=True, blank=True)
     payment_terms_days = models.PositiveSmallIntegerField(null=True, blank=True)
+    pay_first = models.BooleanField(default=False)
+    credit_eligible = models.BooleanField(default=True)
+    credit_blocked = models.BooleanField(default=False)
+    credit_approved_at = models.DateTimeField(null=True, blank=True)
+    credit_approved_by = models.ForeignKey(
+        USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    blocked_at = models.DateTimeField(null=True, blank=True)
+    blocked_reason = models.CharField(max_length=300, blank=True)
+    unblocked_at = models.DateTimeField(null=True, blank=True)
     is_walk_in = models.BooleanField(default=False)
     active = models.BooleanField(default=True)
     # Step 08: optional portal login link and email verification (G-21).

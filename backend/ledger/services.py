@@ -1640,3 +1640,94 @@ def available_stock(product):
 
 def on_hand_fifo(product):
     return stock_balance(product)
+
+
+@transaction.atomic
+def approve_credit(user, customer, *, credit_limit=None, payment_terms_days=None, reason: str = ""):
+    from . import permissions
+
+    if not permissions.has_permission(user, "credit_limit.change"):
+        raise LedgerError("Only the owner can approve customer credit.")
+    customer = Customer.objects.select_for_update().get(pk=customer.pk)
+    customer.pay_first = False
+    customer.credit_eligible = True
+    customer.credit_blocked = False
+    customer.blocked_reason = ""
+    if credit_limit is not None:
+        customer.credit_limit = None if credit_limit in ("", None) else int(credit_limit)
+    if payment_terms_days is not None:
+        customer.payment_terms_days = None if payment_terms_days in ("", None) else int(payment_terms_days)
+    customer.credit_approved_at = timezone.now()
+    customer.credit_approved_by = user
+    customer.save()
+    audit(
+        user,
+        "approve_credit",
+        "customer",
+        customer.pk,
+        f"Approved credit for {customer.name}",
+        reason=(reason or "").strip()[:300],
+    )
+    return customer
+
+
+@transaction.atomic
+def block_customer(user, customer, reason: str = ""):
+    from . import permissions
+
+    if not permissions.has_permission(user, "credit_limit.change"):
+        raise LedgerError("Only the owner can block customer credit.")
+    reason = (reason or "").strip()
+    if len(reason) < 3:
+        raise LedgerError("Give a reason for blocking credit (at least 3 characters).")
+    customer = Customer.objects.select_for_update().get(pk=customer.pk)
+    customer.credit_blocked = True
+    customer.blocked_at = timezone.now()
+    customer.blocked_reason = reason[:300]
+    customer.save(update_fields=["credit_blocked", "blocked_at", "blocked_reason"])
+    audit(user, "block", "customer", customer.pk, f"Blocked credit for {customer.name}", reason=reason)
+    return customer
+
+
+@transaction.atomic
+def unblock_customer(user, customer, reason: str = ""):
+    from . import permissions
+
+    if not permissions.has_permission(user, "credit_limit.change"):
+        raise LedgerError("Only the owner can unblock customer credit.")
+    reason = (reason or "").strip()
+    if len(reason) < 3:
+        raise LedgerError("Give a reason for unblocking credit (at least 3 characters).")
+    customer = Customer.objects.select_for_update().get(pk=customer.pk)
+    customer.credit_blocked = False
+    customer.unblocked_at = timezone.now()
+    customer.save(update_fields=["credit_blocked", "unblocked_at"])
+    audit(user, "unblock", "customer", customer.pk, f"Unblocked credit for {customer.name}", reason=reason)
+    return customer
+
+
+def can_extend_credit(customer) -> bool:
+    return bool(
+        getattr(customer, "active", True)
+        and getattr(customer, "credit_eligible", False)
+        and not getattr(customer, "pay_first", False)
+        and not getattr(customer, "credit_blocked", False)
+    )
+
+
+def credit_eligible(customer) -> bool:
+    return can_extend_credit(customer)
+
+
+def is_credit_blocked(customer) -> bool:
+    return bool(getattr(customer, "credit_blocked", False))
+
+
+# Aliases for compatibility with different callers.
+approve_customer_credit = approve_credit
+grant_credit = approve_credit
+enable_credit = approve_credit
+block_customer_credit = block_customer
+unblock_customer_credit = unblock_customer
+resume_credit = unblock_customer
+customer_can_receive_credit = can_extend_credit

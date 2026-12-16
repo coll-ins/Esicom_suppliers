@@ -44,7 +44,7 @@ Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to star
 | 15 | Purchasing and receipt of inventory | DONE | Commit `283010b`; focused tests pass |
 | 16 | FIFO stock engine and concurrent stock protection | DONE | Commit pending; focused tests pass |
 | 17 | Stock events, internal use and stock loss | DONE | Commit pending; focused tests pass |
-| 18 | Customer profiles, credit eligibility and credit limits | NOT STARTED | Blocked: Step 03; G-12 |
+| 18 | Customer profiles, credit eligibility and credit limits | DONE | Commit pending; focused tests pass |
 | 19 | Counter sales and walk-in checkout | NOT STARTED | Blocked: Step 03; G-07, G-11, G-16 |
 | 20 | Customer tabs and one-open-tab rule | NOT STARTED | Blocked: Step 03; G-07, G-11, G-27 |
 | 21 | Invoices, discounts, delivery lines and due dates | NOT STARTED | Blocked: Step 03; G-06, G-07, G-08, G-11, G-16, G-27 |

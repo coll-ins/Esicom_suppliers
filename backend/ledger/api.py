@@ -274,6 +274,9 @@ def customer_json(c, with_balance=True, balance=None):
         "allow_partial": c.allow_partial,
         "credit_limit": c.credit_limit,
         "payment_terms_days": c.payment_terms_days,
+        "pay_first": c.pay_first,
+        "credit_eligible": c.credit_eligible,
+        "credit_blocked": c.credit_blocked,
         "is_walk_in": c.is_walk_in,
         "active": c.active,
         "email_verified": bool(c.email_verified_at),
@@ -424,7 +427,15 @@ def parse_customer_fields(data, *, partial=False, owner=False) -> dict:
         if data["billing"] not in Customer.Billing.values:
             raise ValueError("Billing must be 'One invoice per sale' or 'Running tab'.")
         out["billing"] = data["billing"]
-    owner_fields = {"allow_partial", "credit_limit", "payment_terms_days"}
+    owner_fields = {
+        "allow_partial",
+        "credit_limit",
+        "payment_terms_days",
+        "pay_first",
+        "credit_eligible",
+        "credit_blocked",
+        "blocked_reason",
+    }
     if owner_fields & set(data) and not owner:
         raise ValueError("Only the owner can change part payments, credit limit or payment terms.")
     if "allow_partial" in data:
@@ -437,6 +448,14 @@ def parse_customer_fields(data, *, partial=False, owner=False) -> dict:
         out["payment_terms_days"] = (
             None if raw in (None, "") else whole_qty(raw, "Payment terms (days)", minimum=0, maximum=365)
         )
+    if "pay_first" in data:
+        out["pay_first"] = flag(data["pay_first"])
+    if "credit_eligible" in data:
+        out["credit_eligible"] = flag(data["credit_eligible"])
+    if "credit_blocked" in data:
+        out["credit_blocked"] = flag(data["credit_blocked"])
+    if "blocked_reason" in data:
+        out["blocked_reason"] = clean_text(data.get("blocked_reason"), "Block reason", max_len=300)
     if "active" in data:
         out["active"] = flag(data["active"])
     return out
@@ -832,6 +851,8 @@ def customer_signup(request):
             billing=Customer.Billing.PER_SALE,
             allow_partial=False,
             payment_terms_days=0,
+            pay_first=True,
+            credit_eligible=False,
         )
         code = auth.issue_customer_verification(customer)
         services.audit(
@@ -1224,6 +1245,39 @@ def customer_detail(request, pk):
             "payments": [payment_json(p) for p in pays],
         }
     )
+
+
+@ledger_view(["POST"], perm="credit_limit.change")
+def customer_approve_credit(request, pk):
+    c = get_object_or_404(Customer, pk=pk)
+    data = body(request)
+    services.approve_credit(
+        request.user,
+        c,
+        credit_limit=data.get("credit_limit"),
+        payment_terms_days=data.get("payment_terms_days"),
+        reason=str(data.get("reason") or ""),
+    )
+    c.refresh_from_db()
+    return Response(customer_json(c))
+
+
+@ledger_view(["POST"], perm="credit_limit.change")
+def customer_block_credit(request, pk):
+    c = get_object_or_404(Customer, pk=pk)
+    data = body(request)
+    services.block_customer(request.user, c, str(data.get("reason") or ""))
+    c.refresh_from_db()
+    return Response(customer_json(c))
+
+
+@ledger_view(["POST"], perm="credit_limit.change")
+def customer_unblock_credit(request, pk):
+    c = get_object_or_404(Customer, pk=pk)
+    data = body(request)
+    services.unblock_customer(request.user, c, str(data.get("reason") or ""))
+    c.refresh_from_db()
+    return Response(customer_json(c))
 
 
 @ledger_view(["POST"], perm="sale.record")
