@@ -216,8 +216,11 @@ def _allocate_discount(grosses: list[int], discount: int) -> list[int]:
         discount = total
     floors = [discount * gross // total for gross in grosses]
     remainder = discount - sum(floors)
+    # Only lines with a positive gross can absorb the rounding remainder; giving
+    # a +1 to a zero-gross line would make its amount negative.
+    eligible = [i for i in range(len(grosses)) if grosses[i] > 0]
     order = sorted(
-        range(len(grosses)),
+        eligible,
         key=lambda i: (discount * grosses[i] % total, grosses[i]),
         reverse=True,
     )
@@ -235,6 +238,7 @@ def _new_document(
     discount = fields.pop("discount", discount)
     discount = max(0, int(discount or 0))
     grosses = [money.line_amount(it.qty, it.unit_price) for it in items]
+    discount = min(discount, sum(grosses))
     line_discounts = _allocate_discount(grosses, discount)
     subtotal = vat = 0
     rows = []
@@ -733,7 +737,11 @@ def _post_sale_journal(user, invoice, payment, consumed_cost: int) -> None:
     sales_amount = 0
     delivery_amount = 0
     for line in invoice.lines.all():
-        if "delivery" in (line.description or "").lower():
+        desc = (line.description or "").lower()
+        # A delivery charge is a custom (product-less) line whose description
+        # mentions delivery. Product lines that happen to contain the word are
+        # still sales income.
+        if "delivery" in desc and line.product_id is None:
             delivery_amount += line.amount
         else:
             sales_amount += line.amount
@@ -928,11 +936,15 @@ def place_portal_order(
 ) -> object:
     from .blueprint_models import OrderLine, SalesOrder
 
+    if not items:
+        raise LedgerError("Add at least one item.")
     customer = _lock_customer(customer)
     requested_date = requested_date or today()
     delivery_charge = max(0, int(delivery_charge or 0))
     discount = max(0, int(discount or 0))
     paid_now = max(0, int(paid_now or 0))
+    grosses = [money.line_amount(it.qty, it.unit_price) for it in items]
+    discount = min(discount, sum(grosses))
     number, _year, _seq = next_number("ORD", today())
     order = SalesOrder.objects.create(
         number=number,
@@ -945,7 +957,6 @@ def place_portal_order(
         paid_now=paid_now,
         created_by=user,
     )
-    grosses = [money.line_amount(it.qty, it.unit_price) for it in items]
     line_discounts = _allocate_discount(grosses, discount)
     for it, line_discount in zip(items, line_discounts, strict=True):
         OrderLine.objects.create(
