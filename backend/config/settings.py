@@ -187,6 +187,9 @@ for _url in (ESICOM_DASHBOARD_URL, ESICOM_PUBLIC_SITE_URL):
 # Ledger dashboard. It reaches this API through a Vercel rewrite (/ledger-api/* -> /api/ledger/*),
 # so the session cookie is first-party. Add the dashboard origin to DJANGO_CSRF_TRUSTED_ORIGINS.
 REST_FRAMEWORK = {
+    # KRA export URLs use ?format=csv|xlsx. DRF's own ?format= renderer override would
+    # intercept that query parameter and return 404, so turn the override off.
+    "URL_FORMAT_OVERRIDE": None,
     "DEFAULT_AUTHENTICATION_CLASSES": ["ledger.auth.LedgerSessionAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["ledger.auth.IsLedgerUser"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],

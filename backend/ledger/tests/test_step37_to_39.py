@@ -121,7 +121,14 @@ def test_expense_api_denies_staff_and_posts_for_owner(owner, staff):
     assert denied.status_code == 403
     ok = owner_client.post(
         "/api/ledger/expenses/",
-        {"category": "Rent", "account": "6000", "amount": 1000, "method": "cash", "reference": "R1"},
+        {
+            "category": "Rent",
+            "account": "6000",
+            "amount": 1000,
+            "method": "cash",
+            "reference": "R1",
+            "occurred_at": timezone.localdate().isoformat(),
+        },
         content_type="application/json",
     )
     assert ok.status_code == 201, ok.content
@@ -143,5 +150,7 @@ def test_dashboard_and_report_api_for_owner(owner, staff):
     )
     assert created.status_code == 201, created.content
     assert owner_client.get("/api/ledger/reports/").status_code == 200
-    csv_resp = owner_client.get("/api/ledger/kra/sales/")
+    csv_resp = owner_client.get(f"/api/ledger/kra/sales/?from={today}&to={today}&format=csv")
     assert csv_resp.status_code == 200 and b"invoice_number" in csv_resp.content
+    xlsx_resp = owner_client.get(f"/api/ledger/kra/sales/?from={today}&to={today}&format=xlsx")
+    assert xlsx_resp.status_code == 200 and xlsx_resp.content[:2] == b"PK"

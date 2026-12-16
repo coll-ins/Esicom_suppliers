@@ -2781,6 +2781,7 @@ def expense_json(e):
 @ledger_view(["GET", "POST"], perm="expense.record")
 def expenses(request):
     from datetime import datetime as _dt
+    from datetime import time as _time
 
     from .blueprint_models import Expense
 
@@ -2789,7 +2790,7 @@ def expenses(request):
         occurred_at = None
         day = parse_date(data.get("occurred_at"), "Occurred at")
         if day is not None:
-            occurred_at = timezone.make_aware(_dt.combine(day, _dt.time.min))
+            occurred_at = timezone.make_aware(_dt.combine(day, _time.min))
         expense = services.record_expense(
             request.user,
             category=clean_text(data.get("category"), "Category", min_len=2, max_len=80),
