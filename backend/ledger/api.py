@@ -2273,6 +2273,8 @@ def delivery_json(order):
         "area": order.area,
         "delivery_note": order.delivery_note,
         "delivered_at": order.delivered_at,
+        "delivery_confirmed_by": order.delivery_confirmed_by,
+        "dispatched_at": order.dispatched_at,
         "customer": {
             "name": order.customer.name,
             "phone": display_ke_phone(order.customer.phone),
@@ -2479,6 +2481,15 @@ def portal_order_delivered(request, pk):
     except Exception as e:
         return Response({"detail": str(e)}, status=400)
     return Response({"id": locked.pk, "number": locked.number, "status": locked.status, "delivered_at": locked.delivered_at})
+
+
+# Aliases for compatibility with varying caller names.
+delivery_out_for_delivery = delivery_dispatch
+delivery_mark_delivered = delivery_delivered
+delivery_record_attempt = delivery_attempt
+delivery_note_view = delivery_attempt
+portal_delivered = portal_order_delivered
+portal_order_mark_delivered = portal_order_delivered
 
 
 # ---------- chart of accounts and accounting periods (Step 10) ----------

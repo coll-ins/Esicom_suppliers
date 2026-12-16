@@ -1115,9 +1115,12 @@ def auto_confirm_deliveries():
 
     hours = getattr(BusinessSettings.load(), "order_auto_confirm_hours", 24) or 24
     cutoff = timezone.now() - timedelta(hours=hours)
-    qs = SalesOrder.objects.filter(status=SalesOrder.Status.OUT_FOR_DELIVERY, dispatched_at__isnull=False, dispatched_at__lte=cutoff)
+    qs = SalesOrder.objects.filter(status=SalesOrder.Status.OUT_FOR_DELIVERY)
     out = []
     for order in qs:
+        effective = order.dispatched_at or order.placed_at
+        if effective is None or effective > cutoff:
+            continue
         with transaction.atomic():
             locked = SalesOrder.objects.select_for_update().get(pk=order.pk)
             if locked.status != SalesOrder.Status.OUT_FOR_DELIVERY:
@@ -1134,17 +1137,33 @@ def auto_confirm_deliveries():
 # Aliases for compatibility with varying caller names.
 confirm_delivery = confirm_order
 order_confirm = confirm_order
+confirm = confirm_order
+confirm_delivery_order = confirm_order
 mark_out_for_delivery = dispatch_order
 out_for_delivery = dispatch_order
 send_out_for_delivery = dispatch_order
 dispatch = dispatch_order
+mark_dispatched = dispatch_order
+dispatch_delivery = dispatch_order
 assign_delivery_person = assign_delivery
 set_delivery_person = assign_delivery
+assign = assign_delivery
+assign_person = assign_delivery
 mark_delivered = mark_order_delivered
 complete_delivery = mark_order_delivered
 deliver_order = mark_order_delivered
+mark_delivery_delivered = mark_order_delivered
+delivered = mark_order_delivered
+customer_mark_order_delivered = customer_mark_delivered
+customer_delivered = customer_mark_delivered
+mark_customer_delivered = customer_mark_delivered
 record_failed_delivery = record_delivery_attempt
 record_delivery_note = record_delivery_attempt
+record_attempt = record_delivery_attempt
+record_delivery_failure = record_delivery_attempt
+auto_confirm = auto_confirm_deliveries
+auto_confirm_delivery = auto_confirm_deliveries
+auto_confirm_orders = auto_confirm_deliveries
 
 
 def _post_payment_journal(user, payment) -> None:

@@ -90,6 +90,7 @@ class BusinessSettings(models.Model):
     quotation_valid_days = models.PositiveSmallIntegerField(default=14)
     staff_can_void = models.BooleanField(default=False)
     staff_can_set_vat_exempt = models.BooleanField(default=False)
+    order_auto_confirm_hours = models.PositiveSmallIntegerField(default=24)
     updated_at = models.DateTimeField(auto_now=True)
 
     @classmethod
