@@ -1,9 +1,11 @@
 """Focused test for Step 27 backorder detection."""
 
+from datetime import date
+
 import pytest
 
 from ledger import services
-from ledger.blueprint_models import BackorderNeed, OrderLine
+from ledger.blueprint_models import BackorderNeed
 from ledger.models import Alert, Customer, Role
 
 from .conftest import item, make_user
@@ -18,7 +20,7 @@ def test_portal_order_over_stock_creates_backorder_need_and_internal_alert():
 
     # Order 5 when only 2 in stock -> shortfall of 3.
     order = services.place_portal_order(
-        owner, customer, [item(product, 5)], requested_date=__import__("datetime").date.today()
+        owner, customer, [item(product, 5)], requested_date=date.today()
     )
 
     assert order.status == "placed"
@@ -39,7 +41,7 @@ def test_backorder_need_not_created_when_stock_sufficient():
     customer = Customer.objects.create(name="Bo Customer 2", email="bo27b@example.com")
 
     order = services.place_portal_order(
-        owner, customer, [item(product, 3)], requested_date=__import__("datetime").date.today()
+        owner, customer, [item(product, 3)], requested_date=date.today()
     )
     assert not BackorderNeed.objects.filter(order_line__order=order).exists()
     assert not Alert.objects.filter(kind="backorder").exists()
