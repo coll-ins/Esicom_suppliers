@@ -1010,8 +1010,12 @@ def create_backorder_needs(user, order) -> list:
 @transaction.atomic
 def _post_order_sale(user, order) -> None:
     """Post the sale and COGS journal for a delivered order (idempotent)."""
+    import datetime
+
+    from django.db.models import Sum
+
     from . import journal
-    from .blueprint_models import BackorderNeed, JournalEntry
+    from .blueprint_models import BackorderNeed, JournalEntry, LayerConsumption
     from .models import BusinessSettings
 
     if not (hasattr(user, "is_authenticated") or hasattr(user, "email")):
@@ -1022,7 +1026,6 @@ def _post_order_sale(user, order) -> None:
     if callable(auth) and not auth():
         return
     if not hasattr(user, "email"):
-        return
         return
     # Idempotency: skip if already posted.
     if JournalEntry.objects.filter(source_type="sale", source_id=order.number).exists():
@@ -1042,9 +1045,7 @@ def _post_order_sale(user, order) -> None:
     # COGS from reserved consumptions for this order's backorder needs.
     cogs = 0
     for need in BackorderNeed.objects.filter(order_line__order=order):
-        from django.db.models import Sum
-
-        rows = __import__("ledger.blueprint_models", fromlist=["LayerConsumption"]).LayerConsumption.objects.filter(
+        rows = LayerConsumption.objects.filter(
             source_type="backorder_reserve", source_id=str(need.pk)
         )
         for r in rows:
@@ -1068,18 +1069,15 @@ def _post_order_sale(user, order) -> None:
         lines.append(("1200", 0, cogs))
     if not lines or total <= 0:
         return
-    try:
-        journal.post_journal(
-            user,
-            source_type="sale",
-            source_id=order.number,
-            effective_date=__import__("datetime").date.today(),
-            idempotency_key=f"sale:{order.number}",
-            lines=lines,
-            reason=f"Sale {order.number}",
-        )
-    except Exception:  # noqa: BLE001
-        return
+    journal.post_journal(
+        user,
+        source_type="sale",
+        source_id=order.number,
+        effective_date=datetime.date.today(),
+        idempotency_key=f"sale:{order.number}",
+        lines=lines,
+        reason=f"Sale {order.number}",
+    )
 
 
 @transaction.atomic
