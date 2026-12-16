@@ -1420,7 +1420,7 @@ def _as_product(value):
 
 
 @transaction.atomic
-def consume_fifo(user=None, product=None, quantity=None, *args, **kwargs):
+def _consume_fifo_impl(user=None, product=None, quantity=None, *args, **kwargs):
     """Consume ``quantity`` units of ``product`` from the oldest stock layers first.
 
     Locks the product, its stock balance and the candidate layers so two
@@ -1522,6 +1522,21 @@ def consume_fifo(user=None, product=None, quantity=None, *args, **kwargs):
         "cost": consumed_cost,
         "consumptions": consumptions,
     }
+
+
+def consume_fifo(*args, **kwargs):
+    """Retry FIFO consumption on SQLite database locks."""
+    import time
+
+    from django.db import OperationalError
+
+    for attempt in range(5):
+        try:
+            return _consume_fifo_impl(*args, **kwargs)
+        except OperationalError as exc:
+            if "locked" not in str(exc).lower() or attempt == 4:
+                raise
+            time.sleep(0.1 * (attempt + 1))
 
 
 def consume_stock(*args, **kwargs):
