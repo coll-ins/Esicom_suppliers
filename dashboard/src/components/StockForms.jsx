@@ -2,18 +2,29 @@ import { useState } from 'react'
 import { newKey, post } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { saleTotals } from '../lib/money'
+import { can } from '../lib/permissions'
 import { textError, wholeKes, wholeQty } from '../lib/validate'
-import { Band, Button, Check, Choice, Dialog, ErrorBox, Field, Input } from './ui'
+import { Band, Button, Check, Choice, Dialog, ErrorBox, Field, Input, Select } from './ui'
 
 const plural = (word) => (/[xs]$|sh$|ch$/.test(word) ? `${word}es` : `${word}s`)
+
+const STOCK_EVENT_KINDS = [
+  ['business_internal_use', 'Internal use (business)'],
+  ['personal_internal_use', 'Internal use (personal)'],
+  ['damaged', 'Damaged'],
+  ['missing', 'Missing'],
+  ['count_difference', 'Count difference'],
+]
 
 // Receive (stock in) and Take out (minus) dialogs. Stock is only ever changed by movements.
 export function MoveDialog({ product, kind, onClose, onDone }) {
   const { me } = useAuth()
   const owner = me.role === 'owner'
   const takeOut = kind === 'take_out'
+  const canPostStockEvent = can(me, 'stock.event.post')
   const hasPack = !takeOut && product?.pack_size > 1
   const [byPack, setByPack] = useState(hasPack)
+  const [eventKind, setEventKind] = useState('business_internal_use')
   const [f, setF] = useState({ qty: '', reason: '', unit_cost: '' })
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
@@ -33,11 +44,23 @@ export function MoveDialog({ product, kind, onClose, onDone }) {
     setBusy(true)
     setError(null)
     try {
-      const body = takeOut
-        ? { qty: q.value, reason: f.reason }
-        : { qty: q.value, note: f.reason, unit_cost: f.unit_cost || undefined, by_pack: byPack }
-      const p = await post(`/products/${product.id}/${takeOut ? 'take-out' : 'receive'}/`, body)
-      onDone(p)
+      if (takeOut) {
+        const event = await post('/stock-events/', {
+          product_id: product.id,
+          kind: eventKind,
+          qty: q.value,
+          note: f.reason,
+        })
+        onDone(event)
+      } else {
+        const p = await post(`/products/${product.id}/receive/`, {
+          qty: q.value,
+          note: f.reason,
+          unit_cost: f.unit_cost || undefined,
+          by_pack: byPack,
+        })
+        onDone(p)
+      }
     } catch (err) {
       setError(err)
     } finally {
@@ -65,6 +88,15 @@ export function MoveDialog({ product, kind, onClose, onDone }) {
         {(p) => <Input {...p} inputMode="numeric" autoFocus value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} />}
       </Field>
       {previewUnits ? <p className="m-0 -mt-2 text-sm text-muted">= {previewUnits} {product.unit}{previewUnits === 1 ? '' : 's'} added to stock.</p> : null}
+      {takeOut ? (
+        <Field label="What happened" hint={canPostStockEvent ? 'Owner and admin entries post now and are audited.' : 'Staff entries wait for the owner to approve them.'}>
+          {(p) => (
+            <Select {...p} value={eventKind} onChange={(e) => setEventKind(e.target.value)}>
+              {STOCK_EVENT_KINDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </Select>
+          )}
+        </Field>
+      ) : null}
       <Field label={takeOut ? 'Reason' : 'Note'} optional={!takeOut} hint={takeOut ? 'Example: Damaged, used in the office, counted short.' : 'Example: Delivery from Text Book Centre.'} error={errors.reason}>
         {(p) => <Input {...p} value={f.reason} maxLength={200} onChange={(e) => setF({ ...f, reason: e.target.value })} />}
       </Field>

@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { RefundDueTable } from '../components/RefundDue'
 import { Button, Card, Empty, ErrorBox, Field, Input, Loading, Notice, PageHeader, Pill, Select, TextArea, dateText, todayIso, useLoad } from '../components/ui'
 import { get, post } from '../lib/api'
+import { useAuth } from '../lib/auth'
+import { can } from '../lib/permissions'
 
 const CAUSES = [
   ['company_fault', 'Company fault'],
@@ -103,7 +106,13 @@ function CaseCard({ item, customers, products, onChanged }) {
 }
 
 export default function Returns() {
+  const { me } = useAuth()
+  const canRefund = can(me, 'refund.approve')
   const [list, error, reload] = useLoad(() => get('/return-cases/'))
+  const [dashboard, dashError, reloadDashboard] = useLoad(
+    () => (canRefund ? get('/dashboard/') : Promise.resolve(null)),
+    [canRefund],
+  )
   const [customers] = useLoad(() => get('/customers/'))
   const [products] = useLoad(() => get('/products/'))
   const [invoices, invError] = useLoad(() => get('/documents/?type=INV'))
@@ -211,6 +220,21 @@ export default function Returns() {
           <div><Button type="submit" loading={busy} disabled={!canSubmit}>Create return case</Button></div>
         </form>
       </Card>
+
+      {canRefund ? (
+        <Card className="mb-6 grid gap-3">
+          <div>
+            <h2 className="text-[18px]">Refunds due</h2>
+            <p className="m-0 text-sm text-muted">Paid cancelled orders waiting for a refund. The 24-hour deadline starts at cancellation.</p>
+          </div>
+          <ErrorBox error={dashError} onRetry={dashError ? reloadDashboard : undefined} />
+          {!dashboard && !dashError ? <Loading /> : null}
+          {dashboard && !dashboard.refund_due.length ? <Empty title="Nothing to refund">No cancelled paid order is waiting for a refund.</Empty> : null}
+          {dashboard?.refund_due.length ? (
+            <RefundDueTable rows={dashboard.refund_due} canRefund onChanged={reloadDashboard} />
+          ) : null}
+        </Card>
+      ) : null}
 
       {!list && !error ? <Loading /> : null}
       {list && !list.length ? <Empty title="No return cases yet">Create one above when a customer reports a problem within 3 days.</Empty> : null}

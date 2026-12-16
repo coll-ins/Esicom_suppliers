@@ -67,10 +67,10 @@ Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to star
 | 38 | KRA returns pack: Excel/CSV exports | DONE | CSV and XLSX from transaction snapshots; focused tests pass |
 | 39 | Owner dashboard, alerts and operational queues | DONE | `owner_dashboard()` reconciles to ledger; focused tests pass |
 | 40 | Email delivery, domain authentication and templates | DONE (code) | Templates/helpers in `emails.py`; SPF/DKIM verification needs real DNS in staging |
-| 41 | Owner and admin management interface | DONE | Dashboard pages from earlier steps plus new management API endpoints |
+| 41 | Owner and admin management interface | DONE | Dashboard pages plus owner refund dialog, pending approval queue and brand plain-item picker |
 | 42 | Public website, customer portal, staff and delivery interfaces | DONE | Existing public site, portal and role views; new endpoints hide cost/supplier data |
 | 43 | Security and privacy audit | DONE (code checks) | `docs/blueprint/security-audit.md`; live dependency/pen scans pending on staging |
-| 44 | Automated regression, financial reconciliation and performance | DONE | Full backend suite green; dashboard test/lint/build green |
+| 44 | Automated regression, financial reconciliation and performance | DONE | Full backend suite **288 passed**; dashboard 37 tests/lint/build green; frontend build green |
 | 45 | Encrypted backups and disaster-recovery restoration | NOT DONE | Runbook ready (`docs/blueprint/backup-dr-runbook.md`); needs real infrastructure and G-19/G-20 values |
 | 46 | Staging deployment and production-readiness rehearsal | NOT DONE | Runbook ready (`docs/blueprint/deployment-runbook.md`); needs hosting account and domain |
 | 47 | Owner-led user acceptance testing (UAT) | NOT DONE | Scenario checklist ready (`docs/blueprint/uat-go-live-handover.md`); needs owner execution and sign-off |
@@ -378,6 +378,12 @@ Steps 00–04 DONE. All 30 gates closed. All requirements mapped. Next step is 0
 - **Step 44:** full backend suite `pytest -q` — exit 0; **283 passed**, 1 warning in 569.26s (after the deposit mapping and refund audit updates). Dashboard `npm test` — 30 passed; `npm run lint` — clean; `npm run build` — exit 0. Django check clean; `makemigrations --check --dry-run` — `No changes detected`.
 - **Steps 45-50:** runbooks and checklists in `docs/blueprint/backup-dr-runbook.md`, `deployment-runbook.md`, `uat-go-live-handover.md` and `known-limitations.md`. These need the owner, hosting/DNS provider and production data, so they are not claimed as done here.
 
-## Final audit left to the owner
+## Post-Step-44 completion pass — downloads, scheduling and owner UI
 
-ERD: `docs/blueprint/erd.md`. Code-level checks passed (full suite 283 passed, Django check, migration drift check, dashboard tests/lint/build). Steps 45-50 remain NOT DONE until the owner runs the documented backup/restore drill, staging rehearsal, UAT, opening balances, production go-live and handover sign-off.
+- **Status:** DONE for download/scheduling/UI changes; full suite and dashboard checks green.
+- **Commits:** `092cfb7` (report download links and scheduled report/refund emails), `0ae698e` (Emailed column in Reports Archive), plus the autopilot completion commit.
+- **Implementation:** safe report file resolver and `/api/ledger/reports/<id>/download/`; Reports Archive Download link and Emailed column; Africa/Nairobi scheduled reports with owner CSV emails and failure alerts; daily refund-due owner reminders with 24-hour deadline status; owner refund dialog on Dashboard/Returns; owner pending-approval queue on Stock; stock-event kind selector for Take out; branding plain-item picker for start production; updated ERD and full audit.
+- **Checks:** Full backend suite **288 passed, 1 warning, exit 0** (347.03 s). Dashboard `npm run lint` clean, `npm test` 37 passed, `npm run build` exit 0. `python frontend/build.py` exit 0 (`21 HTML pages`). Django check clean; `makemigrations --check --dry-run` — `No changes detected`; Ruff on changed backend files clean; secret pattern scan clean.
+- **Audit:** `docs/blueprint/final-audit.md`.
+- **ERD and flows:** `docs/blueprint/erd.md`.
+- **Remaining owner/live work:** Steps 45–50 remain NOT DONE until the owner runs the backup/restore drill, staging rehearsal, UAT, opening balances, production go-live and handover sign-off. Runbooks and checklists are ready.

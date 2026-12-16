@@ -209,6 +209,90 @@ function MeetingForm({ job, onDone }) {
   )
 }
 
+function ProductionForm({ job, products, onDone }) {
+  const [rows, setRows] = useState([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  const available = (products || []).filter((p) => p.active !== false)
+
+  const updateRow = (index, key, value) => {
+    setRows(rows.map((row, i) => (i === index ? { ...row, [key]: value } : row)))
+  }
+  const addRow = () => setRows([...rows, { product_id: '', qty: '' }])
+  const removeRow = (index) => setRows(rows.filter((_, i) => i !== index))
+
+  const submit = async (e) => {
+    e.preventDefault()
+    setError(null)
+    const items = []
+    for (const row of rows) {
+      if (!row.product_id && !row.qty) continue
+      if (!row.product_id) {
+        setError('Choose a product for each plain item row.')
+        return
+      }
+      const product = available.find((p) => String(p.id) === String(row.product_id))
+      const qty = Number(row.qty)
+      if (!Number.isInteger(qty) || qty <= 0) {
+        setError('Enter a whole quantity for each plain item.')
+        return
+      }
+      if (product && qty > product.on_hand) {
+        setError(`Only ${product.on_hand} ${product.unit} of ${product.name} left in stock.`)
+        return
+      }
+      items.push({ product_id: product.id, qty })
+    }
+    setBusy(true)
+    try {
+      await post(`/branding-jobs/${job.id}/production/`, { items })
+      onDone()
+    } catch (err) {
+      setError(err)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="grid gap-3" onSubmit={submit}>
+      <ErrorBox error={error} />
+      <p className="m-0 text-sm text-muted">Add plain stock items used for this job. They leave stock FIFO and move to WIP. Leave this empty if the job uses no plain stock.</p>
+      {rows.map((row, index) => (
+        <div key={index} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_120px_auto] sm:items-end">
+          <Field label="Plain item">
+            {(p) => (
+              <Select {...p} value={row.product_id} onChange={(e) => updateRow(index, 'product_id', e.target.value)} required>
+                <option value="">Choose a product</option>
+                {available.map((prod) => (
+                  <option key={prod.id} value={prod.id}>{prod.name} ({prod.on_hand} {prod.unit} on hand)</option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="Quantity">
+            {(p) => (
+              <Input
+                {...p}
+                inputMode="numeric"
+                value={row.qty}
+                onChange={(e) => updateRow(index, 'qty', e.target.value.replace(/[^0-9]/g, ''))}
+                required
+              />
+            )}
+          </Field>
+          <Button type="button" variant="secondary" onClick={() => removeRow(index)}>Remove</Button>
+        </div>
+      ))}
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="secondary" onClick={addRow} disabled={!available.length}>Add plain item</Button>
+        <Button type="submit" loading={busy}>Start production</Button>
+      </div>
+      {!available.length ? <p className="m-0 text-sm text-muted">No active products are available. You can still start production with no plain items.</p> : null}
+    </form>
+  )
+}
+
 function CancelForm({ job, onDone }) {
   const [reason, setReason] = useState('')
   const [charged, setCharged] = useState('')
@@ -243,7 +327,7 @@ function CancelForm({ job, onDone }) {
   )
 }
 
-function JobCard({ job, customer, showCosts, onChanged }) {
+function JobCard({ job, customer, products, showCosts, onChanged }) {
   const closed = ['delivered', 'cancelled'].includes(job.internal_status)
   const approved = !!job.approved_design_version
   return (
@@ -290,14 +374,14 @@ function JobCard({ job, customer, showCosts, onChanged }) {
         <div className="grid gap-4 rounded-[var(--radius-control)] border border-line bg-paper p-4">
           <div className="font-bold">Production and costs</div>
           {showCosts ? <CostForm job={job} showCosts={showCosts} onDone={onChanged} /> : null}
-          <div className="flex flex-wrap gap-2">
-            {approved && job.internal_status === 'approved' ? (
-              <Action label="Start production" path={`/branding-jobs/${job.id}/production/`} onDone={onChanged} />
-            ) : null}
-            {job.internal_status === 'in_production' ? (
+          {approved && job.internal_status === 'approved' ? (
+            <ProductionForm job={job} products={products} onDone={onChanged} />
+          ) : null}
+          {job.internal_status === 'in_production' ? (
+            <div className="flex flex-wrap gap-2">
               <Action label="Mark delivered" path={`/branding-jobs/${job.id}/deliver/`} onDone={onChanged} />
-            ) : null}
-          </div>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -327,6 +411,7 @@ export default function Branding() {
   const { me } = useAuth()
   const [list, error, reload] = useLoad(() => get('/branding-jobs/'))
   const [customers, custError] = useLoad(() => get('/customers/'))
+  const [products, prodError] = useLoad(() => get('/products/'))
   const [adding, setAdding] = useState(false)
   const [form, setForm] = useState(EMPTY_JOB)
   const [busy, setBusy] = useState(false)
@@ -369,7 +454,7 @@ export default function Branding() {
       >
         Design versions, approvals, meetings, costs, production and delivery for branded items.
       </PageHeader>
-      <ErrorBox error={error || custError} onRetry={error ? reload : undefined} />
+      <ErrorBox error={error || custError || prodError} onRetry={error ? reload : undefined} />
       {!list && !error ? <Loading /> : null}
       {list && !list.length ? <Empty title="No branding jobs yet">Create one when a customer asks for printed or branded items.</Empty> : null}
       <div className="grid gap-4">
@@ -378,6 +463,7 @@ export default function Branding() {
             key={job.id}
             job={job}
             customer={(customers || []).find((c) => c.id === job.customer)}
+            products={products || []}
             showCosts={showCosts}
             onChanged={reload}
           />

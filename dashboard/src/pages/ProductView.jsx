@@ -90,7 +90,18 @@ export default function ProductView() {
           <Button variant={p.active ? 'danger' : 'secondary'} onClick={toggleActive}>{p.active ? 'Hide product' : 'Restore product'}</Button>
         </Card>
       </div>
-      {move ? <MoveDialog product={p} kind={move} onClose={() => setMove(null)} onDone={() => { setMove(null); reload() }} /> : null}
+      {move ? (
+        <MoveDialog
+          product={p}
+          kind={move}
+          onClose={() => setMove(null)}
+          onDone={(r) => {
+            setMove(null)
+            setNotice(r?.status === 'pending' ? 'Stock event sent for owner approval.' : r?.status === 'posted' ? 'Stock event posted.' : '')
+            reload()
+          }}
+        />
+      ) : null}
       {selling ? (
         <QuickSaleDialog
           product={p}

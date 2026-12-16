@@ -458,6 +458,7 @@ def owner_dashboard(day=None) -> dict:
             "order_number": c.order.number,
             "amount": c.order.paid_now,
             "cancelled_at": c.cancelled_at,
+            "due_by": c.cancelled_at + timedelta(hours=24),
         }
         for c in OrderCancellation.objects.filter(
             refund_status=OrderCancellation.RefundStatus.PENDING

@@ -13,8 +13,9 @@
 `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`, `ESICOM_ENV=production`, `DATABASE_URL`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `DJANGO_MEDIA_ROOT`, email provider settings (`DJANGO_EMAIL_BACKEND`, `EMAIL_HOST*`, `DEFAULT_FROM_EMAIL`, `ESICOM_ENQUIRY_EMAIL`, or Gmail OAuth / Brevo keys), `REDIS_URL` if caching is configured. Keep values in the secret manager.
 
 ## Scheduled jobs
-- Daily jobs (`ledger.jobs.run_daily_jobs`) handle reminders and maintenance; confirm the scheduler timezone is Africa/Nairobi and job logs show success.
-- Weekly/monthly report generation can be scheduled with `ledger.reports.generate_weekly_report` / `generate_monthly_report`.
+- The application runs daily reminders, scheduled reports and refund-due reminders after API requests through `DailyJobsMiddleware`. Keep the 10-minute ping workflow active, or call `python manage.py run_daily_jobs` from an external scheduler.
+- Report times use Africa/Nairobi: daily at 20:00, weekly on Sunday at 20:00 for the completed Sunday-Saturday week, and monthly on the 1st at 08:00 for the previous month. Confirm job logs show success and the owner receives weekly/monthly emails.
+- The monthly report locks that accounting month. Check the report archive and `ReportRun.emailed_at` after the first scheduled run.
 
 ## Smoke test list
 - Health endpoint/load, login as owner, role checks, POS sale, payment and receipt, stock FIFO consumption, return inspection, branding job flow, report generation, KRA export, backup check.

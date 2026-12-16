@@ -3020,6 +3020,7 @@ def reports_list(request):
                 "kind": r.kind,
                 "period": r.period,
                 "file_path": r.file_path,
+                "download_url": f"/api/ledger/reports/{r.pk}/download/",
                 "generated_at": r.generated_at,
                 "emailed_at": r.emailed_at,
                 "corrected_of": r.corrected_of_id,

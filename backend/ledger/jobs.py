@@ -11,7 +11,8 @@ import hashlib
 import logging
 import threading
 import time as _time
-from datetime import datetime, time as dt_time, timedelta
+from datetime import datetime, timedelta
+from datetime import time as dt_time
 
 from django.core.cache import cache
 from django.db import IntegrityError, transaction

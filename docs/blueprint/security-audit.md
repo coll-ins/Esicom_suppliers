@@ -21,6 +21,17 @@
 - **Error handling**: `handles_errors` returns plain messages without stack traces; settings set `DEBUG` off outside test/development.
 - **Financial writes**: expenses, deposits, refunds and job costs post through the central journal service in the same transaction as the source record.
 
+## Completion-pass checks (report downloads, scheduling and owner UI)
+| Check | Result |
+| --- | --- |
+| Full backend regression | **288 passed, 1 warning, exit 0** (347.03 s) |
+| Report download path safety | Missing files and paths outside `MEDIA_ROOT/reports` return 404; tests cover permission denial |
+| Owner-only actions | Refund dialog uses `refund.approve`; approval queue uses `stock.event.approve`; staff still denied by API tests |
+| Secret pattern scan | No credential assignments in tracked source |
+| Changed backend lint | Ruff clean on changed files |
+| Dashboard | ESLint clean, 37 tests passed, production build exit 0 |
+| Public website | `python frontend/build.py` exit 0, 21 pages |
+
 ## Items that need the live environment (owner / operations)
 - Dependency vulnerability scan against the locked production image (`pip-audit` / image scanner) and secret scan of build logs.
 - HTTPS, secure cookies, CORS/CSRF production headers, rate-limit tuning behind the real reverse proxy.

@@ -189,7 +189,9 @@ def test_dashboard_and_report_api_for_owner(owner, staff):
         content_type="application/json",
     )
     assert created.status_code == 201, created.content
-    assert owner_client.get("/api/ledger/reports/").status_code == 200
+    assert created.json()["download_url"] == f"/api/ledger/reports/{created.json()['id']}/download/"
+    listed = owner_client.get("/api/ledger/reports/")
+    assert listed.status_code == 200 and listed.json()[0]["download_url"] == created.json()["download_url"]
     csv_resp = owner_client.get(f"/api/ledger/kra/sales/?from={today}&to={today}&format=csv")
     assert csv_resp.status_code == 200 and b"invoice_number" in csv_resp.content
     xlsx_resp = owner_client.get(f"/api/ledger/kra/sales/?from={today}&to={today}&format=xlsx")

@@ -7,7 +7,7 @@ from django.core import mail
 from django.core.cache import cache
 from django.utils import timezone
 
-from ledger import jobs, services
+from ledger import jobs, reports, services
 from ledger.blueprint_models import AccountingPeriod, OrderCancellation, ReportRun
 from ledger.models import Role
 
@@ -108,6 +108,9 @@ def test_refund_due_reminders_alert_owner_once_per_day_until_paid(
     services.cancel_order(owner, order, reason="Customer cancelled")
     cancellation = OrderCancellation.objects.get(order=order)
     assert cancellation.refund_status == OrderCancellation.RefundStatus.PENDING
+    due = reports.owner_dashboard()["refund_due"][0]
+    assert due["id"] == cancellation.pk
+    assert due["due_by"] == cancellation.cancelled_at + timedelta(hours=24)
     now = timezone.now()
 
     def no_reports(now=None):

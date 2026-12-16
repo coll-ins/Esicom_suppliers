@@ -1,14 +1,81 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { MoveDialog, ProductFields, QuickSaleDialog, emptyProduct, productBody, productErrors } from '../components/StockForms'
-import { Button, ButtonLink, Choice, Dialog, Empty, ErrorBox, Field, Input, Loading, Notice, PageHeader, Pill, useLoad } from '../components/ui'
+import { Button, ButtonLink, Choice, Dialog, Empty, ErrorBox, Field, Input, Loading, Notice, PageHeader, Pill, Table, useLoad } from '../components/ui'
 import { get, patch, post } from '../lib/api'
 import { useAuth } from '../lib/auth'
+import { can } from '../lib/permissions'
 import { kes } from '../lib/money'
+
+function ApprovalQueue({ onChanged }) {
+  const [list, error, reload] = useLoad(() => get('/approvals/?status=pending'))
+  const [reasons, setReasons] = useState({})
+  const [busy, setBusy] = useState(null)
+  const [actionError, setActionError] = useState(null)
+  const [notice, setNotice] = useState('')
+
+  const decide = async (approval, decision) => {
+    setBusy(`${approval.id}:${decision}`)
+    setActionError(null)
+    setNotice('')
+    try {
+      await post(`/approvals/${approval.id}/decide/`, { decision, reason: reasons[approval.id] || '' })
+      setNotice(decision === 'approve' ? 'Stock event approved and posted.' : 'Stock event rejected.')
+      reload()
+      onChanged?.()
+    } catch (err) {
+      setActionError(err)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <Card className="mb-6 grid gap-3">
+      <div>
+        <h2 className="text-[18px]">Pending approvals</h2>
+        <p className="m-0 text-sm text-muted">Staff stock events wait here. Stock and books change only when you approve.</p>
+      </div>
+      <ErrorBox error={error || actionError} onRetry={error ? reload : undefined} />
+      {notice ? <Notice>{notice}</Notice> : null}
+      {!list && !error ? <Loading /> : null}
+      {list && !list.length ? <p className="m-0 text-muted">No stock events waiting for approval.</p> : null}
+      {list?.length ? (
+        <Table head={['Product', 'Event', { label: 'Qty', right: true }, 'Requested by', 'Note', 'Reason', { label: '', right: true }]}>
+          {list.map((a) => (
+            <tr key={a.id}>
+              <td className="font-bold">{a.payload?.product || `Stock event #${a.source_id}`}</td>
+              <td>{a.payload?.kind_label || a.payload?.kind || a.type}</td>
+              <td className="text-right font-bold tnum">{a.payload?.quantity ?? ''}</td>
+              <td className="text-sm text-muted">{a.requested_by || 'Unknown'}</td>
+              <td className="text-sm">{a.payload?.note || a.reason || ''}</td>
+              <td>
+                <Input
+                  aria-label={`Decision reason for ${a.payload?.product || 'stock event'}`}
+                  value={reasons[a.id] || ''}
+                  onChange={(e) => setReasons({ ...reasons, [a.id]: e.target.value })}
+                  maxLength={300}
+                  placeholder="Optional"
+                />
+              </td>
+              <td>
+                <div className="flex justify-end gap-2">
+                  <Button variant="secondary" loading={busy === `${a.id}:reject`} disabled={!!busy && busy !== `${a.id}:reject`} onClick={() => decide(a, 'reject')}>Reject</Button>
+                  <Button loading={busy === `${a.id}:approve`} disabled={!!busy && busy !== `${a.id}:approve`} onClick={() => decide(a, 'approve')}>Approve</Button>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </Table>
+      ) : null}
+    </Card>
+  )
+}
 
 export default function Stock() {
   const { me } = useAuth()
   const navigate = useNavigate()
+  const canApprove = can(me, 'stock.event.approve')
   const [list, error, reload] = useLoad(() => get('/products/'))
   const [q, setQ] = useState('')
   const [show, setShow] = useState('all')
@@ -47,6 +114,7 @@ export default function Stock() {
       <PageHeader title="Stock" actions={<><ButtonLink to="/buy-list">Buy list</ButtonLink><Button onClick={() => { setF(emptyProduct); setErrors({}); setAdding(true) }}>Add product</Button></>}>
         Stock on hand is the sum of everything received, sold and taken out. It is never typed over.
       </PageHeader>
+      {canApprove ? <ApprovalQueue onChanged={reload} /> : null}
       <div className="mb-5 grid gap-3 sm:grid-cols-[minmax(0,320px)_minmax(0,420px)] sm:items-end">
         <Field label="Search">{(p) => <Input {...p} type="search" value={q} onChange={(e) => setQ(e.target.value)} />}</Field>
         <Choice label="Show" value={show} onChange={setShow} options={[{ value: 'all', label: 'All' }, { value: 'reorder', label: 'Low' }, { value: 'out', label: 'Out' }]} />
@@ -84,7 +152,18 @@ export default function Stock() {
 
       <HiddenProducts onRestored={reload} />
 
-      {move ? <MoveDialog product={move.product} kind={move.kind} onClose={() => setMove(null)} onDone={() => { setMove(null); reload() }} /> : null}
+      {move ? (
+        <MoveDialog
+          product={move.product}
+          kind={move.kind}
+          onClose={() => setMove(null)}
+          onDone={(r) => {
+            setMove(null)
+            setNotice(r?.status === 'pending' ? 'Stock event sent for owner approval.' : r?.status === 'posted' ? 'Stock event posted.' : '')
+            reload()
+          }}
+        />
+      ) : null}
       {selling ? (
         <QuickSaleDialog
           product={selling}

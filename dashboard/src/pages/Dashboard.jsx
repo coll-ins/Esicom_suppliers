@@ -1,6 +1,9 @@
 import { Link } from 'react-router-dom'
+import { RefundDueTable } from '../components/RefundDue'
 import { Card, Empty, ErrorBox, Loading, PageHeader, Table, dateText, useLoad } from '../components/ui'
 import { get } from '../lib/api'
+import { useAuth } from '../lib/auth'
+import { can } from '../lib/permissions'
 import { kes } from '../lib/money'
 
 const METHOD = { mpesa: 'M-Pesa', cash: 'Cash', bank: 'Bank' }
@@ -34,7 +37,9 @@ function Queue({ label, count, to, detail }) {
 }
 
 export default function Dashboard() {
+  const { me } = useAuth()
   const [d, error, reload] = useLoad(() => get('/dashboard/'))
+  const canRefund = can(me, 'refund.approve')
   return (
     <>
       <PageHeader title="Dashboard">Owner view: money, stock and work queues from the ledger.</PageHeader>
@@ -111,15 +116,7 @@ export default function Dashboard() {
             <div className="grid content-start gap-2">
               <h2 className="text-[18px]">Refunds due</h2>
               {d.refund_due.length ? (
-                <Table head={['Order', { label: 'Cancelled', right: false }, { label: 'Amount', right: true }]}>
-                  {d.refund_due.map((r) => (
-                    <tr key={r.id}>
-                      <td className="font-bold">{r.order_number}</td>
-                      <td>{dateText(r.cancelled_at)}</td>
-                      <td className="text-right font-bold tnum">{kes(r.amount)}</td>
-                    </tr>
-                  ))}
-                </Table>
+                <RefundDueTable rows={d.refund_due} canRefund={canRefund} onChanged={reload} />
               ) : <Empty title="Nothing to refund">No cancelled paid order is waiting for a refund.</Empty>}
               <p className="m-0 text-sm text-muted">Refund write-offs recorded so far: {kes(d.return_writeoffs)}.</p>
             </div>
