@@ -269,6 +269,7 @@ def _new_document(
                 qty=it.qty,
                 unit_price=it.unit_price,
                 vat_exempt=it.vat_exempt,
+                apply_vat=not it.vat_exempt,
                 amount=amount,
                 vat=line_vat,
                 restock=it.restock,
@@ -793,6 +794,7 @@ def record_sale(
             qty=it.qty,
             unit_price=it.unit_price,
             vat_exempt=it.vat_exempt,
+            apply_vat=not it.vat_exempt,
             unit_cost=it.product.cost_price if it.product else None,
             created_by=user,
         )

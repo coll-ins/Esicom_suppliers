@@ -49,7 +49,7 @@ Status values: DONE, NOT DONE, NOT STARTED. The blueprint allows no step to star
 | 20 | Customer tabs and one-open-tab rule | DONE | Commit pending; focused tests pass |
 | 21 | Invoices, discounts, delivery lines and due dates | DONE | Commit pending; focused tests pass |
 | 22 | Manual payments, allocations and receipts | DONE | Commit pending; focused tests pass |
-| 23 | VAT line calculation, settings and tax snapshots | NOT STARTED | Blocked: Step 03; G-02, G-07 |
+| 23 | VAT line calculation, settings and tax snapshots | DONE | Commit pending; focused tests pass |
 | 24 | Customer portal account and catalogue visibility | NOT STARTED | Blocked: Step 03; G-01, G-12, G-21, G-30 |
 | 25 | Portal order placement and confirmation | NOT STARTED | Blocked: Step 03; G-01, G-06, G-11, G-12, G-16 |
 | 26 | Delivery planning, assignment and status transitions | NOT STARTED | Blocked: Step 03; G-05, G-11, G-15 |
