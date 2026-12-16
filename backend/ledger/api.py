@@ -2431,3 +2431,67 @@ def supplier_detail(request, pk):
         "purchase_count": len(purchases) if not hasattr(purchases, "count") else purchases.count(),
         "total_purchased": total,
     })
+
+
+@ledger_view(["GET", "POST"], perm="supplier.view")
+def purchases(request):
+    if request.method == "POST":
+        if not is_admin_or_owner(request.user):
+            raise ValueError("Only the owner or admin can record purchases.")
+        data = body(request)
+        from .blueprint_models import Supplier
+        supplier = Supplier.objects.get(pk=int(data["supplier"]))
+        payment_method = data.get("payment_method", "cash")
+        reference = clean_text(data.get("reference", ""), "Reference", max_len=60)
+        occurred_at = parse_date(data.get("occurred_at"), "Occurred at", required=True)
+        from django.utils import timezone as _tz
+        if occurred_at is None:
+            occurred_at = _tz.now()
+        else:
+            # combine date with current time
+            import datetime as _dt
+            occurred_at = _tz.make_aware(_dt.datetime.combine(occurred_at, _dt.time.min))
+        lines_raw = data.get("lines") or []
+        lines = []
+        for ln in lines_raw:
+            from .models import Product
+            lines.append({
+                "product": Product.objects.get(pk=int(ln["product"])),
+                "quantity": int(ln["quantity"]),
+                "unit_cost": int(ln["unit_cost"]),
+                "vat_amount": int(ln.get("vat_amount", 0)),
+            })
+        vat_amount = int(data.get("vat_amount", 0))
+
+        def make():
+            p = services.create_purchase(
+                request.user, supplier, payment_method, reference, occurred_at, lines, vat_amount
+            )
+            return {
+                "id": p.pk,
+                "number": p.number,
+                "supplier": p.supplier_id,
+                "payment_method": p.payment_method,
+                "reference": p.reference,
+                "vat_amount": p.vat_amount,
+                "total": p.total,
+                "occurred_at": p.occurred_at,
+            }
+
+        return once(request, make)
+    qs = __import__("ledger.blueprint_models", fromlist=["Purchase"]).Purchase.objects.all()
+    return Response([
+        {
+            "id": p.pk,
+            "number": p.number,
+            "supplier": p.supplier_id,
+            "supplier_name": p.supplier.name,
+            "payment_method": p.payment_method,
+            "reference": p.reference,
+            "vat_amount": p.vat_amount,
+            "total": p.total,
+            "occurred_at": p.occurred_at,
+            "line_count": p.lines.count(),
+        }
+        for p in qs[:200]
+    ])

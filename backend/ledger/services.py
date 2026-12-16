@@ -1160,3 +1160,108 @@ change_price = change_product_price
 update_product_price = change_product_price
 set_product_price = change_product_price
 set_price = change_product_price
+
+
+@transaction.atomic
+def create_purchase(user, supplier, payment_method, reference, occurred_at, lines, vat_amount=0):
+    """Create a paid purchase, its lines, stock layers and journal atomically.
+
+    lines: list of dicts with keys product, quantity, unit_cost, vat_amount (optional).
+    VAT is stored on the purchase/lines but not posted to a recoverable input-VAT account
+    (G-02 closed: no extra accounts).
+    """
+    from .blueprint_models import Purchase, PurchaseLine, StockLayer
+    from .models import Product
+
+    if payment_method not in ("cash", "mpesa", "bank"):
+        raise LedgerError("Payment method must be cash, M-Pesa or bank.")
+    if not lines:
+        raise LedgerError("A purchase needs at least one line.")
+    products = []
+    for ln in lines:
+        p = ln["product"]
+        if isinstance(p, int):
+            p = Product.objects.get(pk=p)
+        qty = int(ln["quantity"])
+        cost = int(ln["unit_cost"])
+        if qty <= 0:
+            raise LedgerError("Quantity must be greater than zero.")
+        if cost < 0:
+            raise LedgerError("Unit cost cannot be negative.")
+        products.append((p, qty, cost, int(ln.get("vat_amount", 0))))
+    _lock_products([p.pk for p, *_ in products])
+
+    # purchase number
+    from django.utils import timezone as _tz
+    year = (occurred_at or _tz.now()).year
+    prefix = f"ESI-PUR-{year}-"
+    seq = Purchase.objects.filter(number__startswith=prefix).count() + 1
+    number = f"{prefix}{seq:04d}"
+    while Purchase.objects.filter(number=number).exists():
+        seq += 1
+        number = f"{prefix}{seq:04d}"
+
+    total = 0
+    line_vat_total = 0
+    for p, qty, cost, lvat in products:
+        total += qty * cost + lvat
+        line_vat_total += lvat
+    if vat_amount:
+        total += 0  # vat_amount stored separately on purchase; lines carry their own
+    purchase_vat = int(vat_amount or line_vat_total)
+
+    purchase = Purchase.objects.create(
+        number=number,
+        supplier=supplier,
+        payment_method=payment_method,
+        reference=reference or "",
+        vat_amount=purchase_vat,
+        total=total,
+        occurred_at=occurred_at,
+        created_by=user,
+    )
+    for p, qty, cost, lvat in products:
+        PurchaseLine.objects.create(
+            purchase=purchase,
+            product=p,
+            quantity=qty,
+            unit_cost=cost,
+            vat_amount=lvat,
+            line_total=qty * cost + lvat,
+        )
+        StockLayer.objects.create(
+            product=p,
+            quantity_received=qty,
+            quantity_remaining=qty,
+            unit_cost=cost,
+            supplier=supplier,
+            source_type="purchase",
+            source_id=purchase.number,
+            received_at=occurred_at,
+        )
+        from .models import StockMovement
+        StockMovement.objects.create(
+            product=p,
+            kind=StockMovement.Kind.RECEIVE,
+            qty=qty,
+            unit_cost=cost,
+            note=f"Purchase {purchase.number}",
+            created_by=user,
+        )
+
+    # journal: debit Inventory, credit payment account
+    payment_account_code = {"cash": "1000", "mpesa": "1010", "bank": "1020"}[payment_method]
+    from .blueprint_models import Account
+    inv_acc = Account.objects.get(code="1200")
+    pay_acc = Account.objects.get(code=payment_account_code)
+    lines_j = [(inv_acc, total, 0), (pay_acc, 0, total)]
+    post_journal(
+        user,
+        source_type="purchase",
+        source_id=purchase.number,
+        effective_date=occurred_at.date() if hasattr(occurred_at, "date") else occurred_at,
+        idempotency_key=f"purchase:{purchase.number}",
+        lines=lines_j,
+    )
+    audit(user, "create", "purchase", purchase.pk, f"Created purchase {purchase.number}")
+    return purchase
