@@ -31,9 +31,10 @@ function Money({ range }) {
         <TotalsRows rows={[
           ...Object.entries(d.by_method).map(([m, v]) => [METHOD[m] || m, v]),
           ['Refunds paid out', d.refunds_out],
+          ['Voided payments', d.voided_payments],
           d.stock_bought !== undefined && ['Stock bought (cost)', d.stock_bought],
         ]} />
-        <Band label="Money in, after refunds" amount={d.money_in - d.refunds_out} />
+        <Band label="Money net of refunds and voids" amount={d.money_net} />
       </Card>
     </div>
   )
@@ -73,13 +74,22 @@ function Sales({ range }) {
   if (!d) return <Loading />
   return (
     <div className="grid gap-6">
-      <Band label="Invoiced in these dates (incl. VAT)" amount={d.total} />
+      <Card className="grid gap-3">
+        <TotalsRows rows={[
+          ['Gross invoices', d.gross_invoiced],
+          ['Credit notes', d.credits_issued],
+          ['Voided invoices', d.voided_invoices],
+          ['Voided credit notes', d.voided_credit_notes],
+        ]} />
+        <Band label="Net invoiced activity (incl. VAT)" amount={d.total} />
+        <p className="m-0 text-sm text-muted">{d.note}</p>
+      </Card>
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="grid gap-2">
           <h2 className="text-[18px]">By customer</h2>
-          <Table head={['Customer', { label: 'Invoices', right: true }, { label: 'Total', right: true }]}>
+          <Table head={['Customer', { label: 'Invoices', right: true }, { label: 'Credits', right: true }, { label: 'Net total', right: true }]}>
             {d.by_customer.map((r) => (
-              <tr key={r.id}><td><Link to={`/customers/${r.id}`} className="text-navy underline">{r.name}</Link></td><td className="text-right tnum">{r.count}</td><td className="text-right font-bold tnum">{num(r.total)}</td></tr>
+              <tr key={r.id}><td><Link to={`/customers/${r.id}`} className="text-navy underline">{r.name}</Link></td><td className="text-right tnum">{num(r.invoice_count)}</td><td className="text-right tnum">{num(r.credit_note_count)}</td><td className="text-right font-bold tnum">{num(r.total)}</td></tr>
             ))}
           </Table>
         </div>

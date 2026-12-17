@@ -338,7 +338,7 @@ class DocumentLine(ProtectedModel):
 
 
 class Payment(ProtectedModel):
-    ALLOWED_UPDATE_FIELDS = frozenset({"void", "void_reason", "refunded", "refund_note"})
+    ALLOWED_UPDATE_FIELDS = frozenset({"void", "void_reason", "voided_at", "refunded", "refund_note"})
 
     class Method(models.TextChoices):
         MPESA = "mpesa", "M-Pesa"
@@ -358,6 +358,7 @@ class Payment(ProtectedModel):
     source_document = models.ForeignKey(Document, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     void = models.BooleanField(default=False)
     void_reason = models.CharField(max_length=200, blank=True)
+    voided_at = models.DateTimeField(null=True, blank=True, db_index=True)
     created_by = models.ForeignKey(USER, null=True, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
 

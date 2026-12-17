@@ -2250,9 +2250,9 @@ def void_payment(user, payment, reason: str) -> None:
     if payment.method == Payment.Method.CREDIT_NOTE:
         raise LedgerError("Void the credit note instead; this money came from it.")
     payment.allocations.all().delete()
-    payment.void, payment.void_reason = True, reason
-    payment.save(update_fields=["void", "void_reason"])
     now = timezone.now()
+    payment.void, payment.void_reason, payment.voided_at = True, reason, now
+    payment.save(update_fields=["void", "void_reason", "voided_at"])
     Document.objects.filter(payment=payment, void=False).update(
         void=True,
         void_reason=f"Payment voided: {reason}"[:200],

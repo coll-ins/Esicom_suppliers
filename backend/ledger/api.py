@@ -17,7 +17,7 @@ from django.core.exceptions import ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Q, Sum
 from django.db.models.functions import Coalesce
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
@@ -1848,7 +1848,8 @@ def home(request):
 @ledger_view(["GET"], perm="report.view")
 def report_money(request):
     start, end = period(request)
-    pays = Payment.objects.filter(void=False, received_on__range=(start, end)).exclude(
+    pays = Payment.objects.filter(received_on__range=(start, end)).exclude(method=Payment.Method.CREDIT_NOTE)
+    voids = Payment.objects.filter(void=True, voided_at__date__range=(start, end)).exclude(
         method=Payment.Method.CREDIT_NOTE
     )
     from .models import Refund
@@ -1859,12 +1860,19 @@ def report_money(request):
         by_day[str(row["received_on"])] = {"in": row["s"], "out": 0}
     for row in refunds.values("on").annotate(s=Sum("amount")):
         by_day.setdefault(str(row["on"]), {"in": 0, "out": 0})["out"] += row["s"]
+    for row in voids.values("voided_at__date").annotate(s=Sum("amount")):
+        by_day.setdefault(str(row["voided_at__date"]), {"in": 0, "out": 0})["out"] += row["s"]
+    money_in = pays.aggregate(s=Coalesce(Sum("amount"), 0))["s"]
+    refunds_out = refunds.aggregate(s=Coalesce(Sum("amount"), 0))["s"]
+    voided_payments = voids.aggregate(s=Coalesce(Sum("amount"), 0))["s"]
     data = {
         "from": start,
         "to": end,
-        "money_in": pays.aggregate(s=Coalesce(Sum("amount"), 0))["s"],
+        "money_in": money_in,
         "by_method": {r["method"]: r["s"] for r in pays.values("method").annotate(s=Sum("amount"))},
-        "refunds_out": refunds.aggregate(s=Coalesce(Sum("amount"), 0))["s"],
+        "refunds_out": refunds_out,
+        "voided_payments": voided_payments,
+        "money_net": money_in - refunds_out - voided_payments,
         "by_day": [{"day": k, **v} for k, v in sorted(by_day.items())],
     }
     if is_owner(request.user):
@@ -1906,28 +1914,68 @@ def _billed_lines(start, end):
 @ledger_view(["GET"], perm="report.view")
 def report_sales(request):
     start, end = period(request)
-    invs = Document.objects.filter(doc_type=DocType.INVOICE, void=False, issued_on__range=(start, end))
-    by_customer = list(
-        invs.values("customer_id", "customer__name")
-        .annotate(total=Sum("total"), count=Count("id"))
-        .order_by("-total")[:100]
+    invoices = list(
+        Document.objects.filter(doc_type=DocType.INVOICE, issued_on__range=(start, end)).select_related("customer")
     )
+    credits = list(
+        Document.objects.filter(doc_type=DocType.CREDIT_NOTE, issued_on__range=(start, end)).select_related("customer")
+    )
+    voids = list(
+        Document.objects.filter(
+            doc_type__in=[DocType.INVOICE, DocType.CREDIT_NOTE],
+            void=True,
+            voided_at__date__range=(start, end),
+        ).select_related("customer")
+    )
+    events = [(doc, 1) for doc in invoices] + [(doc, -1) for doc in credits]
+    events.extend((doc, -1 if doc.doc_type == DocType.INVOICE else 1) for doc in voids)
+    customer_rows = {}
     by_product = {}
-    for sl in _billed_lines(start, end).select_related("product"):
-        key = sl.product.name if sl.product_id else "Custom jobs and services"
-        row = by_product.setdefault(key, {"name": key, "qty": 0, "sales": 0})
-        row["qty"] += sl.qty
-        row["sales"] += sl.qty * sl.unit_price
+    gross_invoiced = credit_total = voided_invoice_total = voided_credit_total = 0
+    for doc, sign in events:
+        row = customer_rows.setdefault(
+            doc.customer_id,
+            {
+                "id": doc.customer_id,
+                "name": doc.customer.name,
+                "total": 0,
+                "invoice_count": 0,
+                "credit_note_count": 0,
+            },
+        )
+        row["total"] += sign * doc.total
+        if sign == 1 and doc.doc_type == DocType.INVOICE:
+            gross_invoiced += doc.total
+            if not doc.void:
+                row["invoice_count"] += 1
+        elif sign == -1 and doc.doc_type == DocType.CREDIT_NOTE:
+            credit_total += doc.total
+            if not doc.void:
+                row["credit_note_count"] += 1
+        elif sign == -1 and doc.doc_type == DocType.INVOICE:
+            voided_invoice_total += doc.total
+        elif sign == 1 and doc.doc_type == DocType.CREDIT_NOTE:
+            voided_credit_total += doc.total
+        for line in doc.lines.select_related("product"):
+            key = line.product.name if line.product_id else "Custom jobs and services"
+            product_row = by_product.setdefault(key, {"name": key, "qty": 0, "sales": 0})
+            product_row["sales"] += sign * line.amount
+            product_row["qty"] += sign * line.qty
     return Response(
         {
             "from": start,
             "to": end,
-            "total": invs.aggregate(s=Coalesce(Sum("total"), 0))["s"],
-            "by_customer": [
-                {"id": r["customer_id"], "name": r["customer__name"], "total": r["total"], "count": r["count"]}
-                for r in by_customer
-            ],
+            "gross_invoiced": gross_invoiced,
+            "credits_issued": credit_total,
+            "voided_invoices": voided_invoice_total,
+            "voided_credit_notes": voided_credit_total,
+            "total": gross_invoiced - credit_total - voided_invoice_total + voided_credit_total,
+            "by_customer": sorted(customer_rows.values(), key=lambda row: -row["total"])[:100],
             "by_product": sorted(by_product.values(), key=lambda r: -r["sales"]),
+            "note": (
+                "Invoice and credit-note activity is grouped by issue date; voids are reversed on the date they "
+                "were voided. All amounts include VAT."
+            ),
         }
     )
 
