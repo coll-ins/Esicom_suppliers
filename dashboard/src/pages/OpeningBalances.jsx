@@ -133,7 +133,7 @@ function OpeningBalanceForm({ data, reload }) {
       <section className="grid gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="m-0 text-[17px]">Stock on the shelf</h3>
-          {!posted ? <Button type="button" variant="secondary" onClick={() => addRow('stock', newStockRow())}>Add stock item</Button> : null}
+          {!posted ? <Button type="button" variant="secondary" onClick={() => addRow('stock', newStockRow)}>Add stock item</Button> : null}
         </div>
         <p className="m-0 text-sm text-muted">
           Add products in Stock first with starting stock 0. Use the physical count quantity and FIFO unit cost here.
@@ -189,7 +189,7 @@ function OpeningBalanceForm({ data, reload }) {
       <section className="grid gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="m-0 text-[17px]">Unpaid customer invoices (receivables)</h3>
-          {!posted ? <Button type="button" variant="secondary" onClick={() => addRow('receivables', newReceivableRow())}>Add customer balance</Button> : null}
+          {!posted ? <Button type="button" variant="secondary" onClick={() => addRow('receivables', newReceivableRow)}>Add customer balance</Button> : null}
         </div>
         {options.customers.length === 0 ? <BlankRows>No active customers yet. Add customers first if customers owe money.</BlankRows> : null}
         {(figures.receivables || []).map((row, i) => (
@@ -217,10 +217,10 @@ function OpeningBalanceForm({ data, reload }) {
         <section key={key} className="grid gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="m-0 text-[17px]">{title}</h3>
-            {!posted ? <Button type="button" variant="secondary" onClick={() => addRow(key, newAccountRow())}>Add line</Button> : null}
+            {!posted ? <Button type="button" variant="secondary" onClick={() => addRow(key, newAccountRow)}>Add line</Button> : null}
           </div>
           {(figures[key] || []).map((row, i) => (
-            <div key={i} className="grid gap-2 rounded-[var(--radius-control)] border border-line p-3 sm:grid-cols-[150px_minmax(0,1fr)_140px_auto] sm:items-end">
+            <div key={i} className="grid gap-2 rounded-[var(--radius-control)] border border-line p-3 sm:grid-cols-[230px_minmax(0,1fr)_140px_auto] sm:items-end">
               <Field label="Account">
                 {(p) => (
                   <Select {...p} value={row.account_code} disabled={posted} onChange={(e) => changeRow(key, i, 'account_code', e.target.value)}>
@@ -261,15 +261,15 @@ function OpeningBalanceForm({ data, reload }) {
             <div>Opening balance equity: <strong>KES {money(shown.equity_amount)}</strong></div>
           </div>
           <div className="overflow-x-auto rounded-[var(--radius-card)] border border-line">
-            <table className="w-full min-w-[460px] border-collapse text-left text-[15px]">
+            <table className="w-full border-collapse text-left text-[14px] sm:text-[15px]">
               <thead>
                 <tr className="bg-navy text-white">
-                  <th className="px-3 py-2.5">Account</th>
-                  <th className="px-3 py-2.5 text-right">Debit (KES)</th>
-                  <th className="px-3 py-2.5 text-right">Credit (KES)</th>
+                  <th className="px-2 py-2.5 sm:px-3">Account</th>
+                  <th className="px-2 py-2.5 text-right sm:px-3">Debit (KES)</th>
+                  <th className="px-2 py-2.5 text-right sm:px-3">Credit (KES)</th>
                 </tr>
               </thead>
-              <tbody className="[&_td]:border-b [&_td]:border-line [&_td]:px-3 [&_td]:py-2.5 [&_tr:last-child_td]:border-b-0">
+              <tbody className="[&_td]:border-b [&_td]:border-line [&_td]:px-2 [&_td]:py-2.5 sm:[&_td]:px-3 [&_tr:last-child_td]:border-b-0">
                 {shown.lines.map((line) => (
                   <tr key={line.account_code}>
                     <td>{line.account_code} {line.account_name}</td>
