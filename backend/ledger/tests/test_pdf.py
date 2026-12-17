@@ -3,11 +3,13 @@ from io import BytesIO
 
 from pypdf import PdfReader
 
+from ledger.models import TaxTreatment
 from ledger.pdf import (
     BillTo,
     Business,
     DocLine,
     DocumentView,
+    build_context,
     render_document_html,
     render_document_pdf,
 )
@@ -37,7 +39,7 @@ def test_no_vat_row_and_no_blank_settings_printed():
         "ESI-INV-2026-0002",
         date(2026, 11, 11),
         BillTo("X"),
-        [DocLine("Exercise books", 50, 45, vat_exempt=True)],
+        [DocLine("Exercise books", 50, 45, tax_treatment=TaxTreatment.EXEMPT)],
     )
     html = render_document_html(v)
     assert "VAT (16%)" not in html
@@ -73,3 +75,21 @@ def test_receipt_shows_paid_mark_and_partial_amount():
 def test_void_mark():
     v = DocumentView("INV", "ESI-INV-2026-0004", date(2026, 11, 11), BillTo("X"), LINES, void=True)
     assert "VOID" in _text(render_document_pdf(v))
+
+
+def test_saved_document_totals_are_not_recalculated_for_a_reprint():
+    v = DocumentView(
+        "INV",
+        "ESI-INV-2026-0005",
+        date(2026, 11, 11),
+        BillTo("X"),
+        [DocLine("Saved line", 1, 1000, tax_treatment=TaxTreatment.STANDARD_RATED, tax_rate=16, amount=1000, vat=125)],
+        vat_percent=16,
+        subtotal=1000,
+        vat=125,
+        total=1125,
+    )
+    context = build_context(v)
+    assert context["rows"][0]["amount"] == "1,000"
+    assert context["vat"] == "125"
+    assert context["total"] == "1,125"

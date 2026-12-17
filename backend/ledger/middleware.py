@@ -7,7 +7,7 @@ from .services import today
 
 
 class DailyJobsMiddleware:
-    """Starts the day's jobs (reminder emails) on the first request of each day, after the response."""
+    """Starts the day's owner overdue alert job after the response."""
 
     def __init__(self, get_response):
         self.get_response = get_response

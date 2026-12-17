@@ -143,7 +143,7 @@ export function ProductSearch({ products, onPick }) {
                 onClick={() => { onPick(p); setQ('') }}
                 className="flex min-h-11 w-full items-center justify-between gap-3 rounded-[var(--radius-control)] border border-line bg-white px-3 py-2 text-left hover:border-blue hover:bg-pale disabled:cursor-not-allowed disabled:opacity-55"
               >
-                <span className="min-w-0"><span className="block truncate font-bold">{p.name}</span><span className="text-sm text-muted">{kes(p.price)} per {p.unit}{p.vat_exempt ? ', VAT exempt' : ''}</span></span>
+                <span className="min-w-0"><span className="block truncate font-bold">{p.name}</span><span className="text-sm text-muted">{kes(p.price)} per {p.unit}, {p.tax_treatment.replace('_', ' ')}</span></span>
                 <span className="grid justify-items-end gap-1 text-sm tnum">{p.on_hand} left<Pill status={p.status} /></span>
               </button>
             </li>

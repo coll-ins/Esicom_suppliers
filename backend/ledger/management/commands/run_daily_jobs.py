@@ -5,7 +5,7 @@ from ledger.services import today
 
 
 class Command(BaseCommand):
-    help = "Send today's due-date reminder emails (normally runs by itself on the first request of the day)."
+    help = "Run today's scheduled owner alerts (normally runs on the first API request each day)."
 
     def add_arguments(self, parser):
         parser.add_argument("--force", action="store_true", help="Run even if today's run already happened.")

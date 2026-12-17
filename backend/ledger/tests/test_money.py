@@ -1,5 +1,3 @@
-from datetime import date
-
 import pytest
 
 from ledger.money import (
@@ -10,7 +8,6 @@ from ledger.money import (
     document_totals,
     format_number,
     line_vat,
-    reminder_dates,
     stock_on_hand,
 )
 
@@ -28,21 +25,36 @@ from ledger.money import (
     ],
 )
 def test_line_vat_rounds_to_whole_shilling(amount, vat):
-    assert line_vat(amount, vat_exempt=False) == vat
+    assert line_vat(amount, tax_treatment="standard_rated") == vat
 
 
 def test_line_vat_rounding_boundary():
     # Whole-shilling amounts never give VAT ending in exactly .50, so test either side of it.
-    assert line_vat(103, vat_exempt=False) == 16  # 16.48
-    assert line_vat(97, vat_exempt=False) == 16  # 15.52
+    assert line_vat(103, tax_treatment="standard_rated") == 16  # 16.48
+    assert line_vat(97, tax_treatment="standard_rated") == 16  # 15.52
 
 
-def test_exempt_line_has_no_vat():
-    assert line_vat(10_000, vat_exempt=True) == 0
+def test_non_standard_tax_treatments_have_no_calculated_vat():
+    assert line_vat(10_000, tax_treatment="exempt") == 0
+    assert line_vat(10_000, tax_treatment="zero_rated") == 0
+    assert line_vat(10_000, tax_treatment="not_charged") == 0
+
+
+def test_document_totals_use_each_lines_saved_tax_rate():
+    lines = [
+        Line(1, 1000, tax_treatment="standard_rated", tax_rate=8, apply_vat=True, price_includes_vat=False),
+        Line(1, 1000, tax_treatment="standard_rated", tax_rate=16, apply_vat=True, price_includes_vat=False),
+    ]
+    assert document_totals(lines, percent=0).total == 2240
 
 
 def test_vat_is_rounded_per_line_not_on_total():
-    lines = [Line(10, 650), Line(20, 1150), Line(2, 8999), Line(50, 45, vat_exempt=True)]
+    lines = [
+        Line(10, 650, apply_vat=True, price_includes_vat=False),
+        Line(20, 1150, apply_vat=True, price_includes_vat=False),
+        Line(2, 8999, apply_vat=True, price_includes_vat=False),
+        Line(50, 45, tax_treatment="exempt"),
+    ]
     t = document_totals(lines)
     assert t.subtotal == 49_748
     assert t.vat == 1040 + 3680 + 2880
@@ -52,14 +64,24 @@ def test_vat_is_rounded_per_line_not_on_total():
 
 def test_per_line_rounding_differs_from_total_rounding():
     # Three lines of 3 KES: per line VAT 0.48 -> 0 each; on the total 9 x 16% = 1.44 -> 1.
-    t = document_totals([Line(1, 3), Line(1, 3), Line(1, 3)])
+    t = document_totals([Line(1, 3, apply_vat=True, price_includes_vat=False)] * 3)
     assert t.vat == 0
     assert t.total == 9
 
 
-def test_no_vat_row_when_every_line_is_exempt():
-    t = document_totals([Line(50, 45, vat_exempt=True)])
+def test_no_vat_row_when_every_line_is_not_standard_rated():
+    t = document_totals([Line(50, 45, tax_treatment="exempt")])
     assert (t.vat, t.total, t.show_vat_row) == (0, 2250, False)
+
+
+def test_vat_inclusive_price_extracts_tax_and_defaults_to_inclusive_when_applied():
+    t = document_totals([Line(1, 754, tax_treatment="standard_rated", apply_vat=True)])
+    assert (t.subtotal, t.vat, t.total, t.show_vat_row) == (650, 104, 754, True)
+
+
+def test_standard_rated_line_does_not_charge_vat_without_customer_request():
+    t = document_totals([Line(1, 754, tax_treatment="standard_rated")])
+    assert (t.subtotal, t.vat, t.total, t.show_vat_row) == (754, 0, 754, False)
 
 
 @pytest.mark.parametrize(("qty", "price"), [(0, 100), (-1, 100), (1, -5)])
@@ -99,19 +121,6 @@ def test_partial_payment_when_allowed():
 def test_payment_must_be_positive(amount):
     with pytest.raises(ValueError):
         allocate_payment(amount, [(1, 100)], allow_partial=True)
-
-
-def test_reminder_dates():
-    r = reminder_dates(date(2026, 12, 1))
-    assert r == {
-        "before_3": date(2026, 11, 28),
-        "due": date(2026, 12, 1),
-        "after_7": date(2026, 12, 8),
-    }
-
-
-def test_reminder_dates_cross_year():
-    assert reminder_dates(date(2026, 12, 28))["after_7"] == date(2027, 1, 4)
 
 
 def test_number_format():

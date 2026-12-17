@@ -5,7 +5,9 @@ from datetime import date
 from pathlib import Path
 
 from django.template.loader import render_to_string
+from django.utils import timezone
 
+from .models import TaxTreatment
 from .money import VAT_PERCENT, line_amount, line_vat
 
 ASSETS = Path(__file__).resolve().parent
@@ -24,7 +26,13 @@ class DocLine:
     description: str
     qty: int
     unit_price: int
-    vat_exempt: bool = False
+    tax_treatment: str = TaxTreatment.STANDARD_RATED
+    tax_rate: int | None = None
+    apply_vat: bool = True
+    price_includes_vat: bool = False
+    amount: int | None = None
+    vat: int | None = None
+    adjustment_only: bool = False
 
 
 @dataclass
@@ -67,6 +75,9 @@ class DocumentView:
     etims_number: str = ""
     vat_percent: int = VAT_PERCENT
     business: Business = field(default_factory=Business)
+    subtotal: int | None = None
+    vat: int | None = None
+    total: int | None = None
 
 
 def kes(amount: int) -> str:
@@ -105,21 +116,53 @@ def _base(business: Business) -> dict:
 def build_context(v: DocumentView) -> dict:
     if v.doc_type not in TITLES:
         raise ValueError(f"Unknown document type: {v.doc_type}")
-    rows, subtotal, vat = [], 0, 0
+    rows, calculated_subtotal, calculated_vat = [], 0, 0
+    vat_by_rate = {}
     for i, line in enumerate(v.lines, start=1):
-        amount = line_amount(line.qty, line.unit_price)
-        subtotal += amount
-        vat += line_vat(amount, line.vat_exempt, v.vat_percent)
+        entered_amount = line.amount if line.amount is not None else line_amount(line.qty, line.unit_price)
+        rate = line.tax_rate if line.tax_rate is not None else v.vat_percent
+        line_vat_amount = line.vat
+        if line_vat_amount is None:
+            line_vat_amount = (
+                line_vat(
+                    entered_amount,
+                    line.tax_treatment,
+                    rate,
+                    price_includes_vat=line.price_includes_vat,
+                )
+                if line.apply_vat
+                else 0
+            )
+        amount = entered_amount
+        if line.amount is None and line.apply_vat and line.price_includes_vat:
+            amount -= line_vat_amount
+        calculated_subtotal += amount
+        calculated_vat += line_vat_amount
+        if line.apply_vat and line.tax_treatment == TaxTreatment.STANDARD_RATED:
+            vat_by_rate[rate] = vat_by_rate.get(rate, 0) + line_vat_amount
+        tax_label = (
+            "VAT not charged for this sale"
+            if not line.apply_vat and line.tax_treatment == TaxTreatment.STANDARD_RATED
+            else {
+            TaxTreatment.ZERO_RATED: "Zero-rated",
+            TaxTreatment.EXEMPT: "VAT exempt",
+            TaxTreatment.NOT_CHARGED: "VAT not charged",
+            TaxTreatment.UNCLASSIFIED: "Tax treatment unclassified",
+        }.get(line.tax_treatment, "")
+        )
         rows.append(
             {
                 "n": i,
                 "description": line.description,
-                "qty": kes(line.qty),
+                "qty": "Adj." if line.adjustment_only else kes(line.qty),
                 "unit_price": kes(line.unit_price),
-                "amount": kes(amount),
+                "amount": kes(amount + line_vat_amount if line.price_includes_vat else amount),
+                "tax_label": tax_label,
             }
         )
-    total = subtotal + vat
+    subtotal = v.subtotal if v.subtotal is not None else calculated_subtotal
+    vat = v.vat if v.vat is not None else calculated_vat
+    total = v.total if v.total is not None else subtotal + vat
     band = v.amount_paid if v.doc_type == "RCP" and v.amount_paid is not None else total
     return {
         **_base(v.business),
@@ -131,7 +174,10 @@ def build_context(v: DocumentView) -> dict:
         "subtotal": kes(subtotal),
         "vat": kes(vat),
         "vat_percent": v.vat_percent,
-        "show_vat": any(not line.vat_exempt for line in v.lines),
+        "tax_rows": [
+            {"label": f"VAT ({rate}%)", "amount": kes(amount)} for rate, amount in sorted(vat_by_rate.items())
+        ],
+        "show_vat": bool(vat_by_rate),
         "total": kes(total),
         "doc_total_row": band != total,  # receipt for a partial payment
         "band_label": TOTAL_LABELS[v.doc_type],
@@ -206,7 +252,21 @@ def view_for(doc) -> DocumentView:
         number=doc.number,
         issued=doc.issued_on,
         bill_to=bill_to_for(doc.customer),
-        lines=[DocLine(ln.description, ln.qty, ln.unit_price, ln.vat_exempt) for ln in doc.lines.all()],
+        lines=[
+            DocLine(
+                ln.description,
+                ln.qty,
+                ln.unit_price,
+                tax_treatment=ln.tax_treatment,
+                tax_rate=ln.tax_rate,
+                apply_vat=ln.apply_vat,
+                price_includes_vat=ln.price_includes_vat,
+                amount=ln.amount,
+                vat=ln.vat,
+                adjustment_only=ln.adjustment_only,
+            )
+            for ln in doc.lines.all()
+        ],
         due=doc.due_on,
         void=doc.void,
         paid=paid,
@@ -217,6 +277,9 @@ def view_for(doc) -> DocumentView:
         etims_number=doc.etims_number,
         vat_percent=doc.vat_percent,
         business=business_from_settings(),
+        subtotal=doc.subtotal,
+        vat=doc.vat,
+        total=doc.total,
     )
 
 
@@ -233,17 +296,23 @@ def statement_entries(customer, start: date, end: date):
     from .models import DocType, Document, Payment, Refund
 
     events = []
-    for d in Document.objects.filter(
-        customer=customer, void=False, doc_type__in=[DocType.INVOICE, DocType.CREDIT_NOTE]
-    ):
+    for d in Document.objects.filter(customer=customer, doc_type__in=[DocType.INVOICE, DocType.CREDIT_NOTE]):
         if d.doc_type == DocType.INVOICE:
             events.append((d.issued_on, d.number, f"Invoice, due {day(d.due_on)}", d.total, 0))
         else:
             events.append((d.issued_on, d.number, f"Credit note for {d.related.number}", 0, d.total))
-    for p in Payment.objects.filter(customer=customer, void=False).exclude(method=Payment.Method.CREDIT_NOTE):
+        if d.void and d.voided_at:
+            void_date = timezone.localdate(d.voided_at)
+            if d.doc_type == DocType.INVOICE:
+                events.append((void_date, d.number, "Invoice voided", 0, d.total))
+            else:
+                events.append((void_date, d.number, "Credit note voided", d.total, 0))
+    for p in Payment.objects.filter(customer=customer).exclude(method=Payment.Method.CREDIT_NOTE):
         ref = p.reference or f"Payment {p.pk}"
         events.append((p.received_on, ref, f"Payment received, {p.get_method_display()}", 0, p.amount))
-    for r in Refund.objects.filter(payment__customer=customer, payment__void=False):
+        if p.void and p.voided_at:
+            events.append((timezone.localdate(p.voided_at), ref, f"Payment voided: {p.void_reason}", p.amount, 0))
+    for r in Refund.objects.filter(payment__customer=customer):
         events.append((r.on, r.payment.reference or f"Payment {r.payment_id}", f"Refund: {r.note}", r.amount, 0))
     events.sort(key=lambda e: (e[0], e[1]))
     opening = sum(c - p for (when, _, _, c, p) in events if when < start)

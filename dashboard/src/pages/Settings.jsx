@@ -66,6 +66,12 @@ function BusinessSettings() {
         ))}
       </div>
       <h3 className="mt-2 text-[17px]">Money rules</h3>
+      <Check
+        label="Allow VAT when a customer requests it"
+        hint="Off by default. When enabled, VAT is still selected separately for each sale and quotation. This does not change existing documents."
+        checked={v.vat_enabled}
+        onChange={(x) => { setF({ ...v, vat_enabled: x }); setSaved(false) }}
+      />
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label="VAT %" hint="Kenya standard rate is 16. Changes new documents only." error={errors.vat_percent}>
           {(p) => <Input {...p} inputMode="numeric" value={v.vat_percent} onChange={set('vat_percent')} />}
@@ -79,7 +85,7 @@ function BusinessSettings() {
       </div>
       <h3 className="mt-2 text-[17px]">What staff may do</h3>
       <Check label="Staff can void documents and payments" hint="Off: only you can void." checked={v.staff_can_void} onChange={(x) => { setF({ ...v, staff_can_void: x }); setSaved(false) }} />
-      <Check label="Staff can set VAT exempt on products" checked={v.staff_can_set_vat_exempt} onChange={(x) => { setF({ ...v, staff_can_set_vat_exempt: x }); setSaved(false) }} />
+      <Check label="Staff can set product tax treatment" hint="Allows staff to classify products as standard-rated, zero-rated, exempt or unclassified." checked={v.staff_can_set_tax_treatment} onChange={(x) => { setF({ ...v, staff_can_set_tax_treatment: x }); setSaved(false) }} />
       {saved ? <Notice>Settings saved.</Notice> : null}
       <Button className="justify-self-start" loading={busy} disabled={!f} onClick={save}>Save settings</Button>
     </Card>

@@ -16,10 +16,12 @@ from django.core.exceptions import ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Q, Sum
 from django.db.models.functions import Coalesce
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework.authentication import CSRFCheck
 from rest_framework.decorators import (
@@ -41,6 +43,7 @@ from .models import (
     Customer,
     DocType,
     Document,
+    DocumentLine,
     Payment,
     Product,
     Profile,
@@ -48,6 +51,7 @@ from .models import (
     Role,
     SaleLine,
     StockMovement,
+    TaxTreatment,
 )
 from .services import Item, LedgerError
 from .validators import (
@@ -216,7 +220,7 @@ def product_json(p, on_hand: int, owner: bool):
         "name": p.name,
         "unit": p.unit,
         "price": p.price,
-        "vat_exempt": p.vat_exempt,
+        "tax_treatment": p.tax_treatment,
         "reorder_level": p.reorder_level,
         "pack_size": p.pack_size,
         "pack_label": p.pack_label,
@@ -250,6 +254,7 @@ def document_json(d, detail=False):
         "number": d.number,
         "customer": {"id": d.customer_id, "name": d.customer.name},
         "issued_on": d.issued_on,
+        "issued_at": d.issued_at,
         "due_on": d.due_on,
         "subtotal": d.subtotal,
         "vat": d.vat,
@@ -265,18 +270,28 @@ def document_json(d, detail=False):
             {
                 "lines": [
                     {
+                        "id": ln.pk,
                         "description": ln.description,
                         "qty": ln.qty,
                         "unit_price": ln.unit_price,
-                        "vat_exempt": ln.vat_exempt,
+                        "tax_treatment": ln.tax_treatment,
+                        "tax_rate": ln.tax_rate,
+                        "apply_vat": ln.apply_vat,
+                        "price_includes_vat": ln.price_includes_vat,
                         "amount": ln.amount,
                         "vat": ln.vat,
+                        "line_total": ln.amount + ln.vat,
                         "product_id": ln.product_id,
-                        "restock": ln.restock,
+                        "sale_line_id": ln.sale_line_id,
+                        "sold_at": ln.sale_line.sold_at if ln.sale_line_id else None,
+                        "credited_line_id": ln.credited_line_id,
+                        "return_disposition": ln.return_disposition,
+                        "adjustment_only": ln.adjustment_only,
                     }
-                    for ln in d.lines.all()
+                    for ln in d.lines.select_related("sale_line")
                 ],
                 "vat_percent": d.vat_percent,
+                "issued_at": d.issued_at,
                 "void_reason": d.void_reason,
                 "notes": d.notes,
                 "related": {"id": d.related_id, "number": d.related.number} if d.related_id else None,
@@ -290,6 +305,7 @@ def document_json(d, detail=False):
                         "method": a.payment.get_method_display(),
                         "reference": a.payment.reference,
                         "received_on": a.payment.received_on,
+                        "paid_at": a.payment.paid_at,
                     }
                     for a in d.allocations.select_related("payment")
                 ],
@@ -312,6 +328,7 @@ def payment_json(p):
         "method_label": p.get_method_display(),
         "reference": p.reference,
         "received_on": p.received_on,
+        "paid_at": p.paid_at,
         "refunded": p.refunded,
         "unallocated": p.unallocated(),
         "void": p.void,
@@ -365,11 +382,11 @@ def parse_customer_fields(data, *, partial=False, owner=False) -> dict:
     return out
 
 
-def can_set_exempt(user) -> bool:
-    return is_owner(user) or BusinessSettings.load().staff_can_set_vat_exempt
+def can_set_tax_treatment(user) -> bool:
+    return is_owner(user) or BusinessSettings.load().staff_can_set_tax_treatment
 
 
-def parse_items(raw_items, *, allow_restock=False, can_exempt=True, with_vat=True) -> list[Item]:
+def parse_items(raw_items, *, can_set_treatment=True, apply_vat=False, price_includes_vat=True) -> list[Item]:
     if not isinstance(raw_items, list) or not raw_items:
         raise ValueError("Add at least one item.")
     if len(raw_items) > 200:
@@ -389,22 +406,52 @@ def parse_items(raw_items, *, allow_restock=False, can_exempt=True, with_vat=Tru
                 else whole_kes(raw["unit_price"], f"Line {n} unit price")
             )
             desc = clean_text(raw.get("description") or product.name, f"Line {n} description", min_len=2, max_len=200)
+            treatment = product.tax_treatment
+            if apply_vat and treatment == TaxTreatment.UNCLASSIFIED:
+                raise ValueError(f"Line {n}: confirm the product tax treatment before applying VAT.")
             items.append(
-                Item(desc, qty, price, product.vat_exempt, product, restock=allow_restock and flag(raw.get("restock")))
+                Item(
+                    desc, qty, price, tax_treatment=treatment, product=product,
+                    apply_vat=apply_vat, price_includes_vat=price_includes_vat,
+                )
             )
         else:
             desc = clean_text(raw.get("description"), f"Line {n} description", min_len=2, max_len=200)
             price = whole_kes(raw.get("unit_price"), f"Line {n} unit price")
-            exempt = flag(raw.get("vat_exempt"))
-            if exempt and not can_exempt:
-                raise ValueError(
-                    f"Line {n}: only the owner can mark a line VAT exempt. The owner can allow staff in Settings."
+            if apply_vat:
+                treatment = raw.get("tax_treatment", TaxTreatment.UNCLASSIFIED)
+                if treatment not in {
+                    TaxTreatment.STANDARD_RATED,
+                    TaxTreatment.ZERO_RATED,
+                    TaxTreatment.EXEMPT,
+                }:
+                    raise ValueError(f"Line {n}: choose a confirmed tax treatment.")
+                if treatment != TaxTreatment.STANDARD_RATED and not can_set_treatment:
+                    raise ValueError(f"Line {n}: only the owner can set this tax treatment.")
+            else:
+                treatment = raw.get("tax_treatment", TaxTreatment.UNCLASSIFIED)
+                if treatment not in TaxTreatment.values:
+                    raise ValueError(f"Line {n}: choose a valid tax treatment.")
+                if treatment != TaxTreatment.UNCLASSIFIED and not can_set_treatment:
+                    raise ValueError(f"Line {n}: only the owner can set this tax treatment.")
+            items.append(
+                Item(
+                    desc, qty, price, tax_treatment=treatment,
+                    apply_vat=apply_vat, price_includes_vat=price_includes_vat,
                 )
-            items.append(Item(desc, qty, price, exempt))
-    if not with_vat:  # VAT is charged only when the customer asks for an eTIMS invoice
-        for it in items:
-            it.vat_exempt = True
+            )
     return items
+
+
+def parse_sale_vat(data) -> tuple[bool, bool]:
+    """Read the customer's per-sale VAT agreement; inclusive is the default when requested."""
+    apply_vat = flag(data.get("with_vat"))
+    if apply_vat and not BusinessSettings.load().vat_enabled:
+        raise ValueError("VAT is disabled in Settings. The owner must enable the VAT option first.")
+    mode = data.get("vat_price_mode") or "inclusive"
+    if mode not in {"inclusive", "exclusive"}:
+        raise ValueError("VAT price mode must be inclusive or exclusive.")
+    return apply_vat, mode == "inclusive"
 
 
 def parse_payment(data, *, required=True) -> dict | None:
@@ -492,7 +539,8 @@ def me(request):
         {
             **user_json(request.user),
             "can_void": is_owner(request.user) or s.staff_can_void,
-            "can_set_vat_exempt": is_owner(request.user) or s.staff_can_set_vat_exempt,
+            "can_set_tax_treatment": is_owner(request.user) or s.staff_can_set_tax_treatment,
+            "vat_enabled": s.vat_enabled,
             "vat_percent": s.vat_percent,
         }
     )
@@ -629,39 +677,74 @@ SETTINGS_TEXT = {
 def settings_json(s):
     return {
         **{k: getattr(s, k) for k in SETTINGS_TEXT},
+        "vat_enabled": s.vat_enabled,
         "vat_percent": s.vat_percent,
         "payment_terms_days": s.payment_terms_days,
         "quotation_valid_days": s.quotation_valid_days,
         "staff_can_void": s.staff_can_void,
-        "staff_can_set_vat_exempt": s.staff_can_set_vat_exempt,
+        "staff_can_set_tax_treatment": s.staff_can_set_tax_treatment,
     }
 
 
 @ledger_view(["GET", "PUT"], owner_only=True)
+@transaction.atomic
 def settings_view(request):
-    s = BusinessSettings.load()
+    s = BusinessSettings.objects.select_for_update().get(pk=BusinessSettings.load().pk)
     if request.method == "PUT":
         data = body(request)
+        if (
+            set(data)
+            - set(SETTINGS_TEXT)
+            - {
+                "vat_enabled",
+                "vat_percent",
+                "payment_terms_days",
+                "quotation_valid_days",
+                "staff_can_void",
+                "staff_can_set_tax_treatment",
+            }
+        ):
+            raise ValueError("One or more settings are not recognised.")
+        changed = []
         for key, (label, n) in SETTINGS_TEXT.items():
             if key in data:
-                setattr(s, key, clean_text(data[key], label, max_len=n))
+                value = clean_text(data[key], label, max_len=n)
+                if getattr(s, key) != value:
+                    setattr(s, key, value)
+                    changed.append(label)
         if s.mpesa_paybill and not s.mpesa_paybill.isdigit():
             raise ValueError("M-Pesa paybill must be digits only, for example 247247.")
         if s.mpesa_till and not s.mpesa_till.isdigit():
             raise ValueError("M-Pesa till must be digits only, for example 5123456.")
         if "vat_percent" in data:
-            s.vat_percent = whole_qty(data["vat_percent"], "VAT %", minimum=0, maximum=50)
+            value = whole_qty(data["vat_percent"], "VAT %", minimum=0, maximum=50)
+            if s.vat_percent != value:
+                s.vat_percent = value
+                changed.append("VAT rate")
+        if "vat_enabled" in data:
+            value = flag(data["vat_enabled"])
+            if s.vat_enabled != value:
+                s.vat_enabled = value
+                changed.append("VAT enabled" if value else "VAT disabled")
         if "payment_terms_days" in data:
-            s.payment_terms_days = whole_qty(data["payment_terms_days"], "Payment terms (days)", minimum=0, maximum=365)
+            value = whole_qty(data["payment_terms_days"], "Payment terms (days)", minimum=0, maximum=365)
+            if s.payment_terms_days != value:
+                s.payment_terms_days = value
+                changed.append("payment terms")
         if "quotation_valid_days" in data:
-            s.quotation_valid_days = whole_qty(
-                data["quotation_valid_days"], "Quotation valid (days)", minimum=1, maximum=365
-            )
-        for key in ("staff_can_void", "staff_can_set_vat_exempt"):
+            value = whole_qty(data["quotation_valid_days"], "Quotation valid (days)", minimum=1, maximum=365)
+            if s.quotation_valid_days != value:
+                s.quotation_valid_days = value
+                changed.append("quotation validity")
+        for key in ("staff_can_void", "staff_can_set_tax_treatment"):
             if key in data:
-                setattr(s, key, flag(data[key]))
-        s.save()
-        services.audit(request.user, "update", "settings", 1, "Changed business settings")
+                value = flag(data[key])
+                if getattr(s, key) != value:
+                    setattr(s, key, value)
+                    changed.append(key.replace("_", " "))
+        if changed:
+            s.save()
+            services.audit(request.user, "update", "settings", 1, f"Changed business settings: {', '.join(changed)}")
     return Response(settings_json(s))
 
 
@@ -717,8 +800,11 @@ def customer_detail(request, pk):
                     "description": sl.description,
                     "qty": sl.qty,
                     "unit_price": sl.unit_price,
-                    "vat_exempt": sl.vat_exempt,
-                    "created_at": sl.created_at,
+                    "tax_treatment": sl.tax_treatment,
+                    "tax_rate": sl.tax_rate,
+                    "apply_vat": sl.apply_vat,
+                    "price_includes_vat": sl.price_includes_vat,
+                    "sold_at": sl.sold_at,
                 }
                 for sl in lines
             ],
@@ -785,10 +871,12 @@ def refund(request, pk):
 
 
 def _owner_only_product_fields(data, request):
+    if "vat_exempt" in data:
+        raise ValueError("Use tax_treatment; VAT not charged is different from exempt.")
     if "cost_price" in data and not is_owner(request.user):
         raise ValueError("Only the owner can see or set cost prices.")
-    if "vat_exempt" in data and not (is_owner(request.user) or BusinessSettings.load().staff_can_set_vat_exempt):
-        raise ValueError("Only the owner can set VAT exempt. The owner can allow staff in Settings.")
+    if "tax_treatment" in data and not can_set_tax_treatment(request.user):
+        raise ValueError("Only the owner can set product tax treatment. The owner can allow staff in Settings.")
 
 
 def parse_product_fields(data, *, partial=False) -> dict:
@@ -807,8 +895,16 @@ def parse_product_fields(data, *, partial=False) -> dict:
         out["pack_label"] = clean_text(data["pack_label"], "Pack name", max_len=30) if data["pack_label"] else ""
     if out.get("pack_size", 1) > 1 and not out.get("pack_label"):
         raise ValueError("Name the pack, for example 'box' or 'carton'.")
-    if "vat_exempt" in data:
-        out["vat_exempt"] = flag(data["vat_exempt"])
+    if "tax_treatment" in data:
+        treatment = data["tax_treatment"]
+        if treatment not in {
+            TaxTreatment.STANDARD_RATED,
+            TaxTreatment.ZERO_RATED,
+            TaxTreatment.EXEMPT,
+            TaxTreatment.UNCLASSIFIED,
+        }:
+            raise ValueError("Choose standard-rated, zero-rated, exempt or unclassified.")
+        out["tax_treatment"] = treatment
     if "reorder_level" in data:
         out["reorder_level"] = whole_qty(data["reorder_level"], "Reorder level", minimum=0)
     if "active" in data:
@@ -861,7 +957,16 @@ def product_detail(request, pk):
             setattr(p, k, v)
         p.save()
         services.audit(request.user, "update", "product", p.pk, f"Changed product {p.name}: {', '.join(fields)}")
-    moves = p.movements.select_related("created_by")[:100]
+    start = parse_date(request.query_params.get("from"), "From date")
+    end = parse_date(request.query_params.get("to"), "To date")
+    if start and end and start > end:
+        raise ValueError("The From date must be on or before the To date.")
+    moves = p.movements.select_related("created_by", "sale_line__invoice", "document_line__document")
+    if start:
+        moves = moves.filter(occurred_at__date__gte=start)
+    if end:
+        moves = moves.filter(occurred_at__date__lte=end)
+    moves = moves[:100]
     return Response(
         {
             **product_json(p, p.on_hand(), owner),
@@ -871,10 +976,29 @@ def product_detail(request, pk):
                     "kind": m.kind,
                     "kind_label": m.get_kind_display(),
                     "qty": m.qty,
+                    "qty_before": m.qty_before,
+                    "qty_after": m.qty_after,
                     "note": m.note,
-                    "at": m.created_at,
+                    "at": m.occurred_at,
+                    "recorded_at": m.created_at,
+                    "sale_reference": (
+                        m.sale_line.invoice.number
+                        if m.sale_line and m.sale_line.invoice_id
+                        else f"Tab sale #{m.sale_line_id}"
+                        if m.sale_line_id
+                        else m.document_line.document.number
+                        if m.document_line_id
+                        else ""
+                    ),
                     "by": m.created_by.get_full_name() or m.created_by.email if m.created_by else "",
-                    **({"unit_cost": m.unit_cost} if owner else {}),
+                    **(
+                        {
+                            "unit_cost": m.unit_cost,
+                            "cost_total": abs(m.qty) * m.unit_cost if m.unit_cost is not None else None,
+                        }
+                        if owner
+                        else {}
+                    ),
                 }
                 for m in moves
             ],
@@ -925,14 +1049,16 @@ def product_take_out(request, pk):
 @ledger_view(["GET"])
 def buy_list(request):
     since = services.today() - timedelta(days=90)
-    sold = dict(
-        StockMovement.objects.filter(kind=StockMovement.Kind.SALE, created_at__date__gte=since)
-        .values_list("product_id")
-        .annotate(t=Sum("qty"))
-        .values_list("product_id", "t")
-    )
-    voided = dict(
-        StockMovement.objects.filter(kind=StockMovement.Kind.VOID, created_at__date__gte=since)
+    net_sold = dict(
+        StockMovement.objects.filter(
+            kind__in=[
+                StockMovement.Kind.SALE,
+                StockMovement.Kind.RETURN,
+                StockMovement.Kind.VOID,
+                StockMovement.Kind.DAMAGE,
+            ],
+            occurred_at__date__gte=since,
+        )
         .values_list("product_id")
         .annotate(t=Sum("qty"))
         .values_list("product_id", "t")
@@ -943,7 +1069,7 @@ def buy_list(request):
     from .money import buy_suggestion
 
     for p in prods:
-        sold_qty = max(-(sold.get(p.pk) or 0) - (voided.get(p.pk) or 0), 0)
+        sold_qty = max(-(net_sold.get(p.pk) or 0), 0)
         item = buy_suggestion(p.reorder_level, levels[p.pk], sold_qty)
         if item:
             rows.append(
@@ -971,7 +1097,11 @@ def buy_list(request):
 @ledger_view(["POST"])
 def sales(request):
     data = body(request)
-    items = parse_items(data.get("items"), can_exempt=can_set_exempt(request.user), with_vat=flag(data.get("with_vat")))
+    apply_vat, price_includes_vat = parse_sale_vat(data)
+    items = parse_items(
+        data.get("items"), can_set_treatment=can_set_tax_treatment(request.user),
+        apply_vat=apply_vat, price_includes_vat=price_includes_vat,
+    )
     paid_now = parse_payment(data.get("paid_now"), required=False)
     due_on = parse_date(data.get("due_on"), "Due date")
     if due_on and due_on < services.today():
@@ -998,7 +1128,11 @@ def sales(request):
 @ledger_view(["POST"])
 def quotations(request):
     data = body(request)
-    items = parse_items(data.get("items"), can_exempt=can_set_exempt(request.user), with_vat=flag(data.get("with_vat")))
+    apply_vat, price_includes_vat = parse_sale_vat(data)
+    items = parse_items(
+        data.get("items"), can_set_treatment=can_set_tax_treatment(request.user),
+        apply_vat=apply_vat, price_includes_vat=price_includes_vat,
+    )
     valid_until = parse_date(data.get("valid_until"), "Valid until")
     lead = None
     if data.get("lead_id"):
@@ -1091,27 +1225,57 @@ def document_credit_note(request, pk):
     if d.doc_type != DocType.INVOICE:
         raise ValueError("Credit notes are issued against invoices.")
     data = body(request)
-    items = parse_items(data.get("items"), allow_restock=True)
-    # Stock lines copy the VAT status they had on the invoice, even if the product changed since.
-    invoice_exempt = {ln.product_id: ln.vat_exempt for ln in d.lines.filter(product__isnull=False)}
-    exempt_custom = {ln.description for ln in d.lines.filter(product__isnull=True, vat_exempt=True)}
-    for it in items:
-        if it.product and it.product.pk in invoice_exempt:
-            it.vat_exempt = invoice_exempt[it.product.pk]
-        elif (
-            not it.product
-            and it.vat_exempt
-            and it.description not in exempt_custom
-            and not can_set_exempt(request.user)
-        ):
-            raise ValueError(f"{it.description}: only the owner can credit a line as VAT exempt.")
-    if not d.lines.filter(vat_exempt=False).exists():  # nothing was taxed, so nothing can be credited with VAT
-        for it in items:
-            it.vat_exempt = True
+    raw_items = data.get("items")
+    if not isinstance(raw_items, list) or not raw_items or len(raw_items) > 200:
+        raise ValueError("Select at least one invoice line to credit.")
+    source_lines = {line.pk: line for line in d.lines.select_related("product", "sale_line")}
+    items = []
+    for n, raw in enumerate(raw_items, start=1):
+        if not isinstance(raw, dict):
+            raise ValueError(f"Credit line {n} is not valid.")
+        raw_id = raw.get("invoice_line_id")
+        if not isinstance(raw_id, int) or raw_id not in source_lines:
+            raise ValueError(f"Credit line {n} must reference a line on {d.number}.")
+        source = source_lines[raw_id]
+        mode = raw.get("mode", "line")
+        if mode == "discount":
+            description = clean_text(raw.get("description"), "Discount description", min_len=2, max_len=200)
+            qty = 1
+            unit_price = whole_kes(raw.get("amount"), "Credit amount", minimum=1)
+            product = None
+        elif mode == "line":
+            description = source.description
+            qty = whole_qty(raw.get("qty"), f"Credit line {n} quantity")
+            unit_price = source.unit_price
+            product = source.product
+        else:
+            raise ValueError(f"Credit line {n} has an unknown credit type.")
+        disposition = raw.get("return_disposition", DocumentLine.ReturnDisposition.NONE)
+        if disposition not in DocumentLine.ReturnDisposition.values:
+            raise ValueError("Return disposition must be none, restock or damaged.")
+        items.append(
+            Item(
+                description,
+                qty,
+                unit_price,
+                tax_treatment=source.tax_treatment,
+                product=product,
+                credited_line=source,
+                return_disposition=disposition,
+                tax_rate=source.tax_rate,
+                apply_vat=source.apply_vat,
+                price_includes_vat=source.price_includes_vat,
+                adjustment_only=mode == "discount",
+            )
+        )
     reason = clean_text(data.get("reason"), "Reason", min_len=3, max_len=200)
     overpay = data.get("overpay") or "refund"
-    cn = services.credit_note(request.user, d, items, reason, overpay=overpay)
-    return Response(document_json(cn, detail=True), status=201)
+
+    def make():
+        cn = services.credit_note(request.user, d, items, reason, overpay=overpay)
+        return document_json(cn, detail=True)
+
+    return once(request, make)
 
 
 @ledger_view(["POST"])
@@ -1156,6 +1320,19 @@ def payments(request):
             raise ValueError("The date received cannot be in the future.")
         if received_on < services.today() - timedelta(days=60):
             raise ValueError("The date received can be at most 60 days ago.")
+        paid_at = timezone.now()
+        backdate_reason = ""
+        if received_on < services.today():
+            if not is_owner(request.user):
+                raise ValueError("Only the owner can backdate a payment.")
+            backdate_reason = clean_text(data.get("backdate_reason"), "Backdate reason", min_len=3, max_len=200)
+            paid_at = parse_datetime(str(data.get("received_at") or ""))
+            if paid_at is None:
+                raise ValueError("Enter the exact received time for a backdated payment.")
+            if timezone.is_naive(paid_at):
+                paid_at = timezone.make_aware(paid_at, timezone.get_current_timezone())
+            if timezone.localtime(paid_at).date() != received_on or paid_at > timezone.now():
+                raise ValueError("The received time must match the selected date and cannot be in the future.")
         invoice_ids = data.get("invoice_ids") or None
         if invoice_ids is not None and (
             not isinstance(invoice_ids, list) or not all(isinstance(i, int) for i in invoice_ids)
@@ -1170,6 +1347,8 @@ def payments(request):
                 method=p["method"],
                 reference=p["reference"],
                 received_on=received_on,
+                paid_at=paid_at,
+                backdate_reason=backdate_reason,
                 invoice_ids=invoice_ids,
                 overpay=p["overpay"],
             )
@@ -1214,18 +1393,31 @@ def payment_void(request, pk):
 @ledger_view(["GET"])
 def home(request):
     t = services.today()
-    received = Payment.objects.filter(void=False, received_on=t).exclude(method=Payment.Method.CREDIT_NOTE)
+    received = Payment.objects.exclude(method=Payment.Method.CREDIT_NOTE).filter(
+        Q(paid_at__date=t) | Q(paid_at__isnull=True, received_on=t)
+    )
     from .models import Refund
 
-    refunds_today = Refund.objects.filter(on=t, payment__void=False).aggregate(s=Coalesce(Sum("amount"), 0))["s"]
+    refunds_today = Refund.objects.filter(Q(refunded_at__date=t) | Q(refunded_at__isnull=True, on=t)).aggregate(
+        s=Coalesce(Sum("amount"), 0)
+    )["s"]
+    voided_today = (
+        Payment.objects.filter(void=True, voided_at__date=t)
+        .exclude(method=Payment.Method.CREDIT_NOTE)
+        .aggregate(s=Coalesce(Sum("amount"), 0))["s"]
+    )
     open_inv = services.invoices_with_balance().filter(void=False, bal__gt=0)
+    alert_rows = Alert.objects.filter(resolved=False)
+    if not is_owner(request.user):
+        alert_rows = alert_rows.exclude(kind__in=["overdue", "credit_limit"])
     prods = list(Product.objects.filter(active=True))
     levels = services.stock_levels([p.pk for p in prods])
     recent = services.documents_with_balance().select_related("customer").order_by("-created_at")[:8]
     return Response(
         {
-            "cash_collected": received.aggregate(s=Coalesce(Sum("amount"), 0))["s"] - refunds_today,
+            "cash_collected": received.aggregate(s=Coalesce(Sum("amount"), 0))["s"] - refunds_today - voided_today,
             "refunds_today": refunds_today,
+            "voided_payments_today": voided_today,
             "collected_by_method": {
                 row["method"]: row["s"] for row in received.values("method").annotate(s=Sum("amount"))
             },
@@ -1233,11 +1425,11 @@ def home(request):
                 s=Coalesce(Sum("total"), 0)
             )["s"],
             "owed": open_inv.aggregate(s=Coalesce(Sum("bal"), 0))["s"],
-            "overdue_count": open_inv.filter(due_on__lt=t).count(),
+            "overdue_count": open_inv.filter(due_on__lt=t).count() if is_owner(request.user) else 0,
             "reorder_count": sum(1 for p in prods if levels[p.pk] <= p.reorder_level),
             "alerts": [
                 {"id": a.pk, "message": a.message, "at": a.created_at}
-                for a in Alert.objects.filter(resolved=False)[:10]
+                for a in alert_rows[:10]
             ],
             "new_leads": QuoteRequest.objects.filter(status="new").count(),
             "recent": [document_json(d) for d in recent],
@@ -1248,28 +1440,48 @@ def home(request):
 @ledger_view(["GET"])
 def report_money(request):
     start, end = period(request)
-    pays = Payment.objects.filter(void=False, received_on__range=(start, end)).exclude(
-        method=Payment.Method.CREDIT_NOTE
+    pays = Payment.objects.exclude(method=Payment.Method.CREDIT_NOTE).filter(
+        Q(paid_at__date__range=(start, end)) | Q(paid_at__isnull=True, received_on__range=(start, end))
+    )
+    voids = Payment.objects.filter(
+        method__in=[Payment.Method.MPESA, Payment.Method.CASH, Payment.Method.BANK],
+        void=True,
+        voided_at__date__range=(start, end),
     )
     from .models import Refund
 
-    refunds = Refund.objects.filter(payment__void=False, on__range=(start, end))
+    refunds = Refund.objects.filter(
+        Q(refunded_at__date__range=(start, end)) | Q(refunded_at__isnull=True, on__range=(start, end))
+    )
     by_day = {}
-    for row in pays.values("received_on").annotate(s=Sum("amount")).order_by("received_on"):
-        by_day[str(row["received_on"])] = {"in": row["s"], "out": 0}
-    for row in refunds.values("on").annotate(s=Sum("amount")):
-        by_day.setdefault(str(row["on"]), {"in": 0, "out": 0})["out"] += row["s"]
+    by_method = {}
+    for payment in pays.only("paid_at", "received_on", "amount", "method"):
+        day = timezone.localdate(payment.paid_at) if payment.paid_at else payment.received_on
+        by_day.setdefault(str(day), {"in": 0, "out": 0})["in"] += payment.amount
+        by_method[payment.method] = by_method.get(payment.method, 0) + payment.amount
+    for refund in refunds.only("refunded_at", "on", "amount"):
+        day = timezone.localdate(refund.refunded_at) if refund.refunded_at else refund.on
+        by_day.setdefault(str(day), {"in": 0, "out": 0})["out"] += refund.amount
+    for payment in voids.only("voided_at", "amount"):
+        day = timezone.localdate(payment.voided_at)
+        by_day.setdefault(str(day), {"in": 0, "out": 0})["out"] += payment.amount
     data = {
         "from": start,
         "to": end,
         "money_in": pays.aggregate(s=Coalesce(Sum("amount"), 0))["s"],
-        "by_method": {r["method"]: r["s"] for r in pays.values("method").annotate(s=Sum("amount"))},
+        "by_method": by_method,
         "refunds_out": refunds.aggregate(s=Coalesce(Sum("amount"), 0))["s"],
+        "voided_payments": voids.aggregate(s=Coalesce(Sum("amount"), 0))["s"],
+        "money_net": (
+            pays.aggregate(s=Coalesce(Sum("amount"), 0))["s"]
+            - refunds.aggregate(s=Coalesce(Sum("amount"), 0))["s"]
+            - voids.aggregate(s=Coalesce(Sum("amount"), 0))["s"]
+        ),
         "by_day": [{"day": k, **v} for k, v in sorted(by_day.items())],
     }
     if is_owner(request.user):
         received = StockMovement.objects.filter(
-            kind=StockMovement.Kind.RECEIVE, created_at__date__range=(start, end), unit_cost__isnull=False
+            kind=StockMovement.Kind.RECEIVE, occurred_at__date__range=(start, end), unit_cost__isnull=False
         )
         data["stock_bought"] = sum(m.qty * m.unit_cost for m in received)
     return Response(data)
@@ -1306,28 +1518,65 @@ def _billed_lines(start, end):
 @ledger_view(["GET"])
 def report_sales(request):
     start, end = period(request)
-    invs = Document.objects.filter(doc_type=DocType.INVOICE, void=False, issued_on__range=(start, end))
-    by_customer = list(
-        invs.values("customer_id", "customer__name")
-        .annotate(total=Sum("total"), count=Count("id"))
-        .order_by("-total")[:100]
+    invoices = list(
+        Document.objects.filter(doc_type=DocType.INVOICE, issued_on__range=(start, end)).select_related("customer")
     )
+    credits = list(
+        Document.objects.filter(doc_type=DocType.CREDIT_NOTE, issued_on__range=(start, end)).select_related("customer")
+    )
+    voids = list(
+        Document.objects.filter(
+            doc_type__in=[DocType.INVOICE, DocType.CREDIT_NOTE],
+            void=True,
+            voided_at__date__range=(start, end),
+        ).select_related("customer")
+    )
+    events = [(doc, 1) for doc in invoices] + [(doc, -1) for doc in credits]
+    events.extend((doc, -1 if doc.doc_type == DocType.INVOICE else 1) for doc in voids)
+    customer_rows = {}
     by_product = {}
-    for sl in _billed_lines(start, end).select_related("product"):
-        key = sl.product.name if sl.product_id else "Custom jobs and services"
-        row = by_product.setdefault(key, {"name": key, "qty": 0, "sales": 0})
-        row["qty"] += sl.qty
-        row["sales"] += sl.qty * sl.unit_price
+    gross_invoiced = credit_total = voided_invoice_total = voided_credit_total = 0
+    for doc, sign in events:
+        row = customer_rows.setdefault(
+            doc.customer_id,
+            {
+                "id": doc.customer_id,
+                "name": doc.customer.name,
+                "total": 0,
+                "invoice_count": 0,
+                "credit_note_count": 0,
+            },
+        )
+        row["total"] += sign * doc.total
+        if sign == 1 and doc.doc_type == DocType.INVOICE:
+            row["invoice_count"] += 1
+            gross_invoiced += doc.total
+        elif sign == -1 and doc.doc_type == DocType.CREDIT_NOTE:
+            row["credit_note_count"] += 1
+            credit_total += doc.total
+        elif sign == -1 and doc.doc_type == DocType.INVOICE:
+            voided_invoice_total += doc.total
+        elif sign == 1 and doc.doc_type == DocType.CREDIT_NOTE:
+            voided_credit_total += doc.total
+        for line in doc.lines.select_related("product", "credited_line__product"):
+            product = line.product or (line.credited_line.product if line.credited_line_id else None)
+            key = product.name if product else "Custom jobs and services"
+            product_row = by_product.setdefault(key, {"name": key, "qty": 0, "sales": 0})
+            product_row["sales"] += sign * line.amount
+            if not line.adjustment_only:
+                product_row["qty"] += sign * line.qty
     return Response(
         {
             "from": start,
             "to": end,
-            "total": invs.aggregate(s=Coalesce(Sum("total"), 0))["s"],
-            "by_customer": [
-                {"id": r["customer_id"], "name": r["customer__name"], "total": r["total"], "count": r["count"]}
-                for r in by_customer
-            ],
+            "gross_invoiced": gross_invoiced,
+            "credits_issued": credit_total,
+            "voided_invoices": voided_invoice_total,
+            "voided_credit_notes": voided_credit_total,
+            "total": gross_invoiced - credit_total - voided_invoice_total + voided_credit_total,
+            "by_customer": sorted(customer_rows.values(), key=lambda row: -row["total"])[:100],
             "by_product": sorted(by_product.values(), key=lambda r: -r["sales"]),
+            "note": "Invoice and credit-note activity is grouped by issue date; voids are reversed on their void date.",
         }
     )
 
@@ -1335,21 +1584,56 @@ def report_sales(request):
 @ledger_view(["GET"], owner_only=True)
 def report_profit(request):
     start, end = period(request)
-    rows, revenue, cost, unknown = {}, 0, 0, 0
-    for sl in _billed_lines(start, end).select_related("product"):
-        sale = sl.qty * sl.unit_price
-        key = sl.product.name if sl.product_id else "Custom jobs and services"
-        row = rows.setdefault(key, {"name": key, "sales": 0, "cost": 0, "profit": 0, "cost_unknown": 0})
-        row["sales"] += sale
-        revenue += sale
-        if sl.unit_cost is None:
-            row["cost_unknown"] += sale
-            unknown += sale
-        else:
-            c = sl.qty * sl.unit_cost
-            row["cost"] += c
-            row["profit"] += sale - c
-            cost += c
+    invoices = list(
+        Document.objects.filter(doc_type=DocType.INVOICE, issued_on__range=(start, end)).prefetch_related(
+            "lines__product", "lines__sale_line"
+        )
+    )
+    credits = list(
+        Document.objects.filter(doc_type=DocType.CREDIT_NOTE, issued_on__range=(start, end)).prefetch_related(
+            "lines__product", "lines__credited_line__product", "lines__credited_line__sale_line"
+        )
+    )
+    voids = list(
+        Document.objects.filter(
+            doc_type__in=[DocType.INVOICE, DocType.CREDIT_NOTE],
+            void=True,
+            voided_at__date__range=(start, end),
+        ).prefetch_related(
+            "lines__product", "lines__sale_line", "lines__credited_line__product", "lines__credited_line__sale_line"
+        )
+    )
+    events = [(doc, 1) for doc in invoices] + [(doc, -1) for doc in credits]
+    events.extend((doc, -1 if doc.doc_type == DocType.INVOICE else 1) for doc in voids)
+    rows, revenue, cost, unknown, damaged_cost = {}, 0, 0, 0, 0
+    for doc, sign in events:
+        for line in doc.lines.all():
+            sale_line = line.sale_line or (
+                line.credited_line.sale_line if line.credited_line_id and line.credited_line.sale_line_id else None
+            )
+            product = line.product or (line.credited_line.product if line.credited_line_id else None)
+            key = product.name if product else "Custom jobs and services"
+            row = rows.setdefault(key, {"name": key, "sales": 0, "cost": 0, "profit": 0, "cost_unknown": 0})
+            sale = sign * line.amount
+            row["sales"] += sale
+            revenue += sale
+            if not sale_line or sale_line.unit_cost is None:
+                row["cost_unknown"] += sale
+                unknown += sale
+                continue
+            line_cost = line.qty * sale_line.unit_cost
+            if doc.doc_type == DocType.INVOICE:
+                cost_sign = sign
+            elif line.return_disposition == DocumentLine.ReturnDisposition.RESTOCK:
+                cost_sign = sign
+            else:
+                cost_sign = 0
+            row["cost"] += cost_sign * line_cost
+            cost += cost_sign * line_cost
+            if line.return_disposition == DocumentLine.ReturnDisposition.DAMAGED:
+                damaged_cost += -sign * line_cost
+    for row in rows.values():
+        row["profit"] = row["sales"] - row["cost"] - row["cost_unknown"]
     return Response(
         {
             "from": start,
@@ -1358,7 +1642,12 @@ def report_profit(request):
             "cost": cost,
             "profit": revenue - unknown - cost,
             "sales_without_cost": unknown,
-            "note": "Profit counts only items with a cost price. Sales without a cost price are listed separately.",
+            "damaged_returns_cost": damaged_cost,
+            "note": (
+                "Operational invoiced margin only; not a formal profit-and-loss statement. Credit notes and voids "
+                "are reflected on their event dates. Restocked returns reverse the original sale cost; damaged "
+                "returns remain in cost and are shown separately."
+            ),
             "items": sorted(rows.values(), key=lambda r: -r["profit"]),
         }
     )
@@ -1367,19 +1656,51 @@ def report_profit(request):
 @ledger_view(["GET"])
 def report_vat(request):
     year = int(request.query_params.get("year") or services.today().year)
-    months = {m: {"month": m, "taxable": 0, "exempt": 0, "vat": 0} for m in range(1, 13)}
-    docs = Document.objects.filter(doc_type__in=[DocType.INVOICE, DocType.CREDIT_NOTE], void=False, year=year)
-    for d in docs.prefetch_related("lines"):
-        sign = 1 if d.doc_type == DocType.INVOICE else -1
-        row = months[d.issued_on.month]
-        for ln in d.lines.all():
-            row["exempt" if ln.vat_exempt else "taxable"] += sign * ln.amount
-            row["vat"] += sign * ln.vat
+    groups = {
+        TaxTreatment.STANDARD_RATED: "standard_rated",
+        TaxTreatment.ZERO_RATED: "zero_rated",
+        TaxTreatment.EXEMPT: "exempt",
+        TaxTreatment.NOT_CHARGED: "not_charged",
+        TaxTreatment.UNCLASSIFIED: "unclassified",
+    }
+    months = {month: {"month": month, **{key: 0 for key in groups.values()}, "vat": 0} for month in range(1, 13)}
+    issue_docs = list(
+        Document.objects.filter(
+            doc_type__in=[DocType.INVOICE, DocType.CREDIT_NOTE], issued_on__year=year
+        ).prefetch_related("lines")
+    )
+    void_docs = list(
+        Document.objects.filter(
+            doc_type__in=[DocType.INVOICE, DocType.CREDIT_NOTE], void=True, voided_at__year=year
+        ).prefetch_related("lines")
+    )
+    events = [(doc, 1 if doc.doc_type == DocType.INVOICE else -1, doc.issued_on.month) for doc in issue_docs]
+    events.extend(
+        (
+            doc,
+            -1 if doc.doc_type == DocType.INVOICE else 1,
+            timezone.localtime(doc.voided_at).month,
+        )
+        for doc in void_docs
+    )
+    for doc, sign, month in events:
+        row = months[month]
+        for line in doc.lines.all():
+            treatment = (
+                TaxTreatment.NOT_CHARGED
+                if not line.apply_vat and line.tax_treatment == TaxTreatment.STANDARD_RATED
+                else line.tax_treatment
+            )
+            row[groups[treatment]] += sign * line.amount
+            row["vat"] += sign * line.vat
     return Response(
         {
             "year": year,
             "months": list(months.values()),
-            "note": "Credit notes are subtracted in the month they were issued.",
+            "note": (
+                "Amounts are grouped by issue date; credit notes are subtracted and voids reversed on their "
+                "event dates. Unclassified legacy lines remain separate."
+            ),
         }
     )
 
@@ -1389,17 +1710,23 @@ def report_vat(request):
 
 @ledger_view(["GET"])
 def alerts(request):
+    rows = Alert.objects.all()
+    if not is_owner(request.user):
+        rows = rows.exclude(kind__in=["overdue", "credit_limit"])
     return Response(
         [
             {"id": a.pk, "message": a.message, "resolved": a.resolved, "at": a.created_at, "customer_id": a.customer_id}
-            for a in Alert.objects.all()[:100]
+            for a in rows[:100]
         ]
     )
 
 
 @ledger_view(["POST"])
 def alert_resolve(request, pk):
-    Alert.objects.filter(pk=pk).update(resolved=True)
+    alerts_to_resolve = Alert.objects.filter(pk=pk)
+    if not is_owner(request.user):
+        alerts_to_resolve = alerts_to_resolve.exclude(kind__in=["overdue", "credit_limit"])
+    alerts_to_resolve.update(resolved=True)
     return Response({"ok": True})
 
 

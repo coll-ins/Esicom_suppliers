@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { MoveDialog, ProductFields, QuickSaleDialog, productBody, productErrors } from '../components/StockForms'
-import { BackLink, Button, Card, ErrorBox, Loading, Notice, PageHeader, Pill, Table, dateText, useLoad } from '../components/ui'
+import { BackLink, Button, Card, ErrorBox, Loading, Notice, PageHeader, Pill, Table, dateTimeText, useLoad } from '../components/ui'
 import { get, patch } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { kes } from '../lib/money'
@@ -31,7 +31,7 @@ export default function ProductView() {
     setBusy(true)
     setSaveError(null)
     try {
-      await patch(`/products/${p.id}/`, productBody(form, { owner, canVat: me.can_set_vat_exempt, isNew: false }))
+      await patch(`/products/${p.id}/`, productBody(form, { owner, canSetTreatment: me.can_set_tax_treatment, isNew: false }))
       setF(null)
       setSaved(true)
       reload()
@@ -72,7 +72,7 @@ export default function ProductView() {
           <Table head={['When', 'What', { label: 'Qty', right: true }, 'By', ...(owner ? [{ label: 'Cost', right: true }] : [])]}>
             {p.movements.map((m) => (
               <tr key={m.id}>
-                <td className="whitespace-nowrap">{dateText(m.at)}</td>
+                <td className="whitespace-nowrap">{dateTimeText(m.at)}</td>
                 <td>{m.kind_label}{m.note ? <span className="block text-sm text-muted">{m.note}</span> : null}</td>
                 <td className={`text-right font-bold tnum ${m.qty < 0 ? 'text-danger' : 'text-ok'}`}>{m.qty > 0 ? `+${m.qty}` : m.qty}</td>
                 <td className="text-sm text-muted">{m.by}</td>

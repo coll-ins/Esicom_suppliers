@@ -299,7 +299,7 @@ class FileSubmissionAPITests(TestCase):
         self.assertEqual(response.status_code, 200)
         html = response.content.decode()
         self.assertIn('data-upload-form', html)
-        self.assertIn('50 MB', html)
+        self.assertIn('200 MB', html)
         self.assertNotIn('catalogue', html.lower())
 
     def test_upload_is_saved_private_and_emailed_to_esicom(self):
@@ -339,10 +339,13 @@ class FileSubmissionAPITests(TestCase):
         self.assertIn('too large to attach', mail.outbox[0].body)
 
     def test_too_large_file_rejected_with_reason(self):
-        huge = SimpleUploadedFile('huge.pdf', b'%PDF-' + b'x' * (50 * 1024 * 1024))
-        response = self.client.post('/api/file-submissions/', {'file': huge})
+        from unittest.mock import patch
+
+        huge = SimpleUploadedFile('huge.pdf', b'%PDF-' + b'x' * (6 * 1024 * 1024))
+        with patch('quotes.views.MAX_UPLOAD_SIZE', 5 * 1024 * 1024):
+            response = self.client.post('/api/file-submissions/', {'file': huge})
         self.assertEqual(response.status_code, 400)
-        self.assertIn('50 MB or smaller', response.json()['detail'])
+        self.assertIn('5 MB or smaller', response.json()['detail'])
 
     def test_unsupported_type_rejected_with_reason(self):
         response = self.client.post('/api/file-submissions/', {'file': SimpleUploadedFile('virus.exe', b'MZ')})
@@ -425,6 +428,7 @@ class FileSubmissionAPITests(TestCase):
         self.client.force_login(staff)
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
+        response.close()
 
     def test_upload_attempts_are_rate_limited_per_forwarded_client_ip(self):
         for _ in range(200):

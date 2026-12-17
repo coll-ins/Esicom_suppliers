@@ -1,16 +1,27 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { newKey, post } from '../lib/api'
+import { useAuth } from '../lib/auth'
 import { kes } from '../lib/money'
 import { wholeKes } from '../lib/validate'
 import { Band, Button, Check, Choice, ErrorBox, Field, Input, Notice, todayIso } from './ui'
 
 // Record money received from a customer against their open invoices (oldest first).
 export default function PaymentForm({ customer, invoices, onDone }) {
+  const { me } = useAuth()
   const open = invoices.filter((i) => i.balance > 0 && !i.void)
   const [picked, setPicked] = useState(() => new Set(open.map((i) => i.id)))
   const due = open.filter((i) => picked.has(i.id)).reduce((s, i) => s + i.balance, 0)
-  const [f, setF] = useState({ amount: '', method: 'mpesa', reference: '', received_on: todayIso(), overpay: 'refund', receipt: false })
+  const [f, setF] = useState({
+    amount: '',
+    method: 'mpesa',
+    reference: '',
+    received_on: todayIso(),
+    received_time: '',
+    backdate_reason: '',
+    overpay: 'refund',
+    receipt: false,
+  })
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -25,16 +36,25 @@ export default function PaymentForm({ customer, invoices, onDone }) {
     if (amount.error) errs.amount = amount.error
     if (f.method === 'mpesa' && !f.reference.trim()) errs.reference = 'Enter the M-Pesa code, for example TKB7XY12AB.'
     if (open.length && !picked.size) errs.invoices = 'Tick at least one invoice.'
+    if (f.received_on < todayIso() && me.role === 'owner') {
+      if (!f.received_time) errs.received_time = 'Enter the exact time received in Nairobi time.'
+      if (f.backdate_reason.trim().length < 3) errs.backdate_reason = 'Explain why this payment is being backdated.'
+    }
     setErrors(errs)
     if (Object.keys(errs).length) return
     setBusy(true)
     setError(null)
     try {
-      const r = await post('/payments/', {
+      const body = {
         customer_id: customer.id, amount: amount.value, method: f.method, reference: f.reference.trim(),
         received_on: f.received_on, overpay: f.overpay, receipt: f.receipt,
         invoice_ids: picked.size && picked.size !== open.length ? [...picked] : undefined,
-      }, { 'Idempotency-Key': saveKey })
+      }
+      if (f.received_on < todayIso()) {
+        body.received_at = `${f.received_on}T${f.received_time}:00+03:00`
+        body.backdate_reason = f.backdate_reason.trim()
+      }
+      const r = await post('/payments/', body, { 'Idempotency-Key': saveKey })
       setDone(r)
       onDone?.(r)
     } catch (err) {
@@ -80,10 +100,20 @@ export default function PaymentForm({ customer, invoices, onDone }) {
         <Field label="Amount received (KES)" hint="Whole shillings. Example: 15000." error={errors.amount}>
           {(p) => <Input {...p} inputMode="numeric" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />}
         </Field>
-        <Field label="Date received">
-          {(p) => <Input {...p} type="date" max={todayIso()} value={f.received_on} onChange={(e) => setF({ ...f, received_on: e.target.value })} />}
+        <Field label="Date received" hint={me.role === 'owner' ? 'Past dates require the exact Nairobi time and a reason.' : 'Staff can only record payments dated today.'}>
+          {(p) => <Input {...p} type="date" min={me.role === 'owner' ? undefined : todayIso()} max={todayIso()} value={f.received_on} onChange={(e) => setF({ ...f, received_on: e.target.value })} />}
         </Field>
       </div>
+      {f.received_on < todayIso() && me.role === 'owner' ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Time received in Nairobi" error={errors.received_time}>
+            {(p) => <Input {...p} type="time" value={f.received_time} onChange={(e) => setF({ ...f, received_time: e.target.value })} />}
+          </Field>
+          <Field label="Backdate reason" error={errors.backdate_reason}>
+            {(p) => <Input {...p} value={f.backdate_reason} maxLength={200} onChange={(e) => setF({ ...f, backdate_reason: e.target.value })} />}
+          </Field>
+        </div>
+      ) : null}
       <Field label={f.method === 'mpesa' ? 'M-Pesa code' : 'Reference'} optional={f.method !== 'mpesa'} hint={f.method === 'mpesa' ? 'From the M-Pesa message. Example: TKB7XY12AB.' : 'Cheque or bank slip number, if any.'} error={errors.reference}>
         {(p) => <Input {...p} value={f.reference} maxLength={60} onChange={(e) => setF({ ...f, reference: e.target.value })} />}
       </Field>

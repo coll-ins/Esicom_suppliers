@@ -33,7 +33,7 @@ export default function Stock() {
     setBusy(true)
     setSaveError(null)
     try {
-      const p = await post('/products/', productBody(f, { owner: me.role === 'owner', canVat: me.can_set_vat_exempt, isNew: true }))
+      const p = await post('/products/', productBody(f, { owner: me.role === 'owner', canSetTreatment: me.can_set_tax_treatment, isNew: true }))
       navigate(`/stock/${p.id}`)
     } catch (err) {
       setSaveError(err)
@@ -63,7 +63,7 @@ export default function Stock() {
               <Link to={`/stock/${p.id}`} className="min-w-0">
                 <span className="block truncate font-bold text-navy underline-offset-2 hover:underline">{p.name}</span>
                 <span className="text-sm text-muted">
-                  {kes(p.price)} per {p.unit}{p.vat_exempt ? ', VAT exempt' : ''}
+                  {kes(p.price)} per {p.unit}, {p.tax_treatment.replace('_', ' ')}
                   {me.role === 'owner' && p.cost_price !== null && p.cost_price !== undefined ? `, cost ${kes(p.cost_price)}` : ''}
                   {p.pack_size > 1 ? `, 1 ${p.pack_label} = ${p.pack_size} ${p.unit}` : ''}
                 </span>

@@ -12,12 +12,11 @@ from ledger.models import (
     BusinessSettings,
     Document,
     Payment,
-    ReminderSent,
     Sequence,
     StockMovement,
 )
 from ledger.pdf import statement_entries
-from ledger.services import LedgerError
+from ledger.services import Item, LedgerError
 
 from .conftest import custom, item
 
@@ -135,6 +134,21 @@ def test_closing_tab_finalises_unbilled_items(owner, tab_customer, paper):
     assert tab_customer.tabs.filter(closed_at__isnull=True).count() == 1
 
 
+def test_unbilled_tab_totals_keep_each_sale_tax_rate(owner, tab_customer, paper):
+    settings = BusinessSettings.load()
+    services.record_sale(owner, tab_customer, [item(paper, 1)])
+    settings.vat_percent = 10
+    settings.save(update_fields=["vat_percent"])
+    services.record_sale(owner, tab_customer, [item(paper, 1)])
+
+    assert services.unbilled_total(tab_customer) == 754 + 715
+    assert services.balances_for([tab_customer.pk])[tab_customer.pk]["unbilled"] == 754 + 715
+
+    invoice = services.bill_tab(owner, tab_customer)
+    assert invoice.total == 754 + 715
+    assert [line.vat for line in invoice.lines.order_by("position")] == [104, 65]
+
+
 def test_removing_tab_item_restores_stock(owner, tab_customer, paper):
     services.record_sale(owner, tab_customer, [item(paper, 5)])
     line = tab_customer.sale_lines.get()
@@ -150,6 +164,11 @@ def test_removing_tab_item_restores_stock(owner, tab_customer, paper):
 def test_cash_sale_marks_invoice_paid(owner, customer, paper):
     r = services.record_sale(owner, customer, [item(paper, 1)], payment={"amount": 754, "method": "cash"})
     assert r.invoice.balance() == 0 and r.invoice.due_on == services.today()
+    sale_line = r.invoice.lines.get().sale_line
+    movement = sale_line.movements.get(kind=StockMovement.Kind.SALE)
+    assert r.invoice.issued_at and sale_line.sold_at and r.payment.paid_at
+    assert (movement.qty_before, movement.qty_after) == (20, 19)
+    assert movement.occurred_at == sale_line.sold_at
     assert Document.objects.filter(doc_type="RCP").count() == 0  # receipt only when asked
     reconcile(customer)
 
@@ -249,28 +268,30 @@ def test_staff_cannot_void_unless_owner_allows(owner, staff, customer, paper):
 
 def test_credit_note_reduces_balance_and_restocks(owner, customer, paper):
     inv = services.record_sale(owner, customer, [item(paper, 4)]).invoice  # 3016
-    cn = services.credit_note(owner, inv, [_restock(item(paper, 1))], "Damaged ream")
+    source = inv.lines.get()
+    cn = services.credit_note(owner, inv, [_credit(source, 1, disposition="restock")], "Returned ream")
     assert cn.number.startswith("ESI-CN-") and cn.total == 754
     assert inv.balance() == 3016 - 754 and paper.on_hand() == 17
-    with pytest.raises(LedgerError, match="only return items this invoice sold"):
-        services.credit_note(owner, inv, [_restock(item(paper, 4, price=1))], "too many")
+    with pytest.raises(LedgerError, match="unreturned quantity"):
+        services.credit_note(owner, inv, [_credit(source, 4, disposition="restock")], "too many")
     reconcile(customer)
 
 
 def test_credit_note_on_paid_invoice_refunds_or_credits(owner, customer, paper):
     inv = services.record_sale(owner, customer, [item(paper, 2)], payment={"amount": 1508, "method": "cash"}).invoice
-    services.credit_note(owner, inv, [custom("Discount", 1, 100)], "Discount", overpay="credit")
+    source = inv.lines.get()
+    services.credit_note(owner, inv, [_credit(source, 1, 100, adjustment=True)], "Discount", overpay="credit")
     assert services.customer_balance(customer)["credit"] == 116
-    services.credit_note(owner, inv, [custom("Discount", 1, 100)], "Discount 2")
+    services.credit_note(owner, inv, [_credit(source, 1, 100, adjustment=True)], "Discount 2")
     assert services.customer_balance(customer)["credit"] == 116  # second one refunded
-    with pytest.raises(LedgerError, match="cannot be more than"):
-        services.credit_note(owner, inv, [custom("Too much", 1, 2000)], "x")
+    with pytest.raises(LedgerError, match="uncredited amount"):
+        services.credit_note(owner, inv, [_credit(source, 1, 2000, adjustment=True)], "x")
     reconcile(customer)
 
 
 def test_void_invoice_with_credit_notes_blocked(owner, customer, paper):
     inv = services.record_sale(owner, customer, [item(paper, 1)]).invoice
-    cn = services.credit_note(owner, inv, [custom("Discount", 1, 50)], "Discount")
+    cn = services.credit_note(owner, inv, [_credit(inv.lines.get(), 1, 50, adjustment=True)], "Discount")
     with pytest.raises(LedgerError, match="Void them first"):
         services.void_document(owner, inv, "x")
     services.void_document(owner, cn, "Wrong")
@@ -278,9 +299,20 @@ def test_void_invoice_with_credit_notes_blocked(owner, customer, paper):
     reconcile(customer)
 
 
-def _restock(it):
-    it.restock = True
-    return it
+def _credit(source, qty, unit_price=None, *, disposition="none", adjustment=False):
+    return Item(
+        "Discount" if adjustment else source.description,
+        qty,
+        source.unit_price if unit_price is None else unit_price,
+        tax_treatment=source.tax_treatment,
+        product=None if adjustment else source.product,
+        credited_line=source,
+        return_disposition=disposition,
+        tax_rate=source.tax_rate,
+        apply_vat=source.apply_vat,
+        price_includes_vat=source.price_includes_vat,
+        adjustment_only=adjustment,
+    )
 
 
 # ---------- quotations ----------
@@ -303,7 +335,7 @@ def test_tab_customer_quotation_converts_to_invoice_not_tab(owner, tab_customer,
 # ---------- credit limit ----------
 
 
-def test_credit_limit_alerts_owner_and_staff_once(owner, staff, customer, paper, django_capture_on_commit_callbacks):
+def test_credit_limit_alerts_owner_only_once(owner, staff, customer, paper, django_capture_on_commit_callbacks):
     customer.credit_limit = 1000
     customer.save()
     with django_capture_on_commit_callbacks(execute=True):
@@ -312,7 +344,7 @@ def test_credit_limit_alerts_owner_and_staff_once(owner, staff, customer, paper,
         services.record_sale(owner, customer, [item(paper, 1)])  # still over: no second alert
     assert Alert.objects.filter(kind="credit_limit").count() == 1
     assert len(mail.outbox) == 1
-    assert set(mail.outbox[0].to) == {"owner@example.com", "staff@example.com"}
+    assert mail.outbox[0].to == ["owner@example.com"]
     services.record_payment(owner, customer, amount=2262, method="cash")
     assert not Alert.objects.filter(resolved=False).exists()
 
@@ -322,46 +354,45 @@ def test_walk_in_must_pay_now(owner, paper):
         services.record_sale(owner, services.walk_in_customer(), [item(paper, 1)])
 
 
-# ---------- reminders ----------
+# ---------- owner overdue alerts ----------
 
 
 def _invoice_due(owner, customer, paper, due):
     return services.record_sale(owner, customer, [item(paper, 1)], due_on=due).invoice
 
 
-def test_reminder_dates_send_on_the_right_days(owner, customer, paper):
+def test_overdue_alert_is_owner_only_and_updates_once(owner, customer, paper, django_capture_on_commit_callbacks):
     today = services.today()
-    inv = _invoice_due(owner, customer, paper, today + timedelta(days=3))
-    assert jobs.send_due_reminders(today)["sent"] == 1
-    assert ReminderSent.objects.get(invoice=inv).kind == "before_3"
-    assert jobs.send_due_reminders(today)["sent"] == 0  # once only
-    assert jobs.send_due_reminders(today + timedelta(days=3))["sent"] == 1
-    assert jobs.send_due_reminders(today + timedelta(days=4))["sent"] == 0
-    assert jobs.send_due_reminders(today + timedelta(days=10))["sent"] == 1
-    assert sorted(ReminderSent.objects.filter(skipped=False).values_list("kind", flat=True)) == [
-        "after_7",
-        "before_3",
-        "due",
-    ]
-    assert len(mail.outbox) == 3 and mail.outbox[0].attachments[0][0] == f"{inv.number}.pdf"
+    inv = _invoice_due(owner, customer, paper, today - timedelta(days=1))
+    with django_capture_on_commit_callbacks(execute=True):
+        assert jobs.send_overdue_alerts(today) == {"overdue": 1}
+    alert = Alert.objects.get(kind="overdue", resolved=False)
+    assert inv.number in alert.message
+    assert mail.outbox[-1].to == ["owner@example.com"]
+    assert customer.email not in mail.outbox[-1].to
+    assert jobs.send_overdue_alerts(today + timedelta(days=1)) == {"overdue": 1}
+    assert Alert.objects.filter(kind="overdue", resolved=False).count() == 1
+    assert len(mail.outbox) == 1
 
 
-def test_missed_reminders_are_skipped_not_sent_late(owner, customer, paper):
+def test_overdue_alert_resolves_when_invoice_is_paid(owner, customer, paper):
     today = services.today()
-    _invoice_due(owner, customer, paper, today - timedelta(days=1))  # server slept through two dates
-    assert jobs.send_due_reminders(today) == {"sent": 0, "skipped": 2}
-    assert len(mail.outbox) == 0
+    _invoice_due(owner, customer, paper, today - timedelta(days=1))
+    jobs.send_overdue_alerts(today)
+    services.record_payment(owner, customer, amount=754, method="cash")
+    assert jobs.send_overdue_alerts(today + timedelta(days=1)) == {"overdue": 0}
+    assert not Alert.objects.filter(kind="overdue", resolved=False).exists()
 
 
-def test_paid_invoices_get_no_reminders(owner, customer, paper):
+def test_not_yet_overdue_invoice_gets_no_alert(owner, customer, paper):
     today = services.today()
     _invoice_due(owner, customer, paper, today)
-    services.record_payment(owner, customer, amount=754, method="cash")
-    assert jobs.send_due_reminders(today)["sent"] == 0
+    assert jobs.send_overdue_alerts(today) == {"overdue": 0}
+    assert not Alert.objects.filter(kind="overdue").exists()
 
 
 def test_daily_jobs_run_once_per_day(owner):
-    with mock.patch("ledger.jobs.send_due_reminders", return_value={"sent": 0, "skipped": 0}) as m:
+    with mock.patch("ledger.jobs.send_overdue_alerts", return_value={"overdue": 0}) as m:
         assert jobs.run_daily_jobs(services.today()) is not None
         assert jobs.run_daily_jobs(services.today()) is None
     assert m.call_count == 1

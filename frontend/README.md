@@ -57,7 +57,7 @@ Deploy the contents of `dist/` to a static host. Each service has its own genera
 
 Quote requests are submitted to `POST /api/quote/` and saved by the Django backend. Set `window.ESICOM_API_BASE_URL` in `public/site-config.js` for a local/manual build, or set the `ESICOM_API_BASE_URL` environment variable to the HTTPS backend origin during a production build. See the repository root README for Render/Vercel and CORS setup. Visitors can also contact Esicom directly using the email and WhatsApp links.
 
-The file page accepts PDF, JPG, PNG, and WebP files, with a 15 MB maximum for email attachments and a 50 MB maximum for WhatsApp sharing. PDFs may be converted to DOCX; images can be converted among JPEG, PNG, and WebP. Email sends the actual uploaded/converted file as an attachment; configure SMTP for delivery (the local development console backend is not a real inbox). WhatsApp opens the phone's file-share sheet and requires the visitor to choose Esicom's chat and confirm Send. A private copy remains in Django Admin until staff deletes it. See the root and backend READMEs for deployment requirements and conversion limitations.
+The Django upload form accepts PDF, DOCX, JPG, PNG or WebP files up to 200 MB. It stores files privately and emails Esicom; files up to 15 MB are attached and larger files are linked from the authenticated dashboard. This form does not send files through WhatsApp, and provider delivery time is not guaranteed. PDF conversion is best-effort and may take up to 90 seconds. See the root and backend READMEs for deployment requirements and conversion limitations.
 
 ## Staff content editor
 

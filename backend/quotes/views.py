@@ -2,26 +2,26 @@ import json
 import logging
 import mimetypes
 import re
-from io import BytesIO
 from datetime import date
 from pathlib import Path
-import qrcode
+
 from django.conf import settings
+from django.contrib.admin.views.decorators import staff_member_required
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.core.mail import EmailMessage, send_mail
-from django.http import FileResponse, Http404, HttpResponse, HttpResponseNotFound, JsonResponse
+from django.http import FileResponse, Http404, HttpResponseNotFound, JsonResponse
 from django.shortcuts import get_object_or_404, render
-from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
-from django.views.decorators.http import require_GET, require_POST, require_http_methods
-from django.contrib.admin.views.decorators import staff_member_required
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
+
 from .file_conversion import convert_file
-from .models import FileSubmission, PAGE_CHOICES, PageContent, PageSection, QuoteRequest, SitePhoto, VisualEdit
+from .models import PAGE_CHOICES, FileSubmission, PageContent, PageSection, QuoteRequest, SitePhoto, VisualEdit
+
 logger = logging.getLogger(__name__)
 
-MAX_UPLOAD_SIZE = 50 * 1024 * 1024
+MAX_UPLOAD_SIZE = 200 * 1024 * 1024
 MAX_EMAIL_ATTACHMENT_SIZE = 15 * 1024 * 1024
 MAX_UPLOADS_PER_HOUR = 200
 ALLOWED_UPLOAD_EXTENSIONS = {'.pdf', '.docx', '.jpg', '.jpeg', '.png', '.webp'}
@@ -39,7 +39,7 @@ def public_media(request, path):
         file_path = (media_root / path).resolve(strict=True)
         relative_path = file_path.relative_to(media_root)
     except (OSError, ValueError):
-        raise Http404
+        raise Http404 from None
     if not relative_path.parts or relative_path.parts[0] != 'pages' or not file_path.is_file():
         raise Http404
 
@@ -205,7 +205,9 @@ def _validate_upload(uploaded_file):
     if not uploaded_file.size:
         return None, 'The selected file is empty.'
     if uploaded_file.size > MAX_UPLOAD_SIZE:
-        return None, f'This file is {uploaded_file.size // (1024 * 1024)} MB. Files must be 50 MB or smaller.'
+        max_mb = MAX_UPLOAD_SIZE // (1024 * 1024)
+        size_mb = (uploaded_file.size + 1024 * 1024 - 1) // (1024 * 1024)
+        return None, f'This file is {size_mb} MB. Files must be {max_mb} MB or smaller.'
 
     uploaded_file.seek(0)
     signature = uploaded_file.read(5)
@@ -264,7 +266,9 @@ def create_file_submission(request):
     key = f'esicom-file-upload:{ip}'
     count = cache.get(key, 0)
     if count >= MAX_UPLOADS_PER_HOUR:
-        return JsonResponse({'detail': 'Too many uploads from this connection. Please try again in an hour.'}, status=429)
+        return JsonResponse(
+            {'detail': 'Too many uploads from this connection. Please try again in an hour.'}, status=429
+        )
     if request.POST.get('website', '').strip():
         return JsonResponse({'ok': True}, status=201)
     cache.set(key, count + 1, timeout=3600)
@@ -305,7 +309,8 @@ def create_file_submission(request):
         if conversion:
             converted_path = convert_file(submission.uploaded_file.path, original_name, conversion)
             if converted_path.stat().st_size > MAX_UPLOAD_SIZE:
-                raise ValueError('The converted file is larger than 50 MB. Send it without converting.')
+                max_mb = MAX_UPLOAD_SIZE // (1024 * 1024)
+                raise ValueError(f'The converted file is larger than {max_mb} MB. Send it without converting.')
             contents = converted_path.read_bytes()
             converted_path.unlink(missing_ok=True)
             submission.converted_file.save(converted_path.name, ContentFile(contents), save=False)
@@ -428,7 +433,16 @@ def create_quote(request):
             required_date = date.fromisoformat(raw_date)
         except ValueError:
             return JsonResponse({'detail': 'Enter a valid required date.'}, status=400)
-    quote = QuoteRequest.objects.create(name=name, company=company, phone=phone, email=email, needs=needs, quantity=quantity, required_date=required_date, source=source)
+    quote = QuoteRequest.objects.create(
+        name=name,
+        company=company,
+        phone=phone,
+        email=email,
+        needs=needs,
+        quantity=quantity,
+        required_date=required_date,
+        source=source,
+    )
     cache.set(key, count + 1, timeout=3600)
     subject = f'New Esicom website quotation request #{quote.pk}'
     body = '\n'.join([

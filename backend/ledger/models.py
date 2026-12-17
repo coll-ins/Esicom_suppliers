@@ -9,6 +9,7 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.db import models
 from django.db.models import Q, Sum
 from django.db.models.functions import Coalesce, Lower, Upper
+from django.utils import timezone
 
 USER = settings.AUTH_USER_MODEL
 
@@ -16,6 +17,14 @@ USER = settings.AUTH_USER_MODEL
 class Role(models.TextChoices):
     OWNER = "owner", "Owner"
     STAFF = "staff", "Staff"
+
+
+class TaxTreatment(models.TextChoices):
+    STANDARD_RATED = "standard_rated", "Standard-rated"
+    ZERO_RATED = "zero_rated", "Zero-rated"
+    EXEMPT = "exempt", "Exempt"
+    NOT_CHARGED = "not_charged", "VAT not charged"
+    UNCLASSIFIED = "unclassified", "Unclassified"
 
 
 class Profile(models.Model):
@@ -60,11 +69,12 @@ class BusinessSettings(models.Model):
     bank_branch = models.CharField(max_length=80, blank=True)
     bank_account_name = models.CharField(max_length=120, blank=True)
     bank_account_number = models.CharField(max_length=40, blank=True)
+    vat_enabled = models.BooleanField(default=False)
     vat_percent = models.PositiveSmallIntegerField(default=16)
     payment_terms_days = models.PositiveSmallIntegerField(default=30)
     quotation_valid_days = models.PositiveSmallIntegerField(default=14)
     staff_can_void = models.BooleanField(default=False)
-    staff_can_set_vat_exempt = models.BooleanField(default=False)
+    staff_can_set_tax_treatment = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
 
     @classmethod
@@ -106,7 +116,7 @@ class Product(models.Model):
     unit = models.CharField(max_length=30, default="piece")  # the unit it is SOLD in, e.g. "piece", "ream"
     price = models.PositiveIntegerField()  # selling price per unit, excluding VAT
     cost_price = models.PositiveIntegerField(null=True, blank=True)  # owner only, per unit
-    vat_exempt = models.BooleanField(default=False)
+    tax_treatment = models.CharField(max_length=20, choices=TaxTreatment.choices, default=TaxTreatment.UNCLASSIFIED)
     reorder_level = models.PositiveIntegerField(default=0)
     # How stock arrives, if not one at a time: pack_size units per pack_label (e.g. 24 per "box").
     # Receiving can then be typed as "2 boxes" and the system multiplies and divides the cost
@@ -135,14 +145,22 @@ class StockMovement(models.Model):
         SALE = "sale", "Sold"
         TAKE_OUT = "take_out", "Taken out"
         VOID = "void", "Sale voided"
+        DAMAGE = "damage", "Damaged return written off"
 
     product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="movements")
     kind = models.CharField(max_length=10, choices=Kind.choices)
     qty = models.IntegerField()  # positive in, negative out
+    qty_before = models.IntegerField(default=0)
+    qty_after = models.IntegerField(default=0)
     unit_cost = models.PositiveIntegerField(null=True, blank=True)
     note = models.CharField(max_length=200, blank=True)
     sale_line = models.ForeignKey("SaleLine", null=True, blank=True, on_delete=models.PROTECT, related_name="movements")
+    document_line = models.ForeignKey(
+        "DocumentLine", null=True, blank=True, on_delete=models.PROTECT, related_name="stock_movements"
+    )
+    reverses = models.OneToOneField("self", null=True, blank=True, on_delete=models.PROTECT, related_name="reversal")
     created_by = models.ForeignKey(USER, null=True, on_delete=models.PROTECT, related_name="+")
+    occurred_at = models.DateTimeField(default=timezone.now, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -169,11 +187,15 @@ class SaleLine(models.Model):
     description = models.CharField(max_length=200)
     qty = models.PositiveIntegerField()
     unit_price = models.PositiveIntegerField()
-    vat_exempt = models.BooleanField(default=False)
+    tax_treatment = models.CharField(max_length=20, choices=TaxTreatment.choices, default=TaxTreatment.UNCLASSIFIED)
+    tax_rate = models.PositiveSmallIntegerField(default=16)
+    apply_vat = models.BooleanField(default=False)
+    price_includes_vat = models.BooleanField(default=False)
     unit_cost = models.PositiveIntegerField(null=True, blank=True)  # cost at time of sale, for profit
     invoice = models.ForeignKey("Document", null=True, blank=True, on_delete=models.PROTECT, related_name="sale_lines")
     voided = models.BooleanField(default=False)
     created_by = models.ForeignKey(USER, null=True, on_delete=models.PROTECT, related_name="+")
+    sold_at = models.DateTimeField(default=timezone.now, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -203,6 +225,7 @@ class Document(models.Model):
     seq = models.PositiveIntegerField()
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="documents")
     issued_on = models.DateField()
+    issued_at = models.DateTimeField(default=timezone.now)
     due_on = models.DateField(null=True, blank=True)  # invoice due date / quotation valid until
     subtotal = models.PositiveIntegerField(default=0)
     vat = models.PositiveIntegerField(default=0)
@@ -251,16 +274,33 @@ class Document(models.Model):
 
 
 class DocumentLine(models.Model):
+    class ReturnDisposition(models.TextChoices):
+        NONE = "none", "No goods returned"
+        RESTOCK = "restock", "Returned and restocked"
+        DAMAGED = "damaged", "Returned damaged"
+
     document = models.ForeignKey(Document, on_delete=models.CASCADE, related_name="lines")
     position = models.PositiveSmallIntegerField()
     product = models.ForeignKey(Product, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    sale_line = models.OneToOneField(
+        SaleLine, null=True, blank=True, on_delete=models.PROTECT, related_name="document_line"
+    )
+    credited_line = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="credit_lines"
+    )
     description = models.CharField(max_length=200)
     qty = models.PositiveIntegerField()
     unit_price = models.PositiveIntegerField()
-    vat_exempt = models.BooleanField(default=False)
+    tax_treatment = models.CharField(max_length=20, choices=TaxTreatment.choices, default=TaxTreatment.UNCLASSIFIED)
+    tax_rate = models.PositiveSmallIntegerField(default=16)
+    apply_vat = models.BooleanField(default=False)
+    price_includes_vat = models.BooleanField(default=False)
     amount = models.PositiveIntegerField()  # qty x unit price, excluding VAT
     vat = models.PositiveIntegerField()
-    restock = models.BooleanField(default=False)  # credit notes: item came back into stock
+    return_disposition = models.CharField(
+        max_length=10, choices=ReturnDisposition.choices, default=ReturnDisposition.NONE
+    )
+    adjustment_only = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["position"]
@@ -280,9 +320,12 @@ class Payment(models.Model):
     received_on = models.DateField()
     refunded = models.PositiveIntegerField(default=0)
     refund_note = models.CharField(max_length=200, blank=True)
+    paid_at = models.DateTimeField(null=True, blank=True, db_index=True)
     source_document = models.ForeignKey(Document, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     void = models.BooleanField(default=False)
     void_reason = models.CharField(max_length=200, blank=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     created_by = models.ForeignKey(USER, null=True, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -315,6 +358,7 @@ class Refund(models.Model):
     on = models.DateField()
     note = models.CharField(max_length=200, blank=True)
     created_by = models.ForeignKey(USER, null=True, on_delete=models.PROTECT, related_name="+")
+    refunded_at = models.DateTimeField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

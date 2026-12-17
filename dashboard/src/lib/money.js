@@ -15,23 +15,28 @@ export function lineAmount(qty, unitPrice) {
 }
 
 // Integer maths so 0.5 always rounds up and floating point never drifts.
-export function lineVat(amount, vatExempt, percent = 16) {
-  if (vatExempt) return 0
-  return Math.floor((amount * percent + 50) / 100)
+export function lineVat(amount, taxTreatment, percent = 16, priceIncludesVat = false) {
+  if (taxTreatment !== 'standard_rated') return 0
+  const denominator = priceIncludesVat ? 100 + percent : 100
+  return Math.floor((amount * percent + denominator / 2) / denominator)
 }
 
 export function saleTotals(lines, percent = 16) {
   let subtotal = 0
   let vat = 0
   for (const line of lines) {
-    const amount = lineAmount(line.qty, line.unitPrice)
-    subtotal += amount
-    vat += lineVat(amount, line.vatExempt, percent)
+    const enteredAmount = lineAmount(line.qty, line.unitPrice)
+    const priceIncludesVat = line.priceIncludesVat ?? true
+    const tax = line.applyVat
+      ? lineVat(enteredAmount, line.taxTreatment, line.taxRate ?? percent, priceIncludesVat)
+      : 0
+    subtotal += line.applyVat && priceIncludesVat ? enteredAmount - tax : enteredAmount
+    vat += tax
   }
   return {
     subtotal,
     vat,
     total: subtotal + vat,
-    showVat: lines.some((l) => !l.vatExempt),
+    showVat: lines.some((l) => l.applyVat && l.taxTreatment === 'standard_rated'),
   }
 }

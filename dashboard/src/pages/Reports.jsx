@@ -31,9 +31,10 @@ function Money({ range }) {
         <TotalsRows rows={[
           ...Object.entries(d.by_method).map(([m, v]) => [METHOD[m] || m, v]),
           ['Refunds paid out', d.refunds_out],
+          ['Voided payments', d.voided_payments],
           d.stock_bought !== undefined && ['Stock bought (cost)', d.stock_bought],
         ]} />
-        <Band label="Money in, after refunds" amount={d.money_in - d.refunds_out} />
+        <Band label="Money net of refunds and voids" amount={d.money_net} />
       </Card>
     </div>
   )
@@ -73,13 +74,22 @@ function Sales({ range }) {
   if (!d) return <Loading />
   return (
     <div className="grid gap-6">
-      <Band label="Invoiced in these dates (incl. VAT)" amount={d.total} />
+      <Card className="grid gap-3">
+        <TotalsRows rows={[
+          ['Gross invoices', d.gross_invoiced],
+          ['Credit notes', d.credits_issued],
+          ['Voided invoices', d.voided_invoices],
+          ['Voided credit notes', d.voided_credit_notes],
+        ]} />
+        <Band label="Net invoiced activity (incl. VAT)" amount={d.total} />
+        <p className="m-0 text-sm text-muted">{d.note}</p>
+      </Card>
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="grid gap-2">
           <h2 className="text-[18px]">By customer</h2>
-          <Table head={['Customer', { label: 'Invoices', right: true }, { label: 'Total', right: true }]}>
+          <Table head={['Customer', { label: 'Invoices', right: true }, { label: 'Credits', right: true }, { label: 'Net total', right: true }]}>
             {d.by_customer.map((r) => (
-              <tr key={r.id}><td><Link to={`/customers/${r.id}`} className="text-navy underline">{r.name}</Link></td><td className="text-right tnum">{r.count}</td><td className="text-right font-bold tnum">{num(r.total)}</td></tr>
+              <tr key={r.id}><td><Link to={`/customers/${r.id}`} className="text-navy underline">{r.name}</Link></td><td className="text-right tnum">{num(r.invoice_count)}</td><td className="text-right tnum">{num(r.credit_note_count)}</td><td className="text-right font-bold tnum">{num(r.total)}</td></tr>
             ))}
           </Table>
         </div>
@@ -127,7 +137,7 @@ function Profit({ range }) {
           ))}
         </Table>
         <Card className="grid gap-3">
-          <TotalsRows rows={[['Sales before VAT', d.sales_ex_vat], ['Cost of those items', d.cost], d.sales_without_cost > 0 && ['Sales with no cost price', d.sales_without_cost]]} />
+          <TotalsRows rows={[['Sales before VAT', d.sales_ex_vat], ['Cost of those items', d.cost], ['Damaged returns (included in cost)', d.damaged_returns_cost], d.sales_without_cost > 0 && ['Sales with no cost price', d.sales_without_cost]]} />
           <Band label="Profit" amount={d.profit} />
           <p className="m-0 text-sm text-muted">{d.note}</p>
         </Card>
@@ -149,9 +159,9 @@ function Vat() {
             <h2 className="text-[18px]">VAT charged by month</h2>
             <Bars labelWidth="w-10" formatValue={kes} rows={d.months.map((m) => ({ label: MONTHS[m.month - 1], value: m.vat }))} />
           </Card>
-          <Table head={['Month', { label: 'Taxable sales', right: true }, { label: 'Exempt sales', right: true }, { label: 'VAT charged', right: true }]}>
+          <Table head={['Month', { label: 'Standard-rated', right: true }, { label: 'Zero-rated', right: true }, { label: 'Exempt', right: true }, { label: 'Not charged', right: true }, { label: 'Unclassified', right: true }, { label: 'VAT', right: true }]}>
             {d.months.map((m) => (
-              <tr key={m.month}><td>{MONTHS[m.month - 1]}</td><td className="text-right tnum">{num(m.taxable)}</td><td className="text-right tnum">{num(m.exempt)}</td><td className="text-right font-bold tnum">{num(m.vat)}</td></tr>
+              <tr key={m.month}><td>{MONTHS[m.month - 1]}</td><td className="text-right tnum">{num(m.standard_rated)}</td><td className="text-right tnum">{num(m.zero_rated)}</td><td className="text-right tnum">{num(m.exempt)}</td><td className="text-right tnum">{num(m.not_charged)}</td><td className="text-right tnum">{num(m.unclassified)}</td><td className="text-right font-bold tnum">{num(m.vat)}</td></tr>
             ))}
           </Table>
           <p className="m-0 text-sm text-muted">{d.note} Amounts before VAT. Use this when filing; eTIMS invoices are still issued on the KRA portal.</p>

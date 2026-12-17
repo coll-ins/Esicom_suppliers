@@ -1,7 +1,6 @@
 """Money rules for the ledger. All amounts are whole Kenyan shillings (int)."""
 
 from dataclasses import dataclass
-from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 VAT_PERCENT = 16
@@ -15,18 +14,24 @@ def line_amount(qty: int, unit_price: int) -> int:
     return qty * unit_price
 
 
-def line_vat(amount: int, vat_exempt: bool, percent: int = VAT_PERCENT) -> int:
-    """VAT for one line, rounded to the whole shilling (half up)."""
-    if vat_exempt:
+def line_vat(
+    amount: int, tax_treatment: str, percent: int = VAT_PERCENT, *, price_includes_vat: bool = False
+) -> int:
+    """VAT for one line amount; inclusive prices use the tax fraction percent/(100+percent)."""
+    if tax_treatment != "standard_rated":
         return 0
-    return int((Decimal(amount) * percent / 100).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+    denominator = 100 + percent if price_includes_vat else 100
+    return int((Decimal(amount) * percent / denominator).quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
 @dataclass(frozen=True)
 class Line:
     qty: int
     unit_price: int
-    vat_exempt: bool = False
+    tax_treatment: str = "standard_rated"
+    tax_rate: int | None = None
+    apply_vat: bool = False
+    price_includes_vat: bool = True
 
 
 @dataclass(frozen=True)
@@ -40,10 +45,22 @@ class Totals:
 def document_totals(lines: list[Line], percent: int = VAT_PERCENT) -> Totals:
     subtotal = vat = 0
     for line in lines:
-        amount = line_amount(line.qty, line.unit_price)
+        entered_amount = line_amount(line.qty, line.unit_price)
+        rate = line.tax_rate if line.tax_rate is not None else percent
+        tax = (
+            line_vat(entered_amount, line.tax_treatment, rate, price_includes_vat=line.price_includes_vat)
+            if line.apply_vat
+            else 0
+        )
+        amount = entered_amount - tax if line.apply_vat and line.price_includes_vat else entered_amount
         subtotal += amount
-        vat += line_vat(amount, line.vat_exempt, percent)
-    return Totals(subtotal, vat, subtotal + vat, any(not line.vat_exempt for line in lines))
+        vat += tax
+    return Totals(
+        subtotal,
+        vat,
+        subtotal + vat,
+        any(line.apply_vat and line.tax_treatment == "standard_rated" for line in lines),
+    )
 
 
 @dataclass(frozen=True)
@@ -84,15 +101,6 @@ def allocate_payment(amount: int, open_invoices: list[tuple[int, int]], allow_pa
                 "Partial payments are off for this customer."
             )
     return allocations, remaining
-
-
-def reminder_dates(due: date) -> dict[str, date]:
-    """Due-date emails: 3 days before, on the due date, 7 days after."""
-    return {
-        "before_3": due - timedelta(days=3),
-        "due": due,
-        "after_7": due + timedelta(days=7),
-    }
 
 
 def format_number(doc_type: str, year: int, seq: int) -> str:

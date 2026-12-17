@@ -121,7 +121,7 @@ STORAGES = {
 }
 MEDIA_URL = "/media/"
 MEDIA_ROOT = Path(os.environ.get("DJANGO_MEDIA_ROOT", BASE_DIR / "media")).expanduser()
-DATA_UPLOAD_MAX_MEMORY_SIZE = 55 * 1024 * 1024
+DATA_UPLOAD_MAX_MEMORY_SIZE = 205 * 1024 * 1024
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 CORS_ALLOWED_ORIGINS = [
     u.strip()

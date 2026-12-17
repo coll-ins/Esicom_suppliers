@@ -4,69 +4,62 @@ a free scheduled ping (.github/workflows/daily-ping.yml) makes sure that request
 
 import logging
 import threading
-from datetime import timedelta
 
 from django.db import IntegrityError, transaction
 
-from . import money
-from .models import JobRun, ReminderSent
+from .models import Alert, JobRun
 
 logger = logging.getLogger(__name__)
 _lock = threading.Lock()
 _started_for = {"day": None}  # this process already started today's run
 
 
-def send_due_reminders(today) -> dict:
-    """For each unpaid invoice, send the latest reminder whose date has come.
+def send_overdue_alerts(today) -> dict:
+    """Keep one owner-only dashboard/email alert for outstanding overdue invoices.
 
-    Earlier reminders that were missed (server asleep) are marked skipped, never sent late:
-    a "due in 3 days" email after the due date would be wrong.
+    Customer reminders are deliberately not sent; the owner contacts customers.
     """
-    from .emails import send_reminder
     from .services import invoices_with_balance
 
-    order = ["before_3", "due", "after_7"]
-    sent = skipped = 0
     invoices = (
         invoices_with_balance()
-        .filter(void=False, bal__gt=0, due_on__isnull=False, due_on__gte=today - timedelta(days=7))
+        .filter(void=False, bal__gt=0, due_on__isnull=False, due_on__lt=today)
         .select_related("customer")
+        .order_by("due_on", "number")
     )
-    for inv in invoices:
-        dates = money.reminder_dates(inv.due_on)
-        done = set(inv.reminders.values_list("kind", flat=True))
-        reached = [k for k in order if dates[k] <= today and k not in done]
-        if not reached:
-            continue
-        latest = reached[-1]
-        for k in reached[:-1]:
-            ReminderSent.objects.get_or_create(invoice=inv, kind=k, defaults={"skipped": True})
-            skipped += 1
-        # Only a reminder for its own day is sent; anything older is recorded as skipped.
-        if dates[latest] != today or not inv.customer.email:
-            ReminderSent.objects.get_or_create(invoice=inv, kind=latest, defaults={"skipped": True})
-            skipped += 1
-            continue
-        try:
-            with transaction.atomic():
-                ReminderSent.objects.create(invoice=inv, kind=latest)
-        except IntegrityError:
-            continue  # another worker sent it
-        if send_reminder(inv, latest, inv.bal):
-            sent += 1
+    overdue = list(invoices)
+    alert = Alert.objects.filter(kind="overdue", customer__isnull=True, resolved=False).first()
+    if overdue:
+        total = sum(invoice.bal for invoice in overdue)
+        numbers = ", ".join(invoice.number for invoice in overdue[:20])
+        suffix = f" and {len(overdue) - 20} more" if len(overdue) > 20 else ""
+        message = (
+            f"{len(overdue)} overdue invoice(s), KES {total:,} outstanding: {numbers}{suffix}. "
+            "The owner should contact the customer(s)."
+        )
+        if alert:
+            if alert.message != message:
+                alert.message = message
+                alert.save(update_fields=["message"])
         else:
-            ReminderSent.objects.filter(invoice=inv, kind=latest).update(skipped=True)
-    return {"sent": sent, "skipped": skipped}
+            alert = Alert.objects.create(kind="overdue", message=message)
+            from .emails import send_alert
+
+            transaction.on_commit(lambda: send_alert(alert.pk))
+    elif alert:
+        alert.resolved = True
+        alert.save(update_fields=["resolved"])
+    return {"overdue": len(overdue)}
 
 
 def run_daily_jobs(today, *, force=False) -> dict | None:
     """Runs once per day. Returns None if today's run already happened.
 
-    The day is marked done only after the run finishes, so a run killed halfway (server
-    asleep, redeploy) is retried. ReminderSent rows stop any email going out twice."""
+    The day is marked done only after the run finishes, so a failed run is retried.
+    The overdue alert is updated in place and does not create duplicate notifications."""
     if not force and JobRun.objects.filter(name="daily", day=today).exists():
         return None
-    result = send_due_reminders(today)
+    result = send_overdue_alerts(today)
     try:
         with transaction.atomic():
             JobRun.objects.create(name="daily", day=today)

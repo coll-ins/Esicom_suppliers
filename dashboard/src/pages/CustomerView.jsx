@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import PaymentForm from '../components/PaymentForm'
 import {
   BackLink, Band, Button, ButtonLink, Card, Check, Choice, Dialog, Empty, ErrorBox, Field, Input, Loading, Notice,
-  PageHeader, Pill, TotalsRows, dateText, todayIso, useLoad,
+  PageHeader, Pill, TotalsRows, dateText, dateTimeText, todayIso, useLoad,
 } from '../components/ui'
 import { get, patch, post, postForPdf } from '../lib/api'
 import { useAuth } from '../lib/auth'
@@ -49,7 +49,14 @@ export default function CustomerView() {
   if (!c) return <Loading />
 
   const b = c.balance
-  const tabTotals = saleTotals(c.tab_lines.map((l) => ({ qty: l.qty, unitPrice: l.unit_price, vatExempt: l.vat_exempt })), me.vat_percent)
+  const tabTotals = saleTotals(c.tab_lines.map((l) => ({
+    qty: l.qty,
+    unitPrice: l.unit_price,
+    taxTreatment: l.tax_treatment,
+    taxRate: l.tax_rate,
+    applyVat: l.apply_vat,
+    priceIncludesVat: l.price_includes_vat,
+  })), me.vat_percent)
 
   const openEdit = () => {
     setForm({
@@ -121,7 +128,7 @@ export default function CustomerView() {
                   <ul className="grid gap-1">
                     {c.tab_lines.map((l) => (
                       <li key={l.id} className="flex items-center justify-between gap-3 rounded-md bg-pale px-3 py-2">
-                        <span className="min-w-0"><b>{l.qty} x {l.description}</b><span className="block text-sm text-muted">{dateText(l.created_at)}, {kes(l.unit_price)} each</span></span>
+                        <span className="min-w-0"><b>{l.qty} x {l.description}</b><span className="block text-sm text-muted">{dateTimeText(l.sold_at)}, {kes(l.unit_price)} each</span></span>
                         {me.can_void ? <Button variant="quiet" onClick={() => { setLine(l); setReason(''); setDialog('removeLine') }}>Remove</Button> : null}
                       </li>
                     ))}
@@ -180,7 +187,7 @@ export default function CustomerView() {
               <ul className="divide-y divide-line">
                 {c.payments.map((p) => (
                   <li key={p.id} className="flex justify-between gap-3 px-5 py-3">
-                    <span><b>{p.method_label}{p.reference ? ` ${p.reference}` : ''}</b><span className="block text-sm text-muted">{dateText(p.received_on)}{p.void ? ', void' : ''}{p.refunded ? `, ${kes(p.refunded)} refunded` : ''}</span></span>
+                    <span><b>{p.method_label}{p.reference ? ` ${p.reference}` : ''}</b><span className="block text-sm text-muted">{p.paid_at ? dateTimeText(p.paid_at) : dateText(p.received_on)}{p.void ? ', void' : ''}{p.refunded ? `, ${kes(p.refunded)} refunded` : ''}</span></span>
                     <b className={`tnum ${p.void ? 'text-muted line-through' : ''}`}>{kes(p.amount)}</b>
                   </li>
                 ))}

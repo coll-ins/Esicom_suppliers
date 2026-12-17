@@ -11,18 +11,19 @@ import { kes, saleTotals } from '../lib/money'
 import { stockError, textError, wholeKes, wholeQty } from '../lib/validate'
 
 let nextKey = 1
-const blankCustom = { description: '', qty: '1', unitPrice: '', vatExempt: false }
+const blankCustom = { description: '', qty: '1', unitPrice: '', taxTreatment: 'standard_rated' }
 
 export default function Sell({ mode }) {
   const quotation = mode === 'quotation'
   const { me } = useAuth()
   const percent = me.vat_percent
-  const [withVat, setWithVat] = useState(false)
   const [params] = useSearchParams()
   const leadId = params.get('lead')
   const [products] = useLoad(() => get('/products/'))
   const [customer, setCustomer] = useState(null)
   const [lines, setLines] = useState([])
+  const [withVat, setWithVat] = useState(false)
+  const [vatPriceMode, setVatPriceMode] = useState('inclusive')
   const [custom, setCustom] = useState(blankCustom)
   const [customErr, setCustomErr] = useState({})
   const [payMode, setPayMode] = useState('now')
@@ -50,7 +51,14 @@ export default function Sell({ mode }) {
   // Quantities and prices are typed as text; parse once for totals and checks.
   const parsed = lines.map((l) => ({ ...l, q: wholeQty(l.qty), p: wholeKes(l.unitPrice, 'Unit price') }))
   const valid = parsed.filter((l) => l.q.value && l.p.value !== undefined)
-  const totals = saleTotals(valid.map((l) => ({ qty: l.q.value, unitPrice: l.p.value, vatExempt: l.vatExempt || !withVat })), percent)
+  const totals = saleTotals(valid.map((l) => ({
+    qty: l.q.value,
+    unitPrice: l.p.value,
+    taxTreatment: me.vat_enabled ? l.taxTreatment : 'not_charged',
+    taxRate: percent,
+    applyVat: withVat,
+    priceIncludesVat: vatPriceMode === 'inclusive',
+  })), percent)
 
   const stockProblems = useMemo(() => {
     if (quotation) return {}
@@ -78,7 +86,16 @@ export default function Sell({ mode }) {
       setLines(lines.map((l) => (l === existing ? { ...l, qty: String((wholeQty(l.qty).value || 0) + 1) } : l)))
       return
     }
-    setLines([...lines, { key: nextKey++, productId: p.id, description: p.name, qty: '1', unitPrice: String(p.price), vatExempt: p.vat_exempt, onHand: p.on_hand, unit: p.unit }])
+    setLines([...lines, {
+      key: nextKey++,
+      productId: p.id,
+      description: p.name,
+      qty: '1',
+      unitPrice: String(p.price),
+      taxTreatment: p.tax_treatment,
+      onHand: p.on_hand,
+      unit: p.unit,
+    }])
   }
 
   const addCustom = () => {
@@ -103,6 +120,9 @@ export default function Sell({ mode }) {
     for (const l of parsed) {
       if (l.q.error) e[`qty${l.key}`] = l.q.error
       if (l.p.error) e[`price${l.key}`] = l.p.error
+      if (withVat && l.taxTreatment === 'unclassified') {
+        e[`tax${l.key}`] = 'Set this product tax treatment before issuing the document.'
+      }
     }
     if (Object.keys(stockProblems).length) e.stock = 'Some items are over the stock on hand.'
     if (!quotation && effectivePay === 'now') {
@@ -128,13 +148,24 @@ export default function Sell({ mode }) {
       const items = parsed.map((l) =>
         l.productId
           ? { product_id: l.productId, qty: l.q.value, unit_price: l.p.value, description: l.description }
-          : { description: l.description, qty: l.q.value, unit_price: l.p.value, vat_exempt: l.vatExempt },
+          : {
+            description: l.description,
+            qty: l.q.value,
+            unit_price: l.p.value,
+            ...(withVat ? { tax_treatment: l.taxTreatment } : {}),
+          },
       )
       if (quotation) {
-        const doc = await post('/quotations/', { ...customerBody(), items, with_vat: withVat, valid_until: validUntil || undefined, lead_id: lead?.id })
+        const doc = await post('/quotations/', {
+          ...customerBody(), items, with_vat: withVat, vat_price_mode: vatPriceMode,
+          valid_until: validUntil || undefined, lead_id: lead?.id,
+        })
         setResult({ quotation: doc })
       } else {
-        const body = { ...customerBody(), items, with_vat: withVat, due_on: effectivePay === 'credit' && dueOn ? dueOn : undefined }
+        const body = {
+          ...customerBody(), items, with_vat: withVat, vat_price_mode: vatPriceMode,
+          due_on: effectivePay === 'credit' && dueOn ? dueOn : undefined,
+        }
         if (effectivePay === 'now') {
           body.paid_now = { amount: amount.value, method: pay.method, reference: pay.reference.trim(), overpay: pay.overpay }
           body.receipt = pay.receipt
@@ -153,6 +184,7 @@ export default function Sell({ mode }) {
 
   const reset = () => {
     setCustomer(null); setLines([]); setPay({ method: 'mpesa', amount: '', reference: '', overpay: 'refund', receipt: false })
+    setWithVat(false); setVatPriceMode('inclusive')
     setPayMode('now'); setDueOn(''); setValidUntil(''); setResult(null); setErrors({}); setStep('edit'); setError(null); setSaveKey(newKey())
   }
 
@@ -223,14 +255,20 @@ export default function Sell({ mode }) {
                     <div className="min-w-0">
                       <div className="font-bold">{l.description}</div>
                       <div className="text-sm text-muted">
-                        {l.productId ? `${l.onHand} in stock` : 'Custom line, no stock'}{l.vatExempt ? ', VAT exempt' : ''}
+                        {l.productId ? `${l.onHand} in stock` : 'Custom line, no stock'}
+                        {withVat ? `, VAT ${vatPriceMode}, ${l.taxTreatment.replace('_', ' ')}` : ', VAT not charged'}
                       </div>
                       {stockProblems[l.key] ? <div className="text-sm text-danger">{stockProblems[l.key]}</div> : null}
+                      {errors[`tax${l.key}`] ? <div className="text-sm text-danger">{errors[`tax${l.key}`]}</div> : null}
                     </div>
                     <Field label="Qty" error={errors[`qty${l.key}`]}>
                       {(p) => <Input {...p} inputMode="numeric" value={l.qty} onChange={(e) => update(l.key, { qty: e.target.value })} />}
                     </Field>
-                    <Field label="Unit price" error={errors[`price${l.key}`]}>
+                    <Field
+                      label="Unit price"
+                      hint={withVat ? (vatPriceMode === 'inclusive' ? 'Agreed customer price including VAT.' : 'Agreed customer price before VAT.') : 'Agreed price; VAT is not charged.'}
+                      error={errors[`price${l.key}`]}
+                    >
                       {(p) => <Input {...p} inputMode="numeric" value={l.unitPrice} onChange={(e) => update(l.key, { unitPrice: e.target.value })} />}
                     </Field>
                     <Button variant="quiet" className="sm:mt-7" onClick={() => setLines(lines.filter((x) => x.key !== l.key))} aria-label={`Remove ${l.description}`}>Remove</Button>
@@ -249,14 +287,46 @@ export default function Sell({ mode }) {
                   <Field label="Qty" hint="Whole number. Example: 20." error={customErr.qty}>
                     {(p) => <Input {...p} inputMode="numeric" value={custom.qty} onChange={(e) => setCustom({ ...custom, qty: e.target.value })} />}
                   </Field>
-                  <Field label="Unit price (KES)" hint="Before VAT. Example: 1150." error={customErr.unitPrice}>
+                  <Field label="Unit price (KES)" hint={withVat && vatPriceMode === 'inclusive' ? 'Agreed price including VAT.' : withVat ? 'Agreed price before VAT.' : 'VAT is not charged.'} error={customErr.unitPrice}>
                     {(p) => <Input {...p} inputMode="numeric" value={custom.unitPrice} onChange={(e) => setCustom({ ...custom, unitPrice: e.target.value })} />}
                   </Field>
                 </div>
-                <Check label="VAT exempt" hint="Tick only if this item carries no VAT." checked={custom.vatExempt} onChange={(v) => setCustom({ ...custom, vatExempt: v })} />
+                {me.vat_enabled && me.can_set_tax_treatment ? (
+                  <Choice
+                    label="Tax treatment"
+                    value={custom.taxTreatment}
+                    onChange={(v) => setCustom({ ...custom, taxTreatment: v })}
+                    options={[
+                      { value: 'standard_rated', label: 'Standard-rated' },
+                      { value: 'zero_rated', label: 'Zero-rated' },
+                      { value: 'exempt', label: 'Exempt' },
+                    ]}
+                  />
+                ) : null}
                 <Button variant="secondary" onClick={addCustom} className="justify-self-start">Add line</Button>
               </div>
             </details>
+            {me.vat_enabled ? (
+              <div className="grid gap-3 rounded-[var(--radius-control)] border border-line bg-paper p-3">
+                <Check
+                  label="Customer requested VAT on this sale"
+                  hint="Leave off unless the customer asked for VAT. Inclusive pricing is the default when enabled."
+                  checked={withVat}
+                  onChange={setWithVat}
+                />
+                {withVat ? (
+                  <Choice
+                    label="Agreed price"
+                    value={vatPriceMode}
+                    onChange={setVatPriceMode}
+                    options={[
+                      { value: 'inclusive', label: 'VAT included in price' },
+                      { value: 'exclusive', label: 'Add VAT to price' },
+                    ]}
+                  />
+                ) : null}
+              </div>
+            ) : null}
           </Card>
 
           {!quotation ? (
@@ -311,7 +381,9 @@ export default function Sell({ mode }) {
         <aside className="grid gap-3 lg:sticky lg:top-6">
           <Card className="grid gap-3">
             <h2 className="text-[18px]">{quotation ? 'Quotation total' : 'Sale total'}</h2>
-            <Check label={`Add VAT (${percent}%)`} hint="Tick when the customer asks for an eTIMS invoice." checked={withVat} onChange={setWithVat} />
+            <p className="m-0 text-sm text-muted">
+              {me.vat_enabled ? `VAT is available at ${percent}% and is applied only when selected for this sale. Inclusive pricing is the default.` : 'VAT is disabled in Settings; no VAT will be charged.'}
+            </p>
             <TotalsRows rows={[['Subtotal', totals.subtotal], totals.showVat && [`VAT (${percent}%)`, totals.vat]]} />
             <Band label="Total" amount={totals.total} sub={`${lines.length} ${lines.length === 1 ? 'line' : 'lines'}`} />
             {step === 'review' ? (

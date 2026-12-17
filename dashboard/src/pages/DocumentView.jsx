@@ -4,7 +4,7 @@ import PaymentForm from '../components/PaymentForm'
 import Share from '../components/Share'
 import {
   BackLink, Band, Button, ButtonLink, Card, Dialog, ErrorBox, Field, Input, Loading, Notice, PageHeader, Pill, Table,
-  TotalsRows, dateText, useLoad,
+  TotalsRows, dateText, dateTimeText, useLoad,
 } from '../components/ui'
 import { get, patch, post } from '../lib/api'
 import { useAuth } from '../lib/auth'
@@ -42,6 +42,13 @@ export default function DocumentView() {
   const isInv = doc.type === 'INV'
   const owner = me.role === 'owner'
   const reasonErr = textError(reason, 'Reason', { min: 3, max: 200 })
+  const taxLabel = (treatment) => ({
+    standard_rated: 'Standard-rated',
+    zero_rated: 'Zero-rated',
+    exempt: 'VAT exempt',
+    not_charged: 'VAT not charged',
+    unclassified: 'Tax treatment unclassified',
+  })[treatment] || ''
 
   return (
     <>
@@ -50,7 +57,7 @@ export default function DocumentView() {
         title={doc.number}
         actions={<Pill status={doc.status} />}
       >
-        {doc.type_label} for <Link className="font-bold text-blue underline" to={`/customers/${doc.customer.id}`}>{doc.customer.name}</Link>, issued {dateText(doc.issued_on)}
+        {doc.type_label} for <Link className="font-bold text-blue underline" to={`/customers/${doc.customer.id}`}>{doc.customer.name}</Link>, issued {dateTimeText(doc.issued_at) || dateText(doc.issued_on)}
         {doc.due_on ? `, ${doc.type === 'QTN' ? 'valid until' : 'due'} ${dateText(doc.due_on)}` : ''}
       </PageHeader>
 
@@ -63,8 +70,9 @@ export default function DocumentView() {
             {doc.lines.map((l, i) => (
               <li key={i} className="rounded-[var(--radius-control)] border border-line bg-white px-4 py-3">
                 <div className="font-bold">{l.description}</div>
+                {l.sold_at ? <div className="text-sm text-muted">Sold {dateTimeText(l.sold_at)}</div> : null}
                 <div className="flex justify-between gap-3 text-[15px]">
-                  <span className="text-muted tnum">{num(l.qty)} x {kes(l.unit_price)}{l.vat_exempt && doc.type !== 'RCP' ? ', VAT exempt' : ''}</span>
+                  <span className="text-muted tnum">{l.adjustment_only ? 'Adjustment' : `${num(l.qty)} x ${kes(l.unit_price)}`}{doc.type !== 'RCP' ? `, ${taxLabel(l.tax_treatment)}` : ''}</span>
                   <b className="tnum">{kes(l.amount)}</b>
                 </div>
               </li>
@@ -75,10 +83,15 @@ export default function DocumentView() {
             {doc.lines.map((l, i) => (
               <tr key={i}>
                 <td className="text-muted">{i + 1}</td>
-                <td>{l.description}{l.vat_exempt && doc.type !== 'RCP' ? <span className="text-sm text-muted"> (VAT exempt)</span> : null}</td>
-                <td className="text-right tnum">{num(l.qty)}</td>
+                <td>
+                  {l.description}
+                  {l.adjustment_only ? <span className="text-sm text-muted"> (Adjustment only)</span> : null}
+                  {doc.type !== 'RCP' ? <span className="text-sm text-muted"> ({!l.apply_vat && l.tax_treatment === 'standard_rated' ? 'VAT not charged for this sale' : taxLabel(l.tax_treatment)})</span> : null}
+                  {l.sold_at ? <span className="block text-sm text-muted">Sold {dateTimeText(l.sold_at)}</span> : null}
+                </td>
+                <td className="text-right tnum">{l.adjustment_only ? 'Adj.' : num(l.qty)}</td>
                 <td className="text-right tnum">{num(l.unit_price)}</td>
-                <td className="text-right tnum">{num(l.amount)}</td>
+                <td className="text-right tnum">{num(l.price_includes_vat ? l.line_total : l.amount)}</td>
               </tr>
             ))}
           </Table>
@@ -101,7 +114,7 @@ export default function DocumentView() {
                 <ul className="grid gap-1">
                   {doc.payments.map((p, i) => (
                     <li key={i} className="flex justify-between gap-3 rounded-md bg-pale px-3 py-2">
-                      <span>{dateText(p.received_on)}, {p.method}{p.reference ? ` ${p.reference}` : ''}</span>
+                      <span>{p.paid_at ? dateTimeText(p.paid_at) : dateText(p.received_on)}, {p.method}{p.reference ? ` ${p.reference}` : ''}</span>
                       <b className="tnum">{kes(p.amount)}</b>
                     </li>
                   ))}
@@ -115,7 +128,7 @@ export default function DocumentView() {
           <Card className="grid gap-3">
             <TotalsRows rows={[
               ['Subtotal', doc.subtotal],
-              doc.lines.some((l) => !l.vat_exempt) && [`VAT (${doc.vat_percent}%)`, doc.vat],
+              doc.lines.some((l) => l.apply_vat && l.tax_treatment === 'standard_rated') && [`VAT (${doc.vat_percent}%)`, doc.vat],
               isInv && doc.total !== doc.balance && !doc.void && ['Paid or credited', doc.total - doc.balance],
             ]} />
             <Band label={isInv && !doc.void ? (doc.balance > 0 ? 'Balance due' : 'Paid in full') : 'Total'} amount={isInv && !doc.void ? doc.balance : doc.total} />

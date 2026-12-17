@@ -2,11 +2,14 @@ name: Backend tests
 
 on:
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - feature/phase-0b-postgres-backup-restore
   push:
     branches:
       - main
       - feature/phase-0a-test-isolation
+      - feature/phase-1-financial-integrity
 
 permissions:
   contents: read
@@ -78,5 +81,19 @@ jobs:
         run: >-
           python -m ruff check
           config/settings_test.py
+          ledger/api.py
+          ledger/models.py
+          ledger/money.py
+          ledger/pdf.py
+          ledger/services.py
+          ledger/migrations/0005_remove_businesssettings_staff_can_set_vat_exempt_and_more.py
+          ledger/migrations/0006_preserve_legacy_financial_data.py
+          ledger/tests/conftest.py
+          ledger/tests/test_api.py
+          ledger/tests/test_credit_note_vat.py
+          ledger/tests/test_money.py
+          ledger/tests/test_pdf.py
+          ledger/tests/test_phase1_migration.py
+          ledger/tests/test_services.py
           ledger/management/commands/move_database.py
           ledger/tests/test_test_isolation.py

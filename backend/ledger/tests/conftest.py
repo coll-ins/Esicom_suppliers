@@ -3,10 +3,17 @@ from django.contrib.auth import get_user_model
 from django.test import Client
 
 from ledger import services
-from ledger.models import Customer, Profile, Role
+from ledger.models import BusinessSettings, Customer, Profile, Role, TaxTreatment
 from ledger.services import Item
 
 PASSWORD = "Correct-Horse-Battery-9"
+
+
+@pytest.fixture(autouse=True)
+def legacy_vat_enabled(db):
+    settings = BusinessSettings.load()
+    settings.vat_enabled = True
+    settings.save(update_fields=["vat_enabled"])
 
 
 def make_user(email, role):
@@ -55,17 +62,40 @@ def tab_customer(db):
 
 @pytest.fixture
 def paper(owner):
-    return services.add_product(owner, opening_qty=20, name="A4 paper ream", price=650, cost_price=500, reorder_level=5)
+    return services.add_product(
+        owner,
+        opening_qty=20,
+        name="A4 paper ream",
+        price=650,
+        cost_price=500,
+        reorder_level=5,
+        tax_treatment=TaxTreatment.STANDARD_RATED,
+    )
 
 
 @pytest.fixture
 def books(owner):
-    return services.add_product(owner, opening_qty=100, name="Exercise book", price=45, cost_price=30, vat_exempt=True)
+    return services.add_product(
+        owner,
+        opening_qty=100,
+        name="Exercise book",
+        price=45,
+        cost_price=30,
+        tax_treatment=TaxTreatment.EXEMPT,
+    )
 
 
 def item(product, qty, price=None):
-    return Item(product.name, qty, product.price if price is None else price, product.vat_exempt, product)
+    return Item(
+        product.name,
+        qty,
+        product.price if price is None else price,
+        tax_treatment=product.tax_treatment,
+        product=product,
+        apply_vat=True,
+        price_includes_vat=False,
+    )
 
 
-def custom(desc, qty, price, exempt=False):
-    return Item(desc, qty, price, exempt)
+def custom(desc, qty, price, treatment=TaxTreatment.STANDARD_RATED):
+    return Item(desc, qty, price, tax_treatment=treatment, apply_vat=True, price_includes_vat=False)

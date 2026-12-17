@@ -31,7 +31,7 @@
   </thead>
   <tbody>
     {% for row in rows %}
-    <tr><td class="n">{{ row.n }}</td><td>{{ row.description }}</td><td class="r">{{ row.qty }}</td><td class="r">{{ row.unit_price }}</td><td class="r">{{ row.amount }}</td></tr>
+    <tr><td class="n">{{ row.n }}</td><td>{{ row.description }}{% if row.tax_label %} <span style="color:#65768a">({{ row.tax_label }})</span>{% endif %}</td><td class="r">{{ row.qty }}</td><td class="r">{{ row.unit_price }}</td><td class="r">{{ row.amount }}</td></tr>
     {% endfor %}
   </tbody>
 </table>
@@ -46,7 +46,7 @@
     <td style="width:82mm">
       <table class="totals">
         <tr class="line"><td>Subtotal (KES)</td><td class="r">{{ subtotal }}</td></tr>
-        {% if show_vat %}<tr class="line"><td>VAT ({{ vat_percent }}%)</td><td class="r">{{ vat }}</td></tr>{% endif %}
+        {% for tax_row in tax_rows %}<tr class="line"><td>{{ tax_row.label }}</td><td class="r">{{ tax_row.amount }}</td></tr>{% endfor %}
         {% if doc_total_row %}<tr class="line"><td>Invoice total (KES)</td><td class="r">{{ total }}</td></tr>{% endif %}
         <tr class="band"><td>{{ band_label }}</td><td class="r">{{ band_total }}</td></tr>
       </table>

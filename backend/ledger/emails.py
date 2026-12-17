@@ -31,11 +31,11 @@ def _send(subject: str, body: str, to: list[str], attachments=()) -> bool:
         return False
 
 
-def team_emails() -> list[str]:
-    """Owner and active staff."""
+def owner_emails() -> list[str]:
+    """Active owner addresses. Financial alerts are sent to the owner only."""
     User = get_user_model()
     return list(
-        User.objects.filter(is_active=True, ledger_profile__isnull=False)
+        User.objects.filter(is_active=True, ledger_profile__role="owner")
         .exclude(email="")
         .values_list("email", flat=True)
     )
@@ -47,7 +47,7 @@ def send_alert(alert_id: int) -> bool:
     alert = Alert.objects.filter(pk=alert_id).first()
     if not alert:
         return False
-    return _send(f"Esicom alert: {alert.message[:80]}", alert.message, team_emails())
+    return _send(f"Esicom alert: {alert.message[:80]}", alert.message, owner_emails())
 
 
 def send_document(doc, to: str, note: str = "") -> bool:
@@ -65,30 +65,6 @@ def send_document(doc, to: str, note: str = "") -> bool:
         body,
         [to],
         [(f"{doc.number}.pdf", document_pdf(doc), "application/pdf")],
-    )
-
-
-REMINDER_TEXT = {
-    "before_3": "is due in 3 days, on {due}",
-    "due": "is due today, {due}",
-    "after_7": "was due on {due} and is now 7 days overdue",
-}
-
-
-def send_reminder(invoice, kind: str, balance: int) -> bool:
-    from .pdf import document_pdf
-
-    due = f"{invoice.due_on:%d %b %Y}"
-    body = (
-        f"Dear {invoice.customer.name},\n\nThis is a reminder that invoice {invoice.number} "
-        f"{REMINDER_TEXT[kind].format(due=due)}. The balance is KES {balance:,}.\n\n"
-        "If you have already paid, please ignore this message or reply with your payment reference."
-    )
-    return _send(
-        f"Reminder: invoice {invoice.number}, KES {balance:,}",
-        body,
-        [invoice.customer.email],
-        [(f"{invoice.number}.pdf", document_pdf(invoice), "application/pdf")],
     )
 
 

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Button, Dialog, Empty, ErrorBox, Field, Input, Loading, PageHeader, dateText, todayIso, useLoad } from '../components/ui'
+import { Button, Dialog, Empty, ErrorBox, Field, Input, Loading, PageHeader, dateText, dateTimeText, todayIso, useLoad } from '../components/ui'
 import { get, post } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { kes } from '../lib/money'
@@ -51,7 +51,7 @@ export default function Payments() {
                 <div className="min-w-0">
                   <Link to={`/customers/${p.customer.id}`} className="font-bold text-navy underline">{p.customer.name}</Link>
                   <div className="text-sm text-muted">
-                    {dateText(p.received_on)}, {p.method_label}{p.reference ? ` ${p.reference}` : ''}
+                    {p.paid_at ? dateTimeText(p.paid_at) : dateText(p.received_on)}, {p.method_label}{p.reference ? ` ${p.reference}` : ''}
                     {p.allocations.length ? `. Paid ${p.allocations.map((a) => a.number).join(', ')}` : ''}
                     {p.unallocated > 0 ? `. ${kes(p.unallocated)} kept as credit` : ''}
                     {p.refunded > 0 ? `. ${kes(p.refunded)} refunded` : ''}

@@ -1,4 +1,5 @@
 import re
+from datetime import timedelta
 from io import BytesIO
 
 import pytest
@@ -7,8 +8,8 @@ from django.test import Client
 from django.urls import get_resolver
 from pypdf import PdfReader
 
-from ledger import services
-from ledger.models import Customer, LoginAttempt
+from ledger import jobs, services
+from ledger.models import Alert, Customer, LoginAttempt
 
 from .conftest import PASSWORD, item, logged_in
 
@@ -61,12 +62,16 @@ def test_owner_sees_cost(owner_client, paper):
     assert owner_client.get("/api/ledger/products/").json()[0]["cost_price"] == 500
 
 
-def test_staff_vat_exempt_needs_owner_permission(staff_client, paper, owner_client):
-    r = staff_client.patch(f"/api/ledger/products/{paper.pk}/", {"vat_exempt": True}, content_type="application/json")
+def test_staff_tax_treatment_needs_owner_permission(staff_client, paper, owner_client):
+    r = staff_client.patch(
+        f"/api/ledger/products/{paper.pk}/", {"tax_treatment": "exempt"}, content_type="application/json"
+    )
     assert r.status_code == 400
-    owner_client.put("/api/ledger/settings/", {"staff_can_set_vat_exempt": True}, content_type="application/json")
-    r = staff_client.patch(f"/api/ledger/products/{paper.pk}/", {"vat_exempt": True}, content_type="application/json")
-    assert r.status_code == 200 and r.json()["vat_exempt"] is True
+    owner_client.put("/api/ledger/settings/", {"staff_can_set_tax_treatment": True}, content_type="application/json")
+    r = staff_client.patch(
+        f"/api/ledger/products/{paper.pk}/", {"tax_treatment": "exempt"}, content_type="application/json"
+    )
+    assert r.status_code == 200 and r.json()["tax_treatment"] == "exempt"
 
 
 def test_staff_cannot_void(staff_client, owner, customer, paper):
@@ -242,10 +247,19 @@ def test_cash_sale_with_receipt_over_api(staff_client, paper):
         "/api/ledger/sales/",
         {
             "walk_in": True,
-            "items": [{"product_id": paper.pk, "qty": 2}, {"description": "Lamination", "qty": 2, "unit_price": 50}],
+            "with_vat": True,
+            "vat_price_mode": "exclusive",
+            "items": [
+                {"product_id": paper.pk, "qty": 2},
+                {
+                    "description": "Lamination",
+                    "qty": 2,
+                    "unit_price": 50,
+                    "tax_treatment": "standard_rated",
+                },
+            ],
             "paid_now": {"amount": 1700, "method": "mpesa", "reference": "tkb7xy12ab"},
             "receipt": True,
-            "with_vat": True,
         },
     )
     assert r.status_code == 201, r.content
@@ -318,6 +332,27 @@ def test_reports_respond(owner_client, owner, customer, paper):
     assert sum(m["vat"] for m in vat["months"]) == 208
     home = owner_client.get("/api/ledger/home/").json()
     assert home["cash_collected"] == 1508 and home["invoiced"] == 1508
+
+
+def test_overdue_alert_and_count_are_owner_only(owner_client, staff_client, owner, customer, paper):
+    services.record_sale(
+        owner, customer, [item(paper, 1)], due_on=services.today() - timedelta(days=1)
+    )
+    jobs.send_overdue_alerts(services.today())
+
+    owner_home = owner_client.get("/api/ledger/home/").json()
+    staff_home = staff_client.get("/api/ledger/home/").json()
+    assert owner_home["overdue_count"] == 1
+    assert any("overdue invoice" in alert["message"] for alert in owner_home["alerts"])
+    assert staff_home["overdue_count"] == 0
+    assert all("overdue invoice" not in alert["message"] for alert in staff_home["alerts"])
+
+    owner_alerts = owner_client.get("/api/ledger/alerts/").json()
+    staff_alerts = staff_client.get("/api/ledger/alerts/").json()
+    overdue = next(alert for alert in owner_alerts if alert["message"].startswith("1 overdue"))
+    assert not any(alert["id"] == overdue["id"] for alert in staff_alerts)
+    assert staff_client.post(f"/api/ledger/alerts/{overdue['id']}/resolve/").status_code == 200
+    assert Alert.objects.get(pk=overdue["id"]).resolved is False
 
 
 def test_qr_code_is_staff_only_png(staff_client):
@@ -401,6 +436,68 @@ def test_admin_login_is_locked_after_five_failures(owner):
     assert r.status_code == 200 and b"locked" in r.content  # stays on the login page
 
 
+def test_credit_notes_reverse_cost_and_do_not_count_discounts_as_units(owner_client, owner, customer, paper):
+    invoice = services.record_sale(owner, customer, [item(paper, 4)]).invoice
+    invoice_line_id = invoice.lines.get().pk
+    r = post(
+        owner_client,
+        f"/api/ledger/documents/{invoice.pk}/credit-note/",
+        {
+            "items": [
+                {
+                    "invoice_line_id": invoice_line_id,
+                    "mode": "line",
+                    "qty": 1,
+                    "return_disposition": "restock",
+                },
+                {
+                    "invoice_line_id": invoice_line_id,
+                    "mode": "discount",
+                    "description": "Goodwill discount",
+                    "amount": 100,
+                },
+            ],
+            "reason": "Returned one and discounted the rest",
+            "overpay": "credit",
+        },
+    )
+    assert r.status_code == 201, r.content
+    report = owner_client.get("/api/ledger/reports/profit/").json()
+    assert (report["sales_ex_vat"], report["cost"], report["profit"]) == (1850, 1500, 350)
+    sales = owner_client.get("/api/ledger/reports/sales/").json()
+    assert sales["gross_invoiced"] == invoice.total
+    assert sales["credits_issued"] == r.json()["total"]
+    assert sales["total"] == invoice.total - r.json()["total"]
+    customer_row = sales["by_customer"][0]
+    assert (customer_row["invoice_count"], customer_row["credit_note_count"]) == (1, 1)
+    product = next(row for row in sales["by_product"] if row["name"] == paper.name)
+    assert (product["sales"], product["qty"]) == (1850, 3)
+    vat = owner_client.get("/api/ledger/reports/vat/").json()
+    month = vat["months"][invoice.issued_on.month - 1]
+    assert (month["standard_rated"], month["vat"]) == (1850, 296)
+
+
+def test_sales_and_money_reports_reverse_voids(owner_client, owner, customer, paper):
+    result = services.record_sale(
+        owner,
+        customer,
+        [item(paper, 1)],
+        payment={"amount": 754, "method": "cash"},
+    )
+    services.void_document(owner, result.invoice, "Duplicate entry")
+    services.void_payment(owner, result.payment, "Payment reversed")
+
+    sales = owner_client.get("/api/ledger/reports/sales/").json()
+    assert sales["gross_invoiced"] == result.invoice.total
+    assert sales["voided_invoices"] == result.invoice.total
+    assert sales["total"] == 0
+
+    money = owner_client.get("/api/ledger/reports/money/").json()
+    assert money["money_in"] == result.payment.amount
+    assert money["voided_payments"] == result.payment.amount
+    assert money["money_net"] == 0
+
+
 def test_staff_cannot_refund_through_credit_note(owner, staff_client, customer, paper):
     from ledger.models import BusinessSettings
 
@@ -408,16 +505,39 @@ def test_staff_cannot_refund_through_credit_note(owner, staff_client, customer, 
     s.staff_can_void = True
     s.save()
     inv = services.record_sale(owner, customer, [item(paper, 1)], payment={"amount": 754, "method": "cash"}).invoice
+    invoice_line_id = inv.lines.get().pk
     r = post(
         staff_client,
         f"/api/ledger/documents/{inv.pk}/credit-note/",
-        {"items": [{"description": "Discount", "qty": 1, "unit_price": 100}], "reason": "Agreed", "overpay": "refund"},
+        {
+            "items": [
+                {
+                    "invoice_line_id": invoice_line_id,
+                    "mode": "discount",
+                    "description": "Discount",
+                    "amount": 100,
+                }
+            ],
+            "reason": "Agreed",
+            "overpay": "refund",
+        },
     )
     assert r.status_code == 400 and "Only the owner can refund" in r.json()["detail"]
     r = post(
         staff_client,
         f"/api/ledger/documents/{inv.pk}/credit-note/",
-        {"items": [{"description": "Discount", "qty": 1, "unit_price": 100}], "reason": "Agreed", "overpay": "credit"},
+        {
+            "items": [
+                {
+                    "invoice_line_id": invoice_line_id,
+                    "mode": "discount",
+                    "description": "Discount",
+                    "amount": 100,
+                }
+            ],
+            "reason": "Agreed",
+            "overpay": "credit",
+        },
     )
     assert r.status_code == 201
 
@@ -500,15 +620,41 @@ def test_staff_cannot_set_pack_cost(staff_client, owner):
     assert r.status_code == 200 and r.json()["on_hand"] == 10
 
 
-def test_sale_has_no_vat_unless_customer_asks_for_it(staff_client, paper):
-    def sale(amount, **extra):
-        body = {"walk_in": True, "items": [{"product_id": paper.pk, "qty": 1}], "paid_now": {"amount": amount, "method": "cash"}}
-        r = post(staff_client, "/api/ledger/sales/", {**body, **extra})
+def test_vat_is_controlled_by_business_setting_and_off_is_not_exempt(staff_client, paper, owner_client):
+    owner_client.put("/api/ledger/settings/", {"vat_enabled": False}, content_type="application/json")
+
+    def sale(amount, *, with_vat=False):
+        body = {
+            "walk_in": True,
+            "with_vat": with_vat,
+            "items": [{"product_id": paper.pk, "qty": 1, "unit_price": amount}],
+            "paid_now": {"amount": amount, "method": "cash"},
+        }
+        r = post(staff_client, "/api/ledger/sales/", body)
         assert r.status_code == 201, r.content
         return r.json()["invoice"]
 
-    assert sale(650)["total"] == 650 and sale(650)["vat"] == 0
-    assert sale(754, with_vat=True)["total"] == 754
+    no_vat = sale(650)
+    assert no_vat["total"] == 650 and no_vat["vat"] == 0
+    assert no_vat["lines"][0]["tax_treatment"] == "standard_rated"
+    assert no_vat["lines"][0]["apply_vat"] is False
+    disabled = post(
+        staff_client,
+        "/api/ledger/sales/",
+        {
+            "walk_in": True,
+            "with_vat": True,
+            "items": [{"product_id": paper.pk, "qty": 1, "unit_price": 754}],
+            "paid_now": {"amount": 754, "method": "cash"},
+        },
+    )
+    assert disabled.status_code == 400 and "disabled in Settings" in disabled.json()["detail"]
+    owner_client.put("/api/ledger/settings/", {"vat_enabled": True}, content_type="application/json")
+    rated = sale(754, with_vat=True)
+    assert rated["total"] == 754 and rated["vat"] == 104
+    assert rated["lines"][0]["tax_treatment"] == "standard_rated"
+    assert rated["lines"][0]["apply_vat"] is True
+    assert rated["lines"][0]["price_includes_vat"] is True
 
 
 def test_quick_sale_endpoint_is_just_a_normal_walk_in_sale(staff_client, paper):
@@ -518,7 +664,7 @@ def test_quick_sale_endpoint_is_just_a_normal_walk_in_sale(staff_client, paper):
         {
             "walk_in": True,
             "items": [{"product_id": paper.pk, "qty": 1}],
-            "paid_now": {"amount": 650, "method": "cash"},
+            "paid_now": {"amount": 754, "method": "cash"},
         },
     )
     assert r.status_code == 201, r.content

@@ -95,7 +95,7 @@ export function QuickSaleDialog({ product, onClose, onDone }) {
   const [saveKey] = useState(newKey)
   if (!product) return null
   const q = wholeQty(qty, 'Quantity sold')
-  const totals = saleTotals([{ qty: q.value || 1, unitPrice: product.price, vatExempt: true }], me.vat_percent)
+  const totals = saleTotals([{ qty: q.value || 1, unitPrice: product.price, taxTreatment: 'not_charged' }], me.vat_percent)
 
   const save = async () => {
     const e = {}
@@ -142,7 +142,7 @@ export function QuickSaleDialog({ product, onClose, onDone }) {
   )
 }
 
-export const emptyProduct = { name: '', unit: 'piece', price: '', cost_price: '', vat_exempt: false, reorder_level: '0', opening_qty: '0', pack_size: '1', pack_label: '' }
+export const emptyProduct = { name: '', unit: 'piece', price: '', cost_price: '', tax_treatment: 'unclassified', reorder_level: '0', opening_qty: '0', pack_size: '1', pack_label: '' }
 
 export function ProductFields({ f, setF, errors, isNew }) {
   const { me } = useAuth()
@@ -174,9 +174,19 @@ export function ProductFields({ f, setF, errors, isNew }) {
           {(p) => <Input {...p} inputMode="numeric" value={f.cost_price ?? ''} onChange={set('cost_price')} />}
         </Field>
       ) : null}
-      {me.can_set_vat_exempt ? (
-        <Check label="VAT exempt" hint="Tick only for items with no VAT, for example exercise books." checked={f.vat_exempt} onChange={(v) => setF({ ...f, vat_exempt: v })} />
-      ) : <p className="m-0 text-sm text-muted">VAT: {f.vat_exempt ? 'exempt' : 'charged'}. Only the owner can change this.</p>}
+      {me.can_set_tax_treatment ? (
+        <Choice
+          label="Tax treatment"
+          value={f.tax_treatment || 'unclassified'}
+          onChange={(v) => setF({ ...f, tax_treatment: v })}
+          options={[
+            { value: 'standard_rated', label: 'Standard-rated' },
+            { value: 'zero_rated', label: 'Zero-rated' },
+            { value: 'exempt', label: 'Exempt' },
+            { value: 'unclassified', label: 'Unclassified' },
+          ]}
+        />
+      ) : <p className="m-0 text-sm text-muted">Tax treatment: {f.tax_treatment || 'unclassified'}. Only an authorized user can change this.</p>}
     </div>
   )
 }
@@ -197,7 +207,7 @@ export function productErrors(f, isNew) {
   return Object.fromEntries(Object.entries(e).filter(([, v]) => v))
 }
 
-export function productBody(f, { owner, canVat, isNew }) {
+export function productBody(f, { owner, canSetTreatment, isNew }) {
   const packLabel = (f.pack_label || '').trim()
   const body = {
     name: f.name.trim(), unit: f.unit.trim(), price: f.price, reorder_level: f.reorder_level,
@@ -205,6 +215,6 @@ export function productBody(f, { owner, canVat, isNew }) {
   }
   if (isNew) body.opening_qty = f.opening_qty
   if (owner) body.cost_price = f.cost_price === '' ? null : f.cost_price
-  if (canVat) body.vat_exempt = f.vat_exempt
+  if (canSetTreatment) body.tax_treatment = f.tax_treatment
   return body
 }

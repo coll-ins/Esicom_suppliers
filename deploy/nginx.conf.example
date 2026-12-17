@@ -3,7 +3,7 @@ server {
     server_name your-domain.example www.your-domain.example;
     root /var/www/esicom/frontend/dist;
     index index.html;
-    client_max_body_size 55m;
+    client_max_body_size 205m;
 
     # Serve the Django API and admin through the same origin as the static site.
     location /api/ {
