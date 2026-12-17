@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from django.db import IntegrityError, connection, connections, transaction
 from django.test import Client
 
-from ledger import services
+from ledger import accounting, permissions, services
 from ledger.models import Customer, Document, Product, Profile, Role, StockMovement
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -22,6 +22,9 @@ def create_owner():
         password=PASSWORD,
     )
     Profile.objects.create(user=user, role=Role.OWNER)
+    permissions.assign_role(user, Role.OWNER)
+    # TransactionTestCase flushes tables between tests, including the seeded chart.
+    accounting.seed_chart_of_accounts()
     return user
 
 
