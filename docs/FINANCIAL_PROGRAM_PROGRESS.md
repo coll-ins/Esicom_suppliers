@@ -4,10 +4,10 @@
 
 - Repository: `coll-ins/Esicom_suppliers`
 - Phase 0A: merged in PR #15; `main` contains the merge commit `15bdbb6c1e118322d4f5db2346b60693d567187d`.
-- Phase 0B: implemented on `feature/phase-0b-postgres-backup-restore`; PR #16 is open, ready for review, and not merged. Its latest PostgreSQL and SQLite GitHub Actions runs passed. Do not merge without approval.
-- Current phase branch: `feature/phase-1-financial-integrity`, based on the Phase 0B head `e1ee8c16316e1445cbe67358e8244219d6e892ed`. Phase 1 must be proposed against the Phase 0B branch while PR #16 remains unmerged.
+- Phase 0B: PR #16 merged into `main`.
+- Phase 1: committed as `97173bb` on `feature/phase-1-financial-integrity` and pushed; PR #20 is open against `main` at https://github.com/coll-ins/Esicom_suppliers/pull/20. It does not merge cleanly because `main` has moved ahead with later work (`docs/blueprint`, migrations 0005-0014). Rebase onto `main` and resolve conflicts before merge. Do not merge without approval.
 - Production database and records have not been accessed.
-- Worktree was clean before Phase 1 began. Local build outputs and dashboard dependencies are ignored by Git.
+- Local build outputs and dashboard dependencies are ignored by Git.
 
 ## Baseline evidence on the Phase 0B head
 
@@ -56,7 +56,7 @@ Status: in progress.
 - [x] Label existing reports according to their actual scope and include credits/returns where they claim net results.
 - [x] Verify owner/staff permissions and audit events for all financial changes.
 - [x] Add focused tests, run backend/frontend regression suites, checks, migrations, lint, and builds.
-- [ ] Review the complete diff, commit, push, and create a stacked PR targeting the Phase 0B branch.
+- [x] Review the complete diff, commit, push, and create the PR (PR #20; rebase onto `main` is still required).
 
 ## Later phases
 
