@@ -3083,15 +3083,12 @@ def report_download(request, pk):
     from .blueprint_models import ReportRun
 
     run = get_object_or_404(ReportRun, pk=pk)
-    path = reports.report_file_path(run)
-    if path is None:
+    content = reports.read_report_file(run)
+    if content is None:
         return Response({"detail": "The report file was not found in the archive."}, status=404)
-    try:
-        content = path.read_bytes()
-    except OSError:
-        return Response({"detail": "The report file could not be read."}, status=404)
-    content_type = "text/csv; charset=utf-8" if path.suffix.lower() == ".csv" else "application/octet-stream"
-    return _export_response(content, reports.report_download_name(run), content_type)
+    name = reports.report_download_name(run)
+    content_type = "text/csv; charset=utf-8" if name.lower().endswith(".csv") else "application/octet-stream"
+    return _export_response(content, name, content_type)
 
 
 @ledger_view(["POST"], perm="report.view")

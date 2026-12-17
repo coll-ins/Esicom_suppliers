@@ -34,17 +34,19 @@ def private_media_not_found(request, path):
 
 @require_GET
 def public_media(request, path):
-    media_root = Path(settings.MEDIA_ROOT).resolve()
+    from django.core.files.storage import default_storage
+    parts = [part for part in str(path).replace('\\', '/').split('/') if part]
+    if not parts or parts[0] != 'pages' or any(part in ('..', '.') for part in parts):
+        raise Http404
+    name = '/'.join(parts)
     try:
-        file_path = (media_root / path).resolve(strict=True)
-        relative_path = file_path.relative_to(media_root)
-    except (OSError, ValueError):
+        if not default_storage.exists(name):
+            raise Http404
+        handle = default_storage.open(name, 'rb')
+    except (OSError, ValueError, NotImplementedError):
         raise Http404
-    if not relative_path.parts or relative_path.parts[0] != 'pages' or not file_path.is_file():
-        raise Http404
-
-    content_type = mimetypes.guess_type(file_path.name)[0] or 'application/octet-stream'
-    response = FileResponse(file_path.open('rb'), content_type=content_type)
+    content_type = mimetypes.guess_type(name)[0] or 'application/octet-stream'
+    response = FileResponse(handle, content_type=content_type)
     response['Cache-Control'] = 'public, max-age=3600'
     response['X-Content-Type-Options'] = 'nosniff'
     return response
@@ -299,11 +301,21 @@ def create_file_submission(request):
         name=name, phone=phone, note=note,
     )
     converted_path = None
+    temp_dir = None
     try:
         submission.uploaded_file.save(original_name, uploaded_file, save=False)
         submission.save()
         if conversion:
-            converted_path = convert_file(submission.uploaded_file.path, original_name, conversion)
+            try:
+                source_path = submission.uploaded_file.path
+            except (AttributeError, NotImplementedError):
+                import shutil
+                from tempfile import TemporaryDirectory
+                temp_dir = TemporaryDirectory()
+                source_path = Path(temp_dir.name) / original_name
+                with submission.uploaded_file.open('rb') as src, open(source_path, 'wb') as dst:
+                    shutil.copyfileobj(src, dst)
+            converted_path = convert_file(source_path, original_name, conversion)
             if converted_path.stat().st_size > MAX_UPLOAD_SIZE:
                 raise ValueError('The converted file is larger than 50 MB. Send it without converting.')
             contents = converted_path.read_bytes()
@@ -317,6 +329,9 @@ def create_file_submission(request):
         _discard_submission(submission, converted_path)
         logger.exception('File submission processing failed.')
         return JsonResponse({'detail': 'The file could not be converted. Send it without converting.'}, status=500)
+    finally:
+        if temp_dir is not None:
+            temp_dir.cleanup()
 
     _email_submission(submission)
     return JsonResponse({

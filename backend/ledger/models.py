@@ -421,6 +421,22 @@ class AuditLog(ProtectedModel):
         ordering = ["-at", "-id"]
 
 
+class StoredFile(models.Model):
+    """One stored media file when the server has no persistent disk (see config.storage)."""
+
+    name = models.CharField(max_length=500, unique=True)
+    content = models.BinaryField()
+    size = models.PositiveBigIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
 class Alert(models.Model):
     kind = models.CharField(max_length=30)
     message = models.CharField(max_length=300)

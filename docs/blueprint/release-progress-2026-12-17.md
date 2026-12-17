@@ -18,7 +18,7 @@ This record covers the live infrastructure work completed on 2026-12-17. It does
 - No custom domain is used; the free host URLs are the public addresses.
 - CORS, public site URL, dashboard URL, and allowed hosts match the Vercel URL above.
 - Render env `LEDGER_RUN_DAILY_JOBS` is set to `false` until go-live so empty pre-launch reports do not lock months or fill the archive. Set it back to `true` at Step 49.
-- Render service has no persistent disk. Uploaded files and generated report files use the container filesystem and will be lost on redeploy. This needs an owner decision (paid disk) or object storage before real uploads are relied on.
+- Render service has no persistent disk (the free plan cannot attach one, and the existing Cloudinary key is invalid). Files are now stored in PostgreSQL: set `ESICOM_DATABASE_STORAGE=true` on Render. Private uploads, report archive files and edited website images go to the `ledger_storedfile` table (migration `0016_storedfile`) and survive redeploys and spin-downs. See `backend/config/storage.py`.
 
 ## Pre-go-live cleanup (done)
 

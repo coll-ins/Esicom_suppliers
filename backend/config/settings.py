@@ -123,8 +123,16 @@ USE_I18N = True
 USE_TZ = True
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+DATABASE_STORAGE = os.environ.get("ESICOM_DATABASE_STORAGE", "").lower() in {"1", "true", "yes"}
+
 STORAGES = {
-    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "default": {
+        "BACKEND": (
+            "config.storage.DatabaseStorage"
+            if DATABASE_STORAGE
+            else "django.core.files.storage.FileSystemStorage"
+        )
+    },
     "staticfiles": {
         "BACKEND": (
             "whitenoise.storage.CompressedManifestStaticFilesStorage"
@@ -202,5 +210,5 @@ SESSION_COOKIE_AGE = 5 * 365 * 24 * 3600
 SESSION_COOKIE_SAMESITE = "Lax"
 LEDGER_RUN_DAILY_JOBS = os.environ.get("LEDGER_RUN_DAILY_JOBS", "true").lower() == "true"
 
-if os.environ.get("CLOUDINARY_URL"):
+if os.environ.get("CLOUDINARY_URL") and not DATABASE_STORAGE:
     INSTALLED_APPS = list(INSTALLED_APPS) + ["cloudinary_storage", "cloudinary"]

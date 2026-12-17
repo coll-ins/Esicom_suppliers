@@ -16,6 +16,8 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 from django.conf import settings
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
 from django.db.models import Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
@@ -54,15 +56,46 @@ def _as_date(value):
 
 
 def archive_path(kind: str, period: str, filename: str) -> Path:
-    """Archive directory per blueprint: reports/YYYY-MM/week-NN/ for daily and weekly files."""
+    """Archive name per blueprint: reports/YYYY-MM/week-NN/ for daily and weekly files."""
     if kind == ReportRun.Kind.MONTHLY:
         month = accounting.parse_month(period)
-        folder = _archive_root() / month
+        folder = Path("reports") / month
     else:
         day = _as_date(period)
         week_no = ((day.day - 1) // 7) + 1
-        folder = _archive_root() / day.strftime("%Y-%m") / f"week-{week_no:02d}"
+        folder = Path("reports") / day.strftime("%Y-%m") / f"week-{week_no:02d}"
     return folder / filename
+
+
+def _safe_report_name(run):
+    raw = str(getattr(run, "file_path", "") or "").strip().replace("\\", "/")
+    if not raw:
+        return None
+    if Path(raw).is_absolute():
+        try:
+            media_root = Path(getattr(settings, "MEDIA_ROOT", None) or (Path(settings.BASE_DIR) / "media")).resolve()
+            raw = Path(raw).resolve().relative_to(media_root).as_posix()
+        except (OSError, ValueError):
+            return None
+    raw = raw.lstrip(".").lstrip("/")
+    parts = [part for part in raw.split("/") if part]
+    if len(parts) < 2 or parts[0] != "reports" or ".." in parts:
+        return None
+    return "/".join(parts)
+
+
+def read_report_file(run):
+    """Read a saved report through the configured media storage, or None if missing/unsafe."""
+    name = _safe_report_name(run)
+    if name is None:
+        return None
+    try:
+        if not default_storage.exists(name):
+            return None
+        with default_storage.open(name, "rb") as handle:
+            return handle.read()
+    except (OSError, ValueError, NotImplementedError):
+        return None
 
 
 def report_file_path(run):
@@ -155,22 +188,28 @@ def period_summary(start, end) -> dict:
 # ---------- Step 37: report generation ----------
 
 
-def _write_report_file(path: Path, summary: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+def _write_report_file(name: str, summary: dict) -> str:
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(["metric", "value"])
     for key, value in summary.items():
         writer.writerow([key, value])
-    path.write_text(out.getvalue(), encoding="utf-8", newline="")
+    data = out.getvalue().encode("utf-8")
+    return default_storage.save(name, ContentFile(data))
 
 
 def _generate(kind: str, period: str, user, summary: dict, corrected_of=None, filename: str | None = None):
-    path = archive_path(kind, period, filename or f"{kind}-{period}.csv")
-    _write_report_file(path, summary)
-    rel = path.as_posix()
-    run = accounting.record_report_run(kind, period, rel, user=user, corrected_of=corrected_of)
-    return run
+    if corrected_of is None and ReportRun.objects.filter(kind=kind, period=period, corrected_of__isnull=True).exists():
+        raise ValueError("A report for this period already exists. Save the change as a corrected report.")
+    name = archive_path(kind, period, filename or f"{kind}-{period}.csv").as_posix()
+    if corrected_of is None and default_storage.exists(name):
+        default_storage.delete(name)
+    saved_name = _write_report_file(name, summary)
+    try:
+        return accounting.record_report_run(kind, period, saved_name, user=user, corrected_of=corrected_of)
+    except Exception:
+        default_storage.delete(saved_name)
+        raise
 
 
 def daily_report_summary(day=None) -> dict:

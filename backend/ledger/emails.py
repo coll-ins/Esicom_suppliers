@@ -206,17 +206,12 @@ def send_refund_due(order, amount: int, due_by=None, now=None) -> bool:
 
 def send_report_ready(run, to=None) -> bool:
     """Email a generated report file to the owner (or the given address)."""
-    from .reports import report_download_name, report_file_path
+    from .reports import read_report_file, report_download_name
 
     recipients = [to] if isinstance(to, str) else list(to) if to else owner_emails()
-    path = report_file_path(run)
-    if path is None:
+    content = read_report_file(run)
+    if content is None:
         logger.error("Report file for run %s is missing", run.pk)
-        return False
-    try:
-        content = path.read_bytes()
-    except OSError:
-        logger.exception("Could not read report file for run %s", run.pk)
         return False
     body = (
         f"The {run.get_kind_display().lower()} report for {run.period} is ready. "

@@ -199,6 +199,8 @@ Use a Render **Web Service** connected to this GitHub repository:
 
    Render also needs `DJANGO_DEBUG=false`, PostgreSQL, and the HTTPS public-site URL at build time because the build command runs Django. Use a distinct random secret in each environment. Do not set `DJANGO_ALLOWED_HOSTS` to `*`.
 
+   **Persistent files on the free plan:** Render persistent disks need a paid instance. To keep uploaded files and generated report files on the free plan, add `ESICOM_DATABASE_STORAGE=true`. Files are then stored in PostgreSQL in the `ledger_storedfile` table (see `backend/config/storage.py`) instead of the container disk, and survive restarts, spin-downs and redeploys. Public website photos uploaded in the editor use the same storage. Without this flag, files live on the container disk and are lost on redeploy.
+
 6. Deploy and confirm `https://<your-backend-host>/api/health/` returns `{"status":"ok"}`. Then open the dashboard, choose **Forgot password, or first time here?**, enter the owner email and set the password from the emailed code. For the website editor at `/admin/`, give that account staff access from Render's Shell (`python manage.py createsuperuser` also works).
 
 The HTTPS redirect, secure session/CSRF cookies, HSTS, allowed-host checks, and production secret/database checks are enabled when `DJANGO_DEBUG=false`. WhiteNoise serves Django Admin static files. Rate limiting uses Redis when `REDIS_URL` is configured; without Redis, the local-memory fallback is not shared between workers and is not a production-grade limit.

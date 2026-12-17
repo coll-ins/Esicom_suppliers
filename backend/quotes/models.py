@@ -48,9 +48,13 @@ def validate_image_size(image):
 
 def public_image_storage():
     from os import environ
-    if environ.get('CLOUDINARY_URL'):
+    from django.conf import settings
+    if environ.get('CLOUDINARY_URL') and not getattr(settings, 'DATABASE_STORAGE', False):
         from cloudinary_storage.storage import MediaCloudinaryStorage
         return MediaCloudinaryStorage()
+    if getattr(settings, 'DATABASE_STORAGE', False):
+        from config.storage import DatabaseStorage
+        return DatabaseStorage()
     from django.core.files.storage import FileSystemStorage
     return FileSystemStorage()
 
