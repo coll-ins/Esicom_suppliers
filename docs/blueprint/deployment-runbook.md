@@ -9,6 +9,11 @@
 4. Collect static files if serving via Django/WhiteNoise.
 5. Start with Gunicorn (`backend/Dockerfile` CMD) behind HTTPS.
 
+## Large file upload check
+- Release 1 accepts files up to 200 MB in Django. Before release, verify the complete browser → Vercel rewrite → Render service → persistent disk path with a private synthetic 200 MB file, including a slow connection and a failed email-provider case.
+- Vercel documents a 120-second maximum for external proxied requests. A client connection or provider can take longer; the product does not promise actual 200 MB delivery within two seconds. Email attaches files only up to 15 MB; larger uploads are kept private and staff are directed to the authenticated dashboard.
+- If the upload path times out or the configured Render disk cannot hold expected submissions, do not claim 200 MB support in production until infrastructure is changed and reverified.
+
 ## Environment variables (names only)
 `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`, `ESICOM_ENV=production`, `DATABASE_URL`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `DJANGO_MEDIA_ROOT`, email provider settings (`DJANGO_EMAIL_BACKEND`, `EMAIL_HOST*`, `DEFAULT_FROM_EMAIL`, `ESICOM_ENQUIRY_EMAIL`, or Gmail OAuth / Brevo keys), `REDIS_URL` if caching is configured. Keep values in the secret manager.
 

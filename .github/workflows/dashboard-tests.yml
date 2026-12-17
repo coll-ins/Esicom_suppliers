@@ -1,0 +1,51 @@
+name: Dashboard checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "dashboard/**"
+      - ".github/workflows/dashboard-tests.yml"
+  push:
+    branches: [main]
+    paths:
+      - "dashboard/**"
+      - ".github/workflows/dashboard-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  dashboard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      - name: Install locked dependencies
+        working-directory: dashboard
+        run: npm ci
+
+      - name: Run lint
+        working-directory: dashboard
+        run: npm run lint
+
+      - name: Run tests
+        working-directory: dashboard
+        run: npm test -- --reporter=dot
+
+      - name: Build production bundle
+        working-directory: dashboard
+        run: npm run build
+
+      - name: Audit dependencies
+        working-directory: dashboard
+        run: npm audit

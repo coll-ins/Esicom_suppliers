@@ -338,7 +338,9 @@ class DocumentLine(ProtectedModel):
 
 
 class Payment(ProtectedModel):
-    ALLOWED_UPDATE_FIELDS = frozenset({"void", "void_reason", "refunded", "refund_note"})
+    ALLOWED_UPDATE_FIELDS = frozenset(
+        {"void", "void_reason", "refunded", "refund_note", "refund_due", "refund_assigned_to"}
+    )
 
     class Method(models.TextChoices):
         MPESA = "mpesa", "M-Pesa"
@@ -354,6 +356,10 @@ class Payment(ProtectedModel):
     # Blueprint Appendix D.3: time the payment was taken (UTC).
     paid_at = models.DateTimeField(null=True, blank=True)
     refunded = models.PositiveIntegerField(default=0)
+    refund_due = models.PositiveIntegerField(default=0)
+    refund_assigned_to = models.ForeignKey(
+        USER, null=True, blank=True, on_delete=models.PROTECT, related_name="assigned_payment_refunds"
+    )
     refund_note = models.CharField(max_length=200, blank=True)
     source_document = models.ForeignKey(Document, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     void = models.BooleanField(default=False)
@@ -376,10 +382,10 @@ class Payment(ProtectedModel):
         return self.allocations.aggregate(t=Coalesce(Sum("amount"), 0))["t"]
 
     def unallocated(self) -> int:
-        """Money kept as credit for the next invoice."""
+        """Unapplied money available for a credit-note balance, not a payment overage."""
         if self.void:
             return 0
-        return self.amount - self.refunded - self.allocated()
+        return self.amount - self.refunded - self.refund_due - self.allocated()
 
 
 class Refund(ProtectedModel):
@@ -388,6 +394,8 @@ class Refund(ProtectedModel):
     payment = models.ForeignKey(Payment, on_delete=models.PROTECT, related_name="refunds")
     amount = models.PositiveIntegerField()
     on = models.DateField()
+    method = models.CharField(max_length=12, blank=True)
+    reference = models.CharField(max_length=60, blank=True)
     note = models.CharField(max_length=200, blank=True)
     created_by = models.ForeignKey(USER, null=True, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)

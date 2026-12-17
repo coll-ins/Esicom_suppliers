@@ -10,7 +10,7 @@ export default function PaymentForm({ customer, invoices, onDone }) {
   const open = invoices.filter((i) => i.balance > 0 && !i.void)
   const [picked, setPicked] = useState(() => new Set(open.map((i) => i.id)))
   const due = open.filter((i) => picked.has(i.id)).reduce((s, i) => s + i.balance, 0)
-  const [f, setF] = useState({ amount: '', method: 'mpesa', reference: '', received_on: todayIso(), overpay: 'refund', receipt: false })
+  const [f, setF] = useState({ amount: '', method: 'mpesa', reference: '', received_on: todayIso(), receipt: false })
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -24,7 +24,7 @@ export default function PaymentForm({ customer, invoices, onDone }) {
     const errs = {}
     if (amount.error) errs.amount = amount.error
     if (f.method === 'mpesa' && !f.reference.trim()) errs.reference = 'Enter the M-Pesa code, for example TKB7XY12AB.'
-    if (open.length && !picked.size) errs.invoices = 'Tick at least one invoice.'
+    if (!picked.size) errs.invoices = 'Tick at least one invoice.'
     setErrors(errs)
     if (Object.keys(errs).length) return
     setBusy(true)
@@ -32,8 +32,7 @@ export default function PaymentForm({ customer, invoices, onDone }) {
     try {
       const r = await post('/payments/', {
         customer_id: customer.id, amount: amount.value, method: f.method, reference: f.reference.trim(),
-        received_on: f.received_on, overpay: f.overpay, receipt: f.receipt,
-        invoice_ids: picked.size && picked.size !== open.length ? [...picked] : undefined,
+        received_on: f.received_on, receipt: f.receipt, invoice_ids: [...picked],
       }, { 'Idempotency-Key': saveKey })
       setDone(r)
       onDone?.(r)
@@ -47,7 +46,7 @@ export default function PaymentForm({ customer, invoices, onDone }) {
   if (done) {
     return (
       <div className="grid gap-3">
-        <Notice>Recorded {kes(done.amount)} from {customer.name}.{done.overpaid ? ` Extra ${kes(done.overpaid)} ${f.overpay === 'refund' ? 'to refund now' : 'kept as credit'}.` : ''}</Notice>
+        <Notice>Recorded {kes(done.amount)} from {customer.name}.{done.overpaid ? ` Extra ${kes(done.overpaid)} is marked refund due. The owner will contact the customer and assign staff to follow up.` : ''}</Notice>
         {done.receipt ? <Link className="font-bold text-blue underline" to={`/documents/${done.receipt.id}`}>Open receipt {done.receipt.number}</Link> : null}
       </div>
     )
@@ -73,7 +72,7 @@ export default function PaymentForm({ customer, invoices, onDone }) {
           ))}
           {errors.invoices ? <span className="text-sm text-danger">{errors.invoices}</span> : null}
         </fieldset>
-      ) : <Notice tone="info">No unpaid invoices. The money is kept as credit or refunded.</Notice>}
+      ) : <Notice tone="info">No unpaid invoices. Payments must be linked to an invoice.</Notice>}
       <Band label="Due on ticked invoices" amount={due} />
       <Choice label="Method" value={f.method} onChange={(v) => setF({ ...f, method: v })} options={[{ value: 'mpesa', label: 'M-Pesa' }, { value: 'cash', label: 'Cash' }, { value: 'bank', label: 'Bank' }]} />
       <div className="grid gap-4 sm:grid-cols-2">
@@ -90,14 +89,9 @@ export default function PaymentForm({ customer, invoices, onDone }) {
       {amount.value && amount.value < due ? (
         <Notice tone="warn">This is less than the amount due. It is accepted only if part payments are allowed for this customer or invoice.</Notice>
       ) : null}
-      {extra > 0 ? (
-        <div className="grid gap-2">
-          <span className="font-bold">{kes(extra)} more than what is due.</span>
-          <Choice label="Extra money" value={f.overpay} onChange={(v) => setF({ ...f, overpay: v })} options={[{ value: 'refund', label: 'Refund it' }, { value: 'credit', label: 'Keep as credit' }]} />
-        </div>
-      ) : null}
+      {extra > 0 ? <Notice tone="warn">{kes(extra)} above the selected invoice balance will be recorded as refund due in Customer Deposits. It will not pay another invoice.</Notice> : null}
       <Check label="Make a receipt" checked={f.receipt} onChange={(v) => setF({ ...f, receipt: v })} />
-      <Button type="submit" loading={busy}>Record payment</Button>
+      <Button type="submit" loading={busy} disabled={!picked.size}>Record payment</Button>
     </form>
   )
 }

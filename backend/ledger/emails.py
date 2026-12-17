@@ -204,6 +204,35 @@ def send_refund_due(order, amount: int, due_by=None, now=None) -> bool:
     return _send(f"Refund due: order {order.number}", body, owner_emails())
 
 
+def send_payment_refund_due(payment) -> bool:
+    """Notify the owner that a payment overage is waiting for an assigned refund."""
+    invoices = ", ".join(
+        a.invoice.number for a in payment.allocations.select_related("invoice")
+    ) or "No invoice"
+    body = (
+        f"{payment.customer.name} paid KES {payment.amount:,}; "
+        f"KES {payment.refund_due:,} is due back to the customer.\n\n"
+        f"Invoices: {invoices}.\n"
+        f"Payment method: {payment.get_method_display()}. Reference: {payment.reference or 'not provided'}.\n\n"
+        "Contact the customer, assign a staff member to follow up, and record the refund when it is paid. "
+        "The excess is held in Customer Deposits (2100), not applied to another invoice."
+    )
+    return _send(
+        f"Overpayment refund due: {payment.customer.name}", body, owner_emails()
+    )
+
+
+def send_payment_refund_assigned(payment, assignee) -> bool:
+    """Notify the owner-selected staff member assigned to follow up an overpayment refund."""
+    invoices = ", ".join(a.invoice.number for a in payment.allocations.select_related("invoice")) or "No invoice"
+    body = (
+        f"You were assigned to follow up a KES {payment.refund_due:,} refund due to {payment.customer.name}.\n\n"
+        f"Invoices: {invoices}. Contact the owner for the customer-contact and payout process. "
+        "Only the owner can record the refund as paid."
+    )
+    return _send(f"Refund follow-up assigned: {payment.customer.name}", body, [assignee.email])
+
+
 def send_report_ready(run, to=None) -> bool:
     """Email a generated report file to the owner (or the given address)."""
     from .reports import report_download_name, report_file_path

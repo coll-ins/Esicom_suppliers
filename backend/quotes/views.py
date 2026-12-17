@@ -2,26 +2,26 @@ import json
 import logging
 import mimetypes
 import re
-from io import BytesIO
 from datetime import date
 from pathlib import Path
-import qrcode
+
 from django.conf import settings
+from django.contrib.admin.views.decorators import staff_member_required
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
-from django.core.files.base import ContentFile
 from django.core.mail import EmailMessage, send_mail
-from django.http import FileResponse, Http404, HttpResponse, HttpResponseNotFound, JsonResponse
+from django.http import FileResponse, Http404, HttpResponseNotFound, JsonResponse
 from django.shortcuts import get_object_or_404, render
-from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
-from django.views.decorators.http import require_GET, require_POST, require_http_methods
-from django.contrib.admin.views.decorators import staff_member_required
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
+
 from .file_conversion import convert_file
-from .models import FileSubmission, PAGE_CHOICES, PageContent, PageSection, QuoteRequest, SitePhoto, VisualEdit
+from .models import PAGE_CHOICES, FileSubmission, PageContent, PageSection, QuoteRequest, SitePhoto, VisualEdit
+
 logger = logging.getLogger(__name__)
 
-MAX_UPLOAD_SIZE = 50 * 1024 * 1024
+MAX_UPLOAD_SIZE = 200 * 1024 * 1024
+MAX_CONVERSION_SIZE = 30 * 1024 * 1024
 MAX_EMAIL_ATTACHMENT_SIZE = 15 * 1024 * 1024
 MAX_UPLOADS_PER_HOUR = 200
 ALLOWED_UPLOAD_EXTENSIONS = {'.pdf', '.docx', '.jpg', '.jpeg', '.png', '.webp'}
@@ -39,7 +39,7 @@ def public_media(request, path):
         file_path = (media_root / path).resolve(strict=True)
         relative_path = file_path.relative_to(media_root)
     except (OSError, ValueError):
-        raise Http404
+        raise Http404 from None
     if not relative_path.parts or relative_path.parts[0] != 'pages' or not file_path.is_file():
         raise Http404
 
@@ -205,7 +205,9 @@ def _validate_upload(uploaded_file):
     if not uploaded_file.size:
         return None, 'The selected file is empty.'
     if uploaded_file.size > MAX_UPLOAD_SIZE:
-        return None, f'This file is {uploaded_file.size // (1024 * 1024)} MB. Files must be 50 MB or smaller.'
+        size_mb = uploaded_file.size // (1024 * 1024)
+        limit_mb = MAX_UPLOAD_SIZE // (1024 * 1024)
+        return None, f'This file is {size_mb} MB. Files must be {limit_mb} MB or smaller.'
 
     uploaded_file.seek(0)
     signature = uploaded_file.read(5)
@@ -253,6 +255,7 @@ def upload_page(request):
     """Public page customers reach by scanning the QR code in the shop. It only uploads and sends."""
     return render(request, 'quotes/upload.html', {
         'max_mb': MAX_UPLOAD_SIZE // (1024 * 1024),
+        'max_conversion_mb': MAX_CONVERSION_SIZE // (1024 * 1024),
         'email_mb': MAX_EMAIL_ATTACHMENT_SIZE // (1024 * 1024),
     })
 
@@ -264,7 +267,9 @@ def create_file_submission(request):
     key = f'esicom-file-upload:{ip}'
     count = cache.get(key, 0)
     if count >= MAX_UPLOADS_PER_HOUR:
-        return JsonResponse({'detail': 'Too many uploads from this connection. Please try again in an hour.'}, status=429)
+        return JsonResponse(
+            {'detail': 'Too many uploads from this connection. Please try again in an hour.'}, status=429
+        )
     if request.POST.get('website', '').strip():
         return JsonResponse({'ok': True}, status=201)
     cache.set(key, count + 1, timeout=3600)
@@ -280,6 +285,10 @@ def create_file_submission(request):
         return JsonResponse({
             'detail': 'That conversion does not fit this file. PDF can become Word, and Word can become PDF.'
         }, status=400)
+    if conversion and uploaded_file.size > MAX_CONVERSION_SIZE:
+        return JsonResponse(
+            {'detail': 'Files over 30 MB can be sent unchanged, but cannot be converted.'}, status=400
+        )
 
     name = request.POST.get('name', '').strip()
     phone = request.POST.get('phone', '').strip()
@@ -305,10 +314,16 @@ def create_file_submission(request):
         if conversion:
             converted_path = convert_file(submission.uploaded_file.path, original_name, conversion)
             if converted_path.stat().st_size > MAX_UPLOAD_SIZE:
-                raise ValueError('The converted file is larger than 50 MB. Send it without converting.')
-            contents = converted_path.read_bytes()
-            converted_path.unlink(missing_ok=True)
-            submission.converted_file.save(converted_path.name, ContentFile(contents), save=False)
+                limit_mb = MAX_UPLOAD_SIZE // (1024 * 1024)
+                raise ValueError(f'The converted file is larger than {limit_mb} MB. Send it without converting.')
+            converted_name = converted_path.name
+            streaming_path = converted_path.with_name(f'.{converted_path.stem}-uploading{converted_path.suffix}')
+            converted_path.replace(streaming_path)
+            converted_path = streaming_path
+            with streaming_path.open('rb') as converted_file:
+                submission.converted_file.save(converted_name, converted_file, save=False)
+            streaming_path.unlink(missing_ok=True)
+            converted_path = None
         submission.save()
     except ValueError as exc:
         _discard_submission(submission, converted_path)
@@ -318,12 +333,13 @@ def create_file_submission(request):
         logger.exception('File submission processing failed.')
         return JsonResponse({'detail': 'The file could not be converted. Send it without converting.'}, status=500)
 
-    _email_submission(submission)
+    notification_sent = _email_submission(submission)
     return JsonResponse({
         'ok': True,
         'reference': f'ES-F{submission.pk}',
         'filename': Path(submission.converted_file.name).name if submission.converted_file else original_name,
         'converted': bool(submission.converted_file),
+        'notification_sent': notification_sent,
     }, status=201)
 
 
@@ -351,9 +367,10 @@ def _email_submission(submission):
         if attach:
             with attachment.open('rb') as handle:
                 email.attach(Path(attachment.name).name, handle.read(), mimetypes.guess_type(attachment.name)[0])
-        email.send(fail_silently=False)
+        return bool(email.send(fail_silently=False))
     except Exception:
         logger.exception('File submission %s saved but the email failed.', submission.pk)
+        return False
 
 
 def _discard_submission(submission, converted_path):
@@ -428,7 +445,16 @@ def create_quote(request):
             required_date = date.fromisoformat(raw_date)
         except ValueError:
             return JsonResponse({'detail': 'Enter a valid required date.'}, status=400)
-    quote = QuoteRequest.objects.create(name=name, company=company, phone=phone, email=email, needs=needs, quantity=quantity, required_date=required_date, source=source)
+    quote = QuoteRequest.objects.create(
+        name=name,
+        company=company,
+        phone=phone,
+        email=email,
+        needs=needs,
+        quantity=quantity,
+        required_date=required_date,
+        source=source,
+    )
     cache.set(key, count + 1, timeout=3600)
     subject = f'New Esicom website quotation request #{quote.pk}'
     body = '\n'.join([

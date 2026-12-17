@@ -31,7 +31,7 @@ def test_paid_walk_in_sale_posts_journal_and_reduces_stock():
         owner,
         walk_in,
         [item(product, 2)],
-        payment={"amount": 232, "method": "cash", "reference": "", "overpay": "refund"},
+        payment={"amount": 232, "method": "cash", "reference": ""},
     )
     assert result.invoice is not None
     assert product.on_hand() == 3

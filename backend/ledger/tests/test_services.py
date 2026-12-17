@@ -27,7 +27,7 @@ pytestmark = pytest.mark.django_db
 def reconcile(customer):
     """Totals and balances must agree from every direction."""
     for p in Payment.objects.filter(customer=customer, void=False):
-        assert p.allocated() + p.refunded + p.unallocated() == p.amount
+        assert p.allocated() + p.refunded + p.refund_due + p.unallocated() == p.amount
         assert p.unallocated() >= 0
         assert sum(r.amount for r in p.refunds.all()) == p.refunded
     for inv in Document.objects.filter(customer=customer, doc_type="INV", void=False):
@@ -38,7 +38,7 @@ def reconcile(customer):
         customer, services.today() - timedelta(days=3650), services.today() + timedelta(days=1)
     )
     statement_balance = opening + sum(c - p for (_, _, _, c, p) in rows)
-    assert statement_balance == bal["owed"] - bal["credit"]
+    assert statement_balance == bal["owed"] - bal["credit"] - bal["refund_due"]
     assert services.balances_for([customer.pk])[customer.pk] == bal
 
 
@@ -157,23 +157,25 @@ def test_cash_sale_marks_invoice_paid(owner, customer, paper):
 def test_partial_payment_blocked_by_default_and_allowed_by_owner_setting(owner, customer, paper):
     inv = services.record_sale(owner, customer, [item(paper, 2)]).invoice  # 1508
     with pytest.raises(LedgerError, match="Partial payments are off"):
-        services.record_payment(owner, customer, amount=1000, method="cash")
+        services.record_payment(owner, customer, amount=1000, method="cash", invoice_ids=[inv.pk])
     inv.allow_partial = True
     inv.save()
-    services.record_payment(owner, customer, amount=1000, method="cash")
+    services.record_payment(owner, customer, amount=1000, method="cash", invoice_ids=[inv.pk])
     assert inv.balance() == 508
     reconcile(customer)
 
 
-def test_overpayment_refund_is_default_and_credit_is_used_on_next_invoice(owner, customer, paper):
+def test_overpayment_is_held_for_refund_and_never_pays_another_invoice(owner, customer, paper):
     inv = services.record_sale(owner, customer, [item(paper, 1)]).invoice  # 754
-    p, extra = services.record_payment(owner, customer, amount=1000, method="mpesa", reference="ABC")
-    assert extra == 246 and p.refunded == 246 and p.unallocated() == 0
+    p, extra = services.record_payment(
+        owner, customer, amount=1000, method="mpesa", reference="ABC", invoice_ids=[inv.pk]
+    )
+    assert extra == 246 and p.refund_due == 246 and p.refunded == p.unallocated() == 0
     inv2 = services.record_sale(owner, customer, [item(paper, 1)]).invoice
-    p2, extra2 = services.record_payment(owner, customer, amount=1000, method="cash", overpay="credit")
-    assert extra2 == 246 and p2.unallocated() == 246 and inv2.balance() == 0
+    p2, extra2 = services.record_payment(owner, customer, amount=1000, method="cash", invoice_ids=[inv2.pk])
+    assert extra2 == 246 and p2.refund_due == 246 and inv2.balance() == 0
     inv3 = services.record_sale(owner, customer, [item(paper, 1)]).invoice
-    assert inv3.balance() == 754 - 246  # credit applied automatically
+    assert inv3.balance() == 754
     assert inv.balance() == 0
     reconcile(customer)
 
@@ -183,14 +185,14 @@ def test_payment_allocates_oldest_first(owner, customer, paper):
     customer.save()
     a = services.record_sale(owner, customer, [item(paper, 1)]).invoice
     b = services.record_sale(owner, customer, [item(paper, 1)]).invoice
-    services.record_payment(owner, customer, amount=1000, method="cash")
+    services.record_payment(owner, customer, amount=1000, method="cash", invoice_ids=[a.pk, b.pk])
     assert a.balance() == 0 and b.balance() == 754 - 246
     reconcile(customer)
 
 
 def test_void_payment_reopens_invoice(owner, customer, paper):
     inv = services.record_sale(owner, customer, [item(paper, 1)]).invoice
-    p, _ = services.record_payment(owner, customer, amount=754, method="cash")
+    p, _ = services.record_payment(owner, customer, amount=754, method="cash", invoice_ids=[inv.pk])
     receipt = services.make_receipt(owner, p)
     services.void_payment(owner, p, "Bounced")
     assert inv.balance() == 754
@@ -201,18 +203,20 @@ def test_void_payment_reopens_invoice(owner, customer, paper):
 
 def test_receipt_contents(owner, customer, paper):
     inv = services.record_sale(owner, customer, [item(paper, 1)]).invoice
-    p, _ = services.record_payment(owner, customer, amount=1000, method="cash", overpay="credit")
+    p, _ = services.record_payment(owner, customer, amount=1000, method="cash", invoice_ids=[inv.pk])
     r = services.make_receipt(owner, p)
     assert r.total == 1000 and r.vat == 0
     assert [ln.description for ln in r.lines.all()] == [
         f"Payment for invoice {inv.number}",
-        "Kept as credit for the next invoice",
+        "Overpayment pending refund",
     ]
     assert services.make_receipt(owner, p) == r  # asking twice returns the same receipt
 
 
 def test_refund_credit(owner, customer, paper):
-    services.record_payment(owner, customer, amount=500, method="cash", overpay="credit")
+    from ledger.models import Payment
+
+    Payment.objects.create(customer=customer, amount=500, method="cash", received_on=services.today(), created_by=owner)
     with pytest.raises(LedgerError, match="only has KES 500"):
         services.refund_credit(owner, customer, 600, "Cash")
     services.refund_credit(owner, customer, 200, "Cash back")
@@ -313,7 +317,13 @@ def test_credit_limit_alerts_owner_and_staff_once(owner, staff, customer, paper,
     assert Alert.objects.filter(kind="credit_limit").count() == 1
     assert len(mail.outbox) == 1
     assert set(mail.outbox[0].to) == {"owner@example.com", "staff@example.com"}
-    services.record_payment(owner, customer, amount=2262, method="cash")
+    services.record_payment(
+        owner,
+        customer,
+        amount=2262,
+        method="cash",
+        invoice_ids=list(services.open_invoices(customer).values_list("pk", flat=True)),
+    )
     assert not Alert.objects.filter(resolved=False).exists()
 
 
@@ -355,8 +365,8 @@ def test_missed_reminders_are_skipped_not_sent_late(owner, customer, paper):
 
 def test_paid_invoices_get_no_reminders(owner, customer, paper):
     today = services.today()
-    _invoice_due(owner, customer, paper, today)
-    services.record_payment(owner, customer, amount=754, method="cash")
+    inv = _invoice_due(owner, customer, paper, today)
+    services.record_payment(owner, customer, amount=754, method="cash", invoice_ids=[inv.pk])
     assert jobs.send_due_reminders(today)["sent"] == 0
 
 
@@ -387,6 +397,9 @@ def test_same_mpesa_code_cannot_be_recorded_twice(owner, customer, paper):
     services.record_sale(
         owner, customer, [item(paper, 1)], payment={"amount": 754, "method": "mpesa", "reference": "TKB7XY12AB"}
     )
+    inv = services.record_sale(owner, customer, [item(paper, 1)]).invoice
     with pytest.raises(LedgerError, match="already recorded"):
-        services.record_payment(owner, customer, amount=100, method="mpesa", reference="tkb7xy12ab", overpay="credit")
-    assert Document.objects.filter(doc_type="INV").count() == 1
+        services.record_payment(
+            owner, customer, amount=100, method="mpesa", reference="tkb7xy12ab", invoice_ids=[inv.pk]
+        )
+    assert Document.objects.filter(doc_type="INV").count() == 2

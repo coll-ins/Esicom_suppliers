@@ -64,6 +64,7 @@ Columns:
 | R-2.3-04 | Confirmed payment sends the customer a thank-you email with the invoice and receipt attached. | 22, 40 | Email test evidence | — |
 | R-2.3-05 | Overdue invoice alert goes to the owner only. No automatic overdue reminders to customers. | 37, 39, 40 | Alert recipient tests; no-customer-reminder test | G-08, G-24 |
 | R-2.3-06 | Daraja is a later capability (invoice select, M-Pesa prompt, auto allocation/receipt, company notification). Not enabled in Release 1. | 25, 44 | Negative test: no Daraja flow in Release 1 | G-01 |
+| R-2.3-07 | A manual payment must reference selected invoice(s). Apply only up to their open balances; any excess is a refund liability in account 2100 and cannot pay another invoice. Owner contacts the customer, assigns staff for follow-up, and records payouts in full or in parts at the owner's discretion; any remainder stays due. Notify owner when due and assigned staff when assigned; no automatic customer email. | 22, 40 | Missing invoice reference and excess split tests; 2100 journal/reversal; queue/assignment access; owner-only payout; internal notification tests | G-13 |
 
 ### 2.4 Stock and purchasing
 
@@ -141,6 +142,7 @@ Columns:
 | R-2.9-09 | Records are permanent; nothing is deleted. Pre-go-live data stays viewable but is not journalled. | 06, 07, 24, 48 | Immutability and archive tests | G-30 |
 | R-2.9-10 | Books start on the go-live date. Opening balances include stock with item cost, cash, M-Pesa, bank, unpaid customer invoices, other debts and assets, subject to owner approval. | 48 | Opening balance reconciliation | G-17, G-26 |
 | R-2.9-11 | Functional and transaction currency is KES only. USD is out of scope. | 05 | Currency rejection tests / negative scope check | — |
+| R-2.9-12 | Public file upload accepts PDF, DOCX, JPG, PNG or WebP up to 200 MB and stores files privately. Optional conversion is limited to 30 MB. Attach files only up to 15 MB; larger uploads are referenced in the Esicom notice for authenticated dashboard retrieval. The UI distinguishes a stored upload from a confirmed email-service notice. Network/provider delivery time varies; two-second end-to-end delivery is not guaranteed. | 42, 46 | Upload size boundary, conversion guard, private-path, mail success/failure and 200 MB staging rehearsal | G-18 |
 
 ## Part 3 — Owner decision gates
 

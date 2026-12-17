@@ -37,3 +37,16 @@
 - HTTPS, secure cookies, CORS/CSRF production headers, rate-limit tuning behind the real reverse proxy.
 - Penetration-style manual checks (ZAP/Burp) against the staging URL; no critical or high finding may remain open before release.
 - Log review for PII/secret leakage from the running service.
+
+## Completion-pass verification — 2026-12-17
+| Check | Result |
+| --- | --- |
+| Full backend suite | **326 passed, 1 warning, exit 0** (1620.23 s). The warning is WeasyPrint's HarfBuzz-Subset deprecation notice. |
+| Dashboard | **37 tests passed**; ESLint passed; Vite 7.3.8 production build passed; `npm audit` reports **0 vulnerabilities**. React Router and the Vite/Vitest toolchain were updated to patched, compatible versions. |
+| Public website + embedded dashboard | `python frontend/build.py` passed and produced 21 HTML pages with local photography. Vite leaves four `/dashboard/fonts/...` public URLs for runtime resolution; verify those URLs on the deployed site. |
+| Django and migration checks | `manage.py check` reports no issues; `makemigrations --check --dry-run` reports no changes. |
+| Focused Python lint | Ruff passed on `quotes/views.py`, `quotes/tests.py`, `ledger/emails.py`, and `ledger/tests/test_step22_payments.py`. Broader changed-file Ruff still reports findings in pre-existing lines of `ledger/api.py` and `ledger/services.py`; those were not rewritten as part of this change. |
+| Python dependency audit | Not run: `pip-audit` is not installed in this environment. Run the scanner against the exact production image before release. |
+| Upload path | App validation accepts up to 200 MB and the staging runbook specifies the synthetic 200 MB browser-to-disk test. Actual Vercel/Render routing and recipient delivery were not exercised here. |
+
+The upload code reports whether the email service accepted its notification. It does not promise recipient delivery within two seconds. Files above 15 MB are not email attachments; the email points staff to private, authenticated dashboard access. A staging test must validate the deployment's 120-second Vercel external-proxy limit, connection behavior and persistent-disk capacity.

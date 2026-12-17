@@ -17,7 +17,7 @@ export default function QrCode() {
           <p className="m-0 text-muted">Scan with your phone camera, choose the file, press Send.</p>
           <img src={qrUrl()} alt={`QR code for ${info.url}`} className="size-72 [image-rendering:pixelated]" />
           <p className="m-0 font-bold break-all">{info.url}</p>
-          <p className="m-0 text-sm text-muted">PDF, Word, JPG, PNG or WebP. Up to 50 MB.</p>
+          <p className="m-0 text-sm text-muted">PDF, Word, JPG, PNG or WebP. Up to 200 MB.</p>
         </div>
       ) : null}
     </>

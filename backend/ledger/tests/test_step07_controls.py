@@ -147,7 +147,7 @@ def test_posted_financial_and_stock_records_cannot_be_edited_or_deleted(owner, c
     invoice = services.record_sale(owner, customer, [item(paper, 1)]).invoice
     line = invoice.lines.first()
     movement = StockMovement.objects.get(kind=StockMovement.Kind.SALE)
-    payment, _ = services.record_payment(owner, customer, amount=invoice.total, method="cash")
+    payment, _ = services.record_payment(owner, customer, amount=invoice.total, method="cash", invoice_ids=[invoice.pk])
     refund = Refund.objects.create(payment=payment, amount=10, on=services.today())
 
     invoice.total = 1
