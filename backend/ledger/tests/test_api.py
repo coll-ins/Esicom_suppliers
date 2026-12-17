@@ -265,7 +265,7 @@ def test_cash_sale_with_receipt_over_api(staff_client, paper):
     data = r.json()
     # paper 1300 + VAT 208, lamination 100 + VAT 16
     assert data["invoice"]["total"] == 1624 and data["invoice"]["status"] == "paid"
-    assert data["overpaid"] == 76 and data["receipt"]["total"] == 1624
+    assert data["overpaid"] == 76 and data["receipt"]["total"] == 1700
     pdf = staff_client.get(f"/api/ledger/documents/{data['receipt']['id']}/pdf/")
     text = "\n".join(p.extract_text() for p in PdfReader(BytesIO(pdf.content)).pages)
     assert "RECEIPT" in text and "1,624" in text and "TKB7XY12AB" in text
@@ -389,6 +389,51 @@ def test_payment_cannot_be_backdated_far(owner_client, owner, customer, paper):
         {"customer_id": customer.pk, "amount": 754, "method": "cash", "received_on": "0001-01-01"},
     )
     assert r.status_code == 400 and "60 days" in r.json()["detail"]
+
+
+def test_overpayment_refund_queue_is_invoice_linked_and_owner_controlled(
+    owner_client, staff_client, owner, staff, customer, paper
+):
+    invoice = services.record_sale(owner, customer, [item(paper, 1)]).invoice
+    created = post(
+        staff_client,
+        "/api/ledger/payments/",
+        {
+            "customer_id": customer.pk,
+            "amount": 1000,
+            "method": "cash",
+            "invoice_ids": [invoice.pk],
+        },
+    )
+    assert created.status_code == 201, created.content
+    payment_id = created.json()["id"]
+    assert created.json()["refund_due"] == 246 and created.json()["unallocated"] == 0
+
+    missing_invoice = post(
+        owner_client,
+        "/api/ledger/payments/",
+        {"customer_id": customer.pk, "amount": 1, "method": "cash"},
+    )
+    assert missing_invoice.status_code == 400 and "invoice" in missing_invoice.json()["detail"].lower()
+
+    staff_assignment = post(
+        staff_client, f"/api/ledger/payments/{payment_id}/refund-assignee/", {"staff_id": staff.pk}
+    )
+    assert staff_assignment.status_code == 403
+    assigned = post(owner_client, f"/api/ledger/payments/{payment_id}/refund-assignee/", {"staff_id": staff.pk})
+    assert assigned.status_code == 200 and assigned.json()["refund_assigned_to"]["id"] == staff.pk
+    assert [row["id"] for row in owner_client.get("/api/ledger/payments/refunds-due/").json()] == [payment_id]
+    assert [row["id"] for row in staff_client.get("/api/ledger/payments/refunds-due/").json()] == [payment_id]
+
+    payout = post(
+        staff_client,
+        f"/api/ledger/payments/{payment_id}/refund/",
+        {"amount": 246, "method": "cash"},
+    )
+    assert payout.status_code == 403
+    payout = post(owner_client, f"/api/ledger/payments/{payment_id}/refund/", {"amount": 246, "method": "cash"})
+    assert payout.status_code == 200 and payout.json()["refund_due"] == 0
+    assert owner_client.get("/api/ledger/payments/refunds-due/").json() == []
 
 
 def test_new_reset_code_does_not_cancel_the_earlier_one(owner):

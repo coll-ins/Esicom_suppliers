@@ -18,7 +18,7 @@ Process: each gate was presented to the owner with options, impact and a recomme
 | G-10 | Admin denied: user/role management, period reopen, credit limits, refund approval, discounts, delivery-charge override, account mappings, audit export. Owner-only. Selling price owner-only. | 09, 41, 43 | Denied API/UI tests for every listed permission |
 | G-11 | Whole-number quantities only. Unit label only (piece, pack, ream, box). No fractional quantities, no sub-unit conversion. | 13–16, 19–21, 25–27, 29–30, 33–35, 48 | Fraction rejection tests (for example 1.5 rejected); schema integer check |
 | G-12 | Default terms follow G-08. Limit crossing alerts owner only. Multiple overdue invoices allowed. Blocked customer needs owner action to resume credit. | 18, 21, 22, 24, 25 | Limit boundary/alert test; block/unblock tests |
-| G-13 | Reject payment above invoice balance. Invoice reference required. No unallocated funds workflow. | 22 | Overpayment rejection test; missing-invoice rejection test |
+| G-13 (revised 2026-12-17) | Payment must reference an invoice. Apply no more than its balance. Record any excess as refund due, never as credit or allocation to another invoice. Credit the excess to Customer Deposits (2100) until refund is paid. The owner contacts the customer, assigns staff for internal follow-up, and decides whether payouts are full or partial; any remainder stays due. Notify the owner when due and assigned staff when assigned; do not email the customer automatically. On payout debit 2100 and credit the cash/M-Pesa/bank account used. | 22, 40 | Invoice-reference and allocation tests; refund-pending lifecycle and internal notices; balanced 2100 liability/refund journals; owner-only assignment and payout; duplicate-refund prevention |
 | G-14 | Optional email-code two-step for owner/admin. Owner resets admin two-step; owner recovers own by email code. | 08 | Enable/verify/recovery tests; staff/customer cannot enable |
 | G-15 | Owner/admin assign deliveries. Delivery person sees name, phone, address, items, requested date. No proof upload in Release 1. Failed delivery note keeps order out for delivery until rescheduled. | 26, 42 | Assignment permission tests; failed-delivery status test |
 | G-16 | Numbering: ESI-INV, ESI-RCP, ESI-QTN, ESI-CN, ESI-PUR, ESI-JOB, ESI-ORD, ESI-RET, ESI-JRN. Per type and year; never reused; no reset; no branch sharing. | 07, 11, 15, 21, 22, 25, 29, 31, 34 | Sequence uniqueness tests; no reuse after void; concurrency test |
@@ -43,3 +43,17 @@ Process: each gate was presented to the owner with options, impact and a recomme
 - G-25 changed from the recommendation: admin audit export is allowed.
 - G-28 changed from the recommendation: business days (Monday–Friday), not calendar hours.
 - G-02 and G-03 keep the supplied account list without additions. Appendix A stays as supplied.
+
+## Owner-approved change records
+
+### G-13 revision — 2026-12-17
+
+- **Decision owner:** coll-ins (owner).
+- **Approval evidence:** Written owner decisions in the Codex project conversation on 2026-12-17 (Africa/Nairobi): “Yes, record excess as refund due”; “Notify owner and assigned staff; owner records refund paid”; “Yes, use 2100 until refund”; “Owner selects an assigned staff member”; “the owner will contact the customer for repayment”; “No, owner contacts them manually; send internal alerts only.” Record entered at 03:30 Africa/Nairobi; the conversation metadata does not expose the exact time each answer arrived.
+- **Previous rule:** Reject payment above invoice balance; no unallocated-funds workflow.
+- **New rule:** Require an invoice reference; apply only up to selected invoice balances; hold the excess as a refund due, not customer credit; post it to 2100 until refunded; notify the owner when recorded and the owner-selected staff member when assigned; owner contacts the customer and records actual payouts, in full or in parts at the owner's discretion. Any unpaid remainder stays due. Do not automatically email the customer or apply the excess to another invoice. Credit-note handling remains unchanged.
+- **Reason:** The owner wants the company to receive and return overpayments after they are recorded, with responsible people and the customer notified.
+- **Affected steps:** 22 (manual payment/refund), 40 (notifications), 44 (regression evidence), plus release reporting and handover where applicable.
+- **Required tests:** Payment over invoice balance; no invoice reference; split cash/receivable/customer-deposit journal; pending refund display; owner/staff recipient rules; owner-only assignment and payout; payment method/reference validation; duplicate-payout prevention; reports exclude pending refunds from paid refunds; legacy records unchanged.
+- **Backfill plan:** Prospective behavior only. Do not rewrite historic payments or journals automatically. Before production activation, reconcile existing overpayments and credits from the production records with the owner/accountant and document any corrections separately.
+- **Implementation status:** Approved; implementation and second-pass review pending.

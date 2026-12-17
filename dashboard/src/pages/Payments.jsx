@@ -5,6 +5,7 @@ import { get, post } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { kes } from '../lib/money'
 import { textError } from '../lib/validate'
+import PaymentRefundQueue from '../components/PaymentRefundQueue'
 
 export default function Payments() {
   const { me } = useAuth()
@@ -35,6 +36,7 @@ export default function Payments() {
   return (
     <>
       <PageHeader title="Payments">Money received. To record a payment, open the customer or the invoice.</PageHeader>
+      <PaymentRefundQueue />
       <div className="mb-5 grid max-w-lg grid-cols-2 gap-4">
         <Field label="From">{(p) => <Input {...p} type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} />}</Field>
         <Field label="To">{(p) => <Input {...p} type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} />}</Field>
@@ -53,7 +55,8 @@ export default function Payments() {
                   <div className="text-sm text-muted">
                     {dateText(p.received_on)}, {p.method_label}{p.reference ? ` ${p.reference}` : ''}
                     {p.allocations.length ? `. Paid ${p.allocations.map((a) => a.number).join(', ')}` : ''}
-                    {p.unallocated > 0 ? `. ${kes(p.unallocated)} kept as credit` : ''}
+                    {p.refund_due > 0 ? `. ${kes(p.refund_due)} refund due` : ''}
+                    {p.unallocated > 0 ? `. ${kes(p.unallocated)} legacy balance to review` : ''}
                     {p.refunded > 0 ? `. ${kes(p.refunded)} refunded` : ''}
                     {p.void ? '. Void' : ''}
                   </div>
@@ -65,7 +68,7 @@ export default function Payments() {
                       ? <Link to={`/documents/${p.receipt.id}`} className="min-h-11 content-center px-2 font-bold text-blue underline">{p.receipt.number}</Link>
                       : p.refunded < p.amount ? <Button variant="secondary" loading={busy} onClick={() => act(() => post(`/payments/${p.id}/receipt/`))}>Make receipt</Button> : null
                   ) : null}
-                  {!p.void && me.can_void && p.method !== 'credit_note' && !p.refunded ? (
+                  {!p.void && me.can_void && p.method !== 'credit_note' && !p.refunded && !p.refund_due ? (
                     <Button variant="quiet" onClick={() => { setVoiding(p); setReason('') }}>Void</Button>
                   ) : null}
                 </div>

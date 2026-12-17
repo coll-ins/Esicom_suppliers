@@ -26,7 +26,7 @@ export default function Sell({ mode }) {
   const [custom, setCustom] = useState(blankCustom)
   const [customErr, setCustomErr] = useState({})
   const [payMode, setPayMode] = useState('now')
-  const [pay, setPay] = useState({ method: 'mpesa', amount: '', reference: '', overpay: 'refund', receipt: false })
+  const [pay, setPay] = useState({ method: 'mpesa', amount: '', reference: '', receipt: false })
   const [dueOn, setDueOn] = useState('')
   const [validUntil, setValidUntil] = useState('')
   const [step, setStep] = useState('edit')
@@ -136,7 +136,7 @@ export default function Sell({ mode }) {
       } else {
         const body = { ...customerBody(), items, with_vat: withVat, due_on: effectivePay === 'credit' && dueOn ? dueOn : undefined }
         if (effectivePay === 'now') {
-          body.paid_now = { amount: amount.value, method: pay.method, reference: pay.reference.trim(), overpay: pay.overpay }
+          body.paid_now = { amount: amount.value, method: pay.method, reference: pay.reference.trim() }
           body.receipt = pay.receipt
         }
         setResult(await post('/sales/', body, { 'Idempotency-Key': saveKey }))
@@ -152,7 +152,7 @@ export default function Sell({ mode }) {
   }
 
   const reset = () => {
-    setCustomer(null); setLines([]); setPay({ method: 'mpesa', amount: '', reference: '', overpay: 'refund', receipt: false })
+    setCustomer(null); setLines([]); setPay({ method: 'mpesa', amount: '', reference: '', receipt: false })
     setPayMode('now'); setDueOn(''); setValidUntil(''); setResult(null); setErrors({}); setStep('edit'); setError(null); setSaveKey(newKey())
   }
 
@@ -176,7 +176,7 @@ export default function Sell({ mode }) {
                 <span className="text-muted">{doc.customer.name}</span>
               </div>
               <Band label={quotation ? 'Total (KES)' : doc.balance > 0 ? 'Total due' : 'Paid in full'} amount={doc.total} />
-              {result.overpaid > 0 ? <Notice tone="info">Extra paid: {kes(result.overpaid)}. {pay.overpay === 'refund' ? 'Give it back to the customer now.' : 'Kept as credit for their next invoice.'}</Notice> : null}
+              {result.overpaid > 0 ? <Notice tone="warn">Extra paid: {kes(result.overpaid)} is recorded as refund due, not as credit for another invoice. The owner will contact the customer and assign staff to follow up.</Notice> : null}
               <Share doc={doc} />
             </Card>
           ) : null}
@@ -281,8 +281,7 @@ export default function Sell({ mode }) {
                   </div>
                   {overpaid > 0 ? (
                     <div className="grid gap-2">
-                      <span className="font-bold">They paid {kes(overpaid)} more than the total.</span>
-                      <Choice label="Extra money" value={pay.overpay} onChange={(v) => setPay({ ...pay, overpay: v })} options={[{ value: 'refund', label: 'Refund it now' }, { value: 'credit', label: 'Keep as credit' }]} />
+                      <Notice tone="warn">They paid {kes(overpaid)} more than the total. The excess will be recorded as refund due, not as credit for another invoice.</Notice>
                     </div>
                   ) : null}
                   <Check label="Customer wants a receipt" checked={pay.receipt} onChange={(v) => setPay({ ...pay, receipt: v })} />

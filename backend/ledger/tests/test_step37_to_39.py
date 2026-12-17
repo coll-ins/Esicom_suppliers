@@ -101,7 +101,7 @@ def test_kra_exports_reconcile_and_open_as_csv_and_xlsx(owner, customer):
 
 def test_dashboard_reconciles_to_ledger(owner, customer, paper):
     invoice = services.record_sale(owner, customer, [item(paper, 1)]).invoice
-    services.record_payment(owner, customer, amount=invoice.total, method="cash")
+    services.record_payment(owner, customer, amount=invoice.total, method="cash", invoice_ids=[invoice.pk])
     data = reports.owner_dashboard()
     assert data["today_sales"] == invoice.total
     assert data["today_payments"]["total"] == invoice.total

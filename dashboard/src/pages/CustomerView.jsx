@@ -191,8 +191,8 @@ export default function CustomerView() {
 
         <aside className="grid gap-4 lg:sticky lg:top-6">
           <Card className="grid gap-3">
-            <TotalsRows rows={[['Unpaid invoices', b.owed], b.unbilled > 0 && ['On tab, not invoiced', b.unbilled], b.credit > 0 && ['Credit in their favour', b.credit]]} />
-            <Band label={b.balance >= 0 ? 'Balance owed' : 'In their favour'} amount={Math.abs(b.balance)} sub={c.credit_limit !== null ? `Credit limit ${kes(c.credit_limit)}` : 'No credit limit'} />
+            <TotalsRows rows={[['Unpaid invoices', b.owed], b.unbilled > 0 && ['On tab, not invoiced', b.unbilled], b.credit > 0 && ['Credit in their favour', b.credit], b.refund_due > 0 && ['Refund due to customer', b.refund_due]]} />
+            <Band label={b.balance >= 0 ? 'Balance owed' : 'In their favour'} amount={Math.abs(b.balance)} sub={b.refund_due > 0 ? `${kes(b.refund_due)} is pending refund; it cannot pay another invoice.` : c.credit_limit !== null ? `Credit limit ${kes(c.credit_limit)}` : 'No credit limit'} />
             <Button onClick={() => setDialog('pay')}>Record payment</Button>
             <Button variant="secondary" onClick={() => setDialog('statement')}>Statement</Button>
             {owner && b.credit > 0 ? <Button variant="secondary" onClick={() => { setRefund({ amount: String(b.credit), note: '' }); setDialog('refund') }}>Refund credit</Button> : null}

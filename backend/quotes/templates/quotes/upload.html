@@ -133,7 +133,7 @@ fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
           <label class="choice" data-to="docx"><input type="radio" name="conversion" value="docx"><span>Turn the PDF into Word (.docx)</span></label>
           <label class="choice" data-to="pdf"><input type="radio" name="conversion" value="pdf"><span>Turn the Word file into PDF</span></label>
         </div>
-        <span class="hint">Converted files can look slightly different from the original. Scanned PDFs become pictures in Word, not editable text.</span>
+        <span class="hint">Conversion is available up to {{ max_conversion_mb }} MB. Larger files can be sent unchanged. Converted files can look different; scanned PDFs become pictures in Word, not editable text.</span>
       </fieldset>
 
       <div class="field">
@@ -166,8 +166,8 @@ fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
     </form>
 
     <div class="done" data-done tabindex="-1">
-      <div class="band"><div><small>File sent. Your reference</small><strong data-ref></strong></div></div>
-      <p class="lead" style="margin:0">Keep this reference. If anything is unclear we will call you, or ask at the counter.</p>
+      <div class="band"><div><small data-result-title>Upload received. Your reference</small><strong data-ref></strong></div></div>
+      <p class="lead" style="margin:0" data-result-copy>Keep this reference. If anything is unclear we will call you, or ask at the counter.</p>
       <button class="btn ghost" type="button" data-again>Send another file</button>
     </div>
   </main>
@@ -175,6 +175,7 @@ fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
 <script>
 (() => {
   const MAX = {{ max_mb }} * 1024 * 1024;
+  const MAX_CONVERSION = {{ max_conversion_mb }} * 1024 * 1024;
   const OK_EXT = ['pdf', 'docx', 'jpg', 'jpeg', 'png', 'webp'];
   const form = document.querySelector('[data-upload-form]');
   const input = form.querySelector('[name=file]');
@@ -207,7 +208,7 @@ fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
     form.querySelector('[data-to=docx]').hidden = e !== 'pdf';
     form.querySelector('[data-to=pdf]').hidden = e !== 'docx';
     form.querySelector('[name=conversion][value=""]').checked = true;
-    convert.hidden = !(e === 'pdf' || e === 'docx');
+    convert.hidden = file.size > MAX_CONVERSION || !(e === 'pdf' || e === 'docx');
     return setErr('file', '');
   };
   const checkPhone = () => {
@@ -237,6 +238,12 @@ fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
       if (xhr.status === 201) {
         form.hidden = true;
         done.querySelector('[data-ref]').textContent = data.reference || '';
+        done.querySelector('[data-result-title]').textContent = data.notification_sent
+          ? 'Upload received. Esicom’s email service accepted the notice. Reference'
+          : 'Upload received, but email notice could not be confirmed. Reference';
+        done.querySelector('[data-result-copy]').textContent = data.notification_sent
+          ? 'Keep this reference. Upload and provider delivery times vary, especially for large files.'
+          : 'Your file is stored privately, but Esicom may not have been notified. Keep this reference and contact us to confirm.';
         done.classList.add('show');
         done.focus();
       } else {

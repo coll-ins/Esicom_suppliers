@@ -393,6 +393,12 @@ def payment_json(p):
         "reference": p.reference,
         "received_on": p.received_on,
         "refunded": p.refunded,
+        "refund_due": p.refund_due,
+        "refund_assigned_to": (
+            {"id": p.refund_assigned_to_id, "name": p.refund_assigned_to.get_full_name() or p.refund_assigned_to.email}
+            if p.refund_assigned_to_id
+            else None
+        ),
         "unallocated": p.unallocated(),
         "void": p.void,
         "allocations": [
@@ -536,12 +542,10 @@ def parse_payment(data, *, required=True) -> dict | None:
     reference = clean_text(data.get("reference"), "Reference", max_len=60)
     if method == "mpesa" and not reference:
         raise ValueError("Enter the M-Pesa code, for example TKB7XY12AB.")
-    overpay = data.get("overpay") or "refund"
     return {
         "amount": whole_kes(data.get("amount"), "Amount paid", minimum=1),
         "method": method,
         "reference": reference.upper() if method == "mpesa" else reference,
-        "overpay": overpay,
     }
 
 
@@ -1756,11 +1760,9 @@ def payments(request):
             raise ValueError("The date received cannot be in the future.")
         if received_on < services.today() - timedelta(days=60):
             raise ValueError("The date received can be at most 60 days ago.")
-        invoice_ids = data.get("invoice_ids") or None
-        if invoice_ids is not None and (
-            not isinstance(invoice_ids, list) or not all(isinstance(i, int) for i in invoice_ids)
-        ):
-            raise ValueError("Pick the invoices from the list.")
+        invoice_ids = data.get("invoice_ids")
+        if not isinstance(invoice_ids, list) or not invoice_ids or not all(isinstance(i, int) for i in invoice_ids):
+            raise ValueError("Choose at least one invoice for this payment.")
 
         def make():
             payment, extra = services.record_payment(
@@ -1771,14 +1773,15 @@ def payments(request):
                 reference=p["reference"],
                 received_on=received_on,
                 invoice_ids=invoice_ids,
-                overpay=p["overpay"],
             )
             receipt = services.make_receipt(request.user, payment) if flag(data.get("receipt")) else None
             payment.refresh_from_db()
             return {**payment_json(payment), "overpaid": extra, "receipt": document_json(receipt) if receipt else None}
 
         return once(request, make)
-    qs = Payment.objects.select_related("customer").prefetch_related("allocations__invoice", "receipts")
+    qs = Payment.objects.select_related("customer", "refund_assigned_to").prefetch_related(
+        "allocations__invoice", "receipts"
+    )
     qp = request.query_params
     if qp.get("customer"):
         qs = qs.filter(customer_id=qp["customer"])
@@ -1796,6 +1799,68 @@ def payment_receipt(request, pk):
     p = get_object_or_404(Payment, pk=pk)
     receipt = services.make_receipt(request.user, p)
     return Response(document_json(receipt, detail=True), status=201)
+
+
+@ledger_view(["GET"], perm="payment.record")
+def payment_refunds_due(request):
+    qs = Payment.objects.filter(void=False, refund_due__gt=0).select_related(
+        "customer", "refund_assigned_to", "created_by"
+    ).prefetch_related("allocations__invoice")
+    if not is_owner(request.user):
+        qs = qs.filter(refund_assigned_to=request.user)
+    return Response(
+        [
+            {
+                "id": p.pk,
+                "customer": {"id": p.customer_id, "name": p.customer.name, "phone": p.customer.phone},
+                "amount": p.amount,
+                "refund_due": p.refund_due,
+                "received_on": p.received_on,
+                "method_label": p.get_method_display(),
+                "reference": p.reference,
+                "invoices": [{"id": a.invoice_id, "number": a.invoice.number} for a in p.allocations.all()],
+                "assigned_to": (
+                    {
+                        "id": p.refund_assigned_to_id,
+                        "name": p.refund_assigned_to.get_full_name() or p.refund_assigned_to.email,
+                    }
+                    if p.refund_assigned_to_id
+                    else None
+                ),
+            }
+            for p in qs.order_by("received_on", "id")[:200]
+        ]
+    )
+
+
+@ledger_view(["POST"], perm="refund.approve")
+def payment_refund_assign(request, pk):
+    payment = get_object_or_404(Payment, pk=pk)
+    raw_assignee = body(request).get("staff_id")
+    if raw_assignee in (None, ""):
+        assignee_id = None
+    elif isinstance(raw_assignee, int) and not isinstance(raw_assignee, bool):
+        assignee_id = raw_assignee
+    else:
+        raise ValueError("Choose an active staff member.")
+    payment = services.assign_payment_refund(request.user, payment, assignee_id)
+    payment.refresh_from_db()
+    return Response(payment_json(payment))
+
+
+@ledger_view(["POST"], perm="refund.approve")
+def payment_refund(request, pk):
+    payment = get_object_or_404(Payment, pk=pk)
+    data = body(request)
+    amount = None if data.get("amount") in (None, "") else whole_kes(data.get("amount"), "Refund amount", minimum=1)
+    method = clean_text(data.get("method"), "Refund method", min_len=1, max_len=12).lower()
+    reference = clean_text(data.get("reference", ""), "Refund reference", max_len=60)
+    note = clean_text(data.get("note", ""), "Refund note", max_len=200)
+    payment, refund_row = services.record_payment_refund(
+        request.user, payment, amount=amount, method=method, reference=reference, note=note
+    )
+    payment.refresh_from_db()
+    return Response({**payment_json(payment), "refund_id": refund_row.pk})
 
 
 @ledger_view(["POST"], perm="document.void")

@@ -300,7 +300,7 @@ class FileSubmissionAPITests(TestCase):
         self.assertEqual(response.status_code, 200)
         html = response.content.decode()
         self.assertIn('data-upload-form', html)
-        self.assertIn('50 MB', html)
+        self.assertIn('200 MB', html)
         self.assertNotIn('catalogue', html.lower())
 
     def test_upload_is_saved_private_and_emailed_to_esicom(self):
@@ -330,6 +330,7 @@ class FileSubmissionAPITests(TestCase):
         with override_settings(EMAIL_BACKEND='quotes.tests.FailingBackend'):
             response = self.client.post('/api/file-submissions/', {'file': self.png_file()})
         self.assertEqual(response.status_code, 201)
+        self.assertFalse(response.json()['notification_sent'])
         self.assertEqual(FileSubmission.objects.count(), 1)
 
     def test_large_file_is_saved_but_not_attached(self):
@@ -339,11 +340,45 @@ class FileSubmissionAPITests(TestCase):
         self.assertEqual(mail.outbox[0].attachments, [])
         self.assertIn('too large to attach', mail.outbox[0].body)
 
-    def test_too_large_file_rejected_with_reason(self):
-        huge = SimpleUploadedFile('huge.pdf', b'%PDF-' + b'x' * (50 * 1024 * 1024))
-        response = self.client.post('/api/file-submissions/', {'file': huge})
+    def test_upload_limit_is_200_mb(self):
+        from types import SimpleNamespace
+
+        from .views import MAX_UPLOAD_SIZE, _validate_upload
+
+        self.assertEqual(MAX_UPLOAD_SIZE, 200 * 1024 * 1024)
+        upload = SimpleNamespace(
+            name='large.pdf',
+            size=MAX_UPLOAD_SIZE,
+            seek=lambda offset: None,
+            read=lambda size: b'%PDF-',
+        )
+        self.assertEqual(_validate_upload(upload), ('.pdf', None))
+        upload.size += 1
+        extension, error = _validate_upload(upload)
+        self.assertIsNone(extension)
+        self.assertIn('200 MB or smaller', error)
+
+    def test_large_upload_can_be_sent_unchanged_but_not_converted(self):
+        from types import SimpleNamespace
+
+        from .views import MAX_CONVERSION_SIZE, create_file_submission
+
+        upload = SimpleNamespace(
+            name='large.pdf',
+            size=MAX_CONVERSION_SIZE + 1,
+            seek=lambda offset: None,
+            read=lambda size: b'%PDF-',
+        )
+        request = SimpleNamespace(
+            method='POST',
+            POST={'conversion': 'docx'},
+            FILES={'file': upload},
+            META={'REMOTE_ADDR': '198.51.100.77'},
+        )
+        response = create_file_submission(request)
         self.assertEqual(response.status_code, 400)
-        self.assertIn('50 MB or smaller', response.json()['detail'])
+        self.assertIn('sent unchanged', json.loads(response.content)['detail'])
+        self.assertFalse(FileSubmission.objects.exists())
 
     def test_unsupported_type_rejected_with_reason(self):
         response = self.client.post('/api/file-submissions/', {'file': SimpleUploadedFile('virus.exe', b'MZ')})

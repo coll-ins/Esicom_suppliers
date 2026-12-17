@@ -65,7 +65,7 @@ The API is `POST /api/quote/`; health check is `GET /api/health/`. Submitted req
 
 ### Customer file uploads (`/upload/`)
 
-The public upload page does one thing: a customer picks a file (PDF, Word `.docx`, JPG, PNG or WebP, up to 50 MB), optionally converts PDF to Word or Word to PDF, adds an optional name, Kenyan phone and note, and sends it. Every file is saved privately and emailed to `esicomsuppliers@gmail.com`. Files up to 15 MB are attached; larger ones are listed in the email with a link to the dashboard. If the email fails, the file is still saved and listed in the dashboard under **File uploads**.
+The public upload page does one thing: a customer picks a file (PDF, Word `.docx`, JPG, PNG or WebP, up to 200 MB), optionally converts files up to 30 MB, adds an optional name, Kenyan phone and note, and sends it. Every file is saved privately and emailed to `esicomsuppliers@gmail.com`. Files up to 15 MB are attached; larger ones are listed in the email with a link to the dashboard. Upload and provider delivery time depend on the customer's connection and the email provider; the app cannot guarantee end-to-end delivery within two seconds. If the email fails, the file is still saved and listed in the dashboard under **File uploads**.
 
 The QR code for this page is shown **only in the staff dashboard** (Upload QR code, with a Print button). There is no public QR page and no public download link; staff download files from the dashboard or Django Admin after logging in. Word to PDF uses mammoth and WeasyPrint: text, headings, lists, tables and pictures come through, but exact Word layout can differ. PDF to Word is best-effort; scanned PDFs become pictures.
 

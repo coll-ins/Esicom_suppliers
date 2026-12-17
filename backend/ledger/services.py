@@ -8,6 +8,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.db.models import F, OuterRef, Subquery, Sum
 from django.db.models.functions import Coalesce
@@ -122,7 +123,7 @@ def payments_with_unallocated():
     return (
         Payment.objects.filter(void=False)
         .annotate(alloc=Coalesce(Subquery(allocated), 0))
-        .annotate(free=F("amount") - F("refunded") - F("alloc"))
+        .annotate(free=F("amount") - F("refunded") - F("refund_due") - F("alloc"))
     )
 
 
@@ -141,14 +142,21 @@ def customer_balance(customer) -> dict:
     credit = (
         payments_with_unallocated().filter(customer=customer, free__gt=0).aggregate(t=Coalesce(Sum("free"), 0))["t"]
     )
+    refund_due = Payment.objects.filter(customer=customer, void=False).aggregate(t=Coalesce(Sum("refund_due"), 0))["t"]
     unbilled = unbilled_total(customer)
-    return {"owed": owed, "unbilled": unbilled, "credit": credit, "balance": owed + unbilled - credit}
+    return {
+        "owed": owed,
+        "unbilled": unbilled,
+        "credit": credit,
+        "refund_due": refund_due,
+        "balance": owed + unbilled - credit - refund_due,
+    }
 
 
 def balances_for(customer_ids) -> dict[int, dict]:
     """customer_balance() for many customers in four queries."""
     ids = list(customer_ids)
-    out = {cid: {"owed": 0, "unbilled": 0, "credit": 0, "balance": 0} for cid in ids}
+    out = {cid: {"owed": 0, "unbilled": 0, "credit": 0, "refund_due": 0, "balance": 0} for cid in ids}
     for row in (
         invoices_with_balance()
         .filter(customer_id__in=ids, void=False, bal__gt=0)
@@ -163,6 +171,12 @@ def balances_for(customer_ids) -> dict[int, dict]:
         .annotate(t=Sum("free"))
     ):
         out[row["customer_id"]]["credit"] = row["t"]
+    for row in (
+        Payment.objects.filter(customer_id__in=ids, void=False, refund_due__gt=0)
+        .values("customer_id")
+        .annotate(t=Sum("refund_due"))
+    ):
+        out[row["customer_id"]]["refund_due"] = row["t"]
     percent = BusinessSettings.load().vat_percent
     lines = defaultdict(list)
     for sl in SaleLine.objects.filter(customer_id__in=ids, invoice__isnull=True, voided=False):
@@ -170,7 +184,7 @@ def balances_for(customer_ids) -> dict[int, dict]:
     for cid, ls in lines.items():
         out[cid]["unbilled"] = money.document_totals(ls, percent).total
     for b in out.values():
-        b["balance"] = b["owed"] + b["unbilled"] - b["credit"]
+        b["balance"] = b["owed"] + b["unbilled"] - b["credit"] - b["refund_due"]
     return out
 
 
@@ -728,9 +742,13 @@ def inspect_return_line(user, line, outcome: str, cause: str, note: str = ""):
 
 
 def _apply_credit(customer, invoice) -> None:
-    """Credit kept from earlier overpayments pays the new invoice first."""
+    """Apply only explicit credit-note balances; payment overages are refund liabilities."""
     balance = invoice.total
-    for p in payments_with_unallocated().filter(customer=customer, free__gt=0).order_by("received_on", "id"):
+    for p in (
+        payments_with_unallocated()
+        .filter(customer=customer, method=Payment.Method.CREDIT_NOTE, free__gt=0)
+        .order_by("received_on", "id")
+    ):
         if balance <= 0:
             break
         use = min(p.free, balance)
@@ -770,7 +788,8 @@ def _issue_invoice(user, customer, sale_lines, *, due_on=None, is_final=False, r
 
 
 def _exposure(customer) -> int:
-    return customer_balance(customer)["balance"]
+    balance = customer_balance(customer)
+    return balance["owed"] + balance["unbilled"] - balance["credit"]
 
 
 def _check_credit_limit(customer, before: int) -> Alert | None:
@@ -923,8 +942,7 @@ def record_sale(
     if payment:
         # Credit kept from earlier may already have paid the invoice; then the money goes to other
         # open invoices or is handled as extra (refund or credit).
-        ids = [invoice.pk] if invoice.balance() > 0 else None
-        pay, over = _record_payment(user, customer, invoice_ids=ids, **payment)
+        pay, over = _record_payment(user, customer, invoice_ids=[invoice.pk], **payment)
     _post_sale_journal(user, invoice, pay, consumed_cost)
     alert = None if payment else _check_credit_limit(customer, before)
     return SaleResult(invoice, None, pay, over, alert)
@@ -1036,7 +1054,6 @@ def place_portal_order(
         paid_now=paid_now,
         created_by=user,
     )
-    from . import blueprint_models as _bm
 
     line_discounts = _allocate_discount(grosses, discount)
     for it, line_discount in zip(items, line_discounts, strict=True):
@@ -1102,8 +1119,6 @@ def create_backorder_needs(user, order) -> list:
 def _post_order_sale(user, order) -> None:
     """Post the sale and COGS journal for a delivered order (idempotent)."""
     import datetime
-
-    from django.db.models import Sum
 
     from . import journal
     from .blueprint_models import BackorderNeed, JournalEntry, LayerConsumption
@@ -1180,8 +1195,8 @@ def _post_order_sale(user, order) -> None:
 @transaction.atomic
 def _reserve_quantity_for_backorder(product, need, qty_to_reserve) -> None:
     """Reserve existing stock for a backorder need."""
+
     from . import blueprint_models as _bm
-    from django.db.models import Sum
 
     bal = _bm.StockBalance.objects.select_for_update().get(product=product)
     layers = list(
@@ -1215,8 +1230,9 @@ def _reserve_quantity_for_backorder(product, need, qty_to_reserve) -> None:
 @transaction.atomic
 def _reserve_received_for_backorders(user, product, layer) -> None:
     """Reserve newly received stock for pending backorder needs."""
-    from . import blueprint_models as _bm
     from django.db.models import Sum
+
+    from . import blueprint_models as _bm
 
     needs = _bm.BackorderNeed.objects.filter(
         order_line__product=product, status=_bm.BackorderNeed.Status.TO_BUY
@@ -2123,22 +2139,28 @@ def _post_payment_journal(user, payment) -> None:
     from . import journal
 
     account = {"cash": "1000", "mpesa": "1010", "bank": "1020"}[payment.method]
+    allocated = payment.allocated()
+    lines = [(account, payment.amount, 0)]
+    if allocated:
+        lines.append(("1100", 0, allocated))
+    if payment.refund_due:
+        lines.append(("2100", 0, payment.refund_due))
     journal.post_journal(
         user,
         source_type="payment",
         source_id=str(payment.pk),
         effective_date=payment.received_on,
         idempotency_key=f"payment:{payment.pk}",
-        lines=[(account, payment.amount, 0), ("1100", 0, payment.amount)],
+        lines=lines,
         reason=f"Payment {payment.pk}",
     )
 
 
 def _record_payment(
-    user, customer, *, amount, method, reference="", received_on=None, invoice_ids=None, overpay="refund"
+    user, customer, *, amount, method, reference="", received_on=None, invoice_ids=None
 ):
-    if overpay not in {"refund", "credit"}:
-        raise LedgerError("Choose Refund or Keep as credit for the extra money.")
+    if not invoice_ids:
+        raise LedgerError("Choose at least one invoice for this payment.")
     if method == Payment.Method.MPESA and reference:
         dup = (
             Payment.objects.filter(method=method, reference__iexact=reference, void=False)
@@ -2156,12 +2178,12 @@ def _record_payment(
         _accounting.ensure_backdated_period_open(received, "record this payment")
     except ValueError as e:
         raise LedgerError(str(e)) from e
-    invoices = open_invoices(customer)
-    if invoice_ids:
-        invoices = invoices.filter(pk__in=invoice_ids)
-        if invoices.count() != len(set(invoice_ids)):
-            raise LedgerError("One of the chosen invoices is already paid, void, or belongs to someone else.")
-    invoices = list(invoices.select_related("customer"))
+    invoices = documents_with_balance().filter(
+        customer=customer, doc_type=DocType.INVOICE, void=False, pk__in=invoice_ids
+    )
+    if invoices.count() != len(set(invoice_ids)):
+        raise LedgerError("One of the chosen invoices is already paid, void, or belongs to someone else.")
+    invoices = sorted(list(invoices.select_related("customer")), key=lambda invoice: (invoice.issued_on, invoice.pk))
     try:
         allocations, extra = money.allocate_payment(
             amount, [(inv.pk, inv.bal, inv.partial_allowed()) for inv in invoices], customer.allow_partial
@@ -2174,41 +2196,153 @@ def _record_payment(
         method=method,
         reference=reference,
         received_on=received,
-        refunded=extra if overpay == "refund" else 0,
-        refund_note="Overpayment refunded" if extra and overpay == "refund" else "",
+        refund_due=extra,
         created_by=user,
     )
     PaymentAllocation.objects.bulk_create(
         [PaymentAllocation(payment=payment, invoice_id=a.invoice_id, amount=a.amount) for a in allocations]
     )
-    if payment.refunded:
-        Refund.objects.create(
-            payment=payment,
-            amount=payment.refunded,
-            on=payment.received_on,
-            note="Overpayment refunded",
-            created_by=user,
-        )
     summary = f"Recorded KES {amount:,} {payment.get_method_display()} from {customer.name}"
     if extra:
-        summary += f"; KES {extra:,} extra {'to refund' if overpay == 'refund' else 'kept as credit'}"
+        summary += f"; KES {extra:,} excess due for refund"
     audit(
         user,
         "payment",
         "payment",
         payment.pk,
         summary,
-        after={"amount": amount, "method": method, "reference": reference, "extra": extra},
+        after={"amount": amount, "method": method, "reference": reference, "extra_refund_due": extra},
     )
     if customer.credit_limit is not None and _exposure(customer) <= customer.credit_limit:
         Alert.objects.filter(customer=customer, kind="credit_limit", resolved=False).update(resolved=True)
     _post_payment_journal(user, payment)
+    if extra:
+        transaction.on_commit(lambda payment_id=payment.pk: _notify_payment_refund_due(payment_id))
     return payment, extra
 
 
 @transaction.atomic
 def record_payment(user, customer, **kwargs):
     return _record_payment(user, _lock_customer(customer), **kwargs)
+
+
+def _notify_payment_refund_due(payment_id: int) -> None:
+    from . import emails
+
+    payment = Payment.objects.select_related("customer", "refund_assigned_to").filter(pk=payment_id).first()
+    if payment and payment.refund_due:
+        emails.send_payment_refund_due(payment)
+
+
+@transaction.atomic
+def assign_payment_refund(user, payment, assignee_id: int | None):
+    from . import permissions
+
+    if not permissions.has_permission(user, "refund.approve"):
+        raise LedgerError("Only the owner can assign a payment refund.")
+    payment = Payment.objects.select_for_update().select_related("customer", "refund_assigned_to").get(pk=payment.pk)
+    if payment.void or payment.refund_due <= 0:
+        raise LedgerError("This payment has no refund due.")
+    assignee = None
+    if assignee_id is not None:
+        assignee = (
+            get_user_model()
+            .objects.filter(pk=assignee_id, is_active=True, ledger_profile__role="staff")
+            .first()
+        )
+        if assignee is None:
+            raise LedgerError("Choose an active staff member for this refund.")
+    before = payment.refund_assigned_to_id
+    if before == getattr(assignee, "pk", None):
+        return payment
+    payment.refund_assigned_to = assignee
+    payment.save(update_fields=["refund_assigned_to"])
+    audit(
+        user,
+        "assign_refund",
+        "payment",
+        payment.pk,
+        f"Assigned refund for payment {payment.pk} to {assignee.email if assignee else 'no staff member'}",
+        before={"refund_assigned_to_id": before},
+        after={"refund_assigned_to_id": getattr(assignee, "pk", None)},
+    )
+    if assignee is not None:
+        transaction.on_commit(lambda p=payment.pk, u=assignee.pk: _notify_payment_refund_assigned(p, u))
+    return payment
+
+
+def _notify_payment_refund_assigned(payment_id: int, assignee_id: int) -> None:
+    from . import emails
+
+    payment = Payment.objects.select_related("customer").filter(pk=payment_id).first()
+    assignee = get_user_model().objects.filter(pk=assignee_id, is_active=True).first()
+    if payment and assignee and payment.refund_due and payment.refund_assigned_to_id == assignee_id:
+        emails.send_payment_refund_assigned(payment, assignee)
+
+
+@transaction.atomic
+def record_payment_refund(
+    user, payment, *, amount: int | None = None, method: str, reference: str = "", note: str = ""
+):
+    from . import journal, permissions
+
+    if not permissions.has_permission(user, "refund.approve"):
+        raise LedgerError("Only the owner can record a refund as paid.")
+    payment = Payment.objects.select_for_update().select_related("customer").get(pk=payment.pk)
+    if payment.void:
+        raise LedgerError("This payment is void.")
+    method = (method or "").strip().lower()
+    account = {"cash": "1000", "mpesa": "1010", "bank": "1020"}.get(method)
+    if account is None:
+        raise LedgerError("Refund method must be cash, mpesa or bank.")
+    reference = (reference or "").strip()[:60]
+    amount = payment.refund_due if amount is None else int(amount)
+    if method in {"mpesa", "bank"} and not reference:
+        raise LedgerError("Enter the M-Pesa or bank refund reference.")
+    if reference:
+        prior = Refund.objects.filter(payment=payment, reference__iexact=reference).first()
+        if prior:
+            if prior.amount == amount and prior.method == method:
+                return payment, prior
+            raise LedgerError("This refund reference was already used with different details.")
+    if payment.refund_due <= 0:
+        raise LedgerError("This payment has no refund due.")
+    if amount <= 0 or amount > payment.refund_due:
+        raise LedgerError(f"Refund amount must be from KES 1 to KES {payment.refund_due:,}.")
+    refunded = Refund.objects.create(
+        payment=payment,
+        amount=amount,
+        on=today(),
+        method=method,
+        reference=reference,
+        note=(note or "Overpayment refund")[:200],
+        created_by=user,
+    )
+    old_due = payment.refund_due
+    payment.refund_due -= amount
+    payment.refunded += amount
+    payment.refund_note = (note or "Overpayment refund")[:200]
+    payment.save(update_fields=["refund_due", "refunded", "refund_note"])
+    journal.post_journal(
+        user,
+        source_type="payment_refund",
+        source_id=str(refunded.pk),
+        effective_date=refunded.on,
+        idempotency_key=f"payment-refund:{refunded.pk}",
+        lines=[("2100", amount, 0), (account, 0, amount)],
+        reason=f"Refund for payment {payment.pk}",
+    )
+    audit(
+        user,
+        "refund",
+        "payment",
+        payment.pk,
+        f"Paid KES {amount:,} refund to {payment.customer.name}",
+        before={"refund_due": old_due},
+        after={"refund_due": payment.refund_due, "refunded": payment.refunded, "method": method},
+        reason=note,
+    )
+    return payment, refunded
 
 
 @transaction.atomic
@@ -2247,6 +2381,8 @@ def void_payment(user, payment, reason: str) -> None:
         raise LedgerError("This payment is already void.")
     if payment.refunded:
         raise LedgerError("Part of this payment was refunded. Record the correction as a credit note instead.")
+    if payment.refund_due:
+        raise LedgerError("This payment has a refund due. Resolve the refund before voiding it.")
     if payment.method == Payment.Method.CREDIT_NOTE:
         raise LedgerError("Void the credit note instead; this money came from it.")
     payment.allocations.all().delete()
@@ -2283,8 +2419,10 @@ def make_receipt(user, payment) -> Document:
         Item(f"Payment for invoice {a.invoice.number}", 1, a.amount, vat_exempt=True)
         for a in payment.allocations.select_related("invoice").order_by("id")
     ]
-    if payment.unallocated() > 0:
-        items.append(Item("Kept as credit for the next invoice", 1, payment.unallocated(), vat_exempt=True))
+    if payment.refund_due > 0:
+        items.append(Item("Overpayment pending refund", 1, payment.refund_due, vat_exempt=True))
+    elif payment.unallocated() > 0:
+        items.append(Item("Credit-note balance", 1, payment.unallocated(), vat_exempt=True))
     if not items:
         raise LedgerError("Nothing to put on a receipt: the whole payment was refunded.")
     receipt = _new_document(

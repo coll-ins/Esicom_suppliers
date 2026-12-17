@@ -142,6 +142,7 @@ def test_locked_month_rejects_backdated_payment_but_allows_viewing_and_current_p
             "amount": invoice.total,
             "method": "cash",
             "received_on": str(locked_day),
+            "invoice_ids": [invoice.pk],
         },
     )
     assert blocked.status_code == 400 and "locked" in blocked.json()["detail"]
@@ -152,7 +153,13 @@ def test_locked_month_rejects_backdated_payment_but_allows_viewing_and_current_p
     allowed = post(
         owner_client,
         "/api/ledger/payments/",
-        {"customer_id": customer.pk, "amount": invoice.total, "method": "cash", "received_on": str(today)},
+        {
+            "customer_id": customer.pk,
+            "amount": invoice.total,
+            "method": "cash",
+            "received_on": str(today),
+            "invoice_ids": [invoice.pk],
+        },
     )
     assert allowed.status_code == 201, allowed.content
     assert Payment.objects.filter(customer=customer, received_on=today).count() == 1
@@ -211,7 +218,7 @@ def test_backdated_payment_service_rejects_a_locked_month(owner, customer, paper
     accounting.lock_month(month, user=owner, reason="Monthly report generated")
     with pytest.raises(services.LedgerError, match="locked"):
         services.record_payment(
-            owner, customer, amount=invoice.total, method="cash", received_on=locked_day
+            owner, customer, amount=invoice.total, method="cash", received_on=locked_day, invoice_ids=[invoice.pk]
         )
     assert not Payment.objects.filter(customer=customer).exists()
 
