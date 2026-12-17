@@ -137,10 +137,12 @@ These are **not claimed as done** because they require real external systems, bu
 5. **Step 49 — Production go-live**: deploy the approved commit, verify settings/roles/opening balances/schedule, monitor first-day logs, emails, payments, stock and journals, and reconcile end of day.
 6. **Step 50 — Handover**: review first reports, verify the first scheduled restore test, remove temporary accounts and sign the handover.
 
-Runbooks and sign-off spaces are ready in:
+Runbooks, the opening balances feature (Settings → Opening balances) and sign-off spaces are ready in:
 - `docs/blueprint/backup-dr-runbook.md`
 - `docs/blueprint/deployment-runbook.md`
 - `docs/blueprint/uat-go-live-handover.md`
+- `docs/handover/README.md` (owner/admin guide, staff quick guide, customer/delivery instructions, operating procedures, opening balances worksheet)
+- `docs/blueprint/release-progress-2026-12-17.md` (live state and owner input still needed)
 
 ## 7. Limits and deferred scope
 
