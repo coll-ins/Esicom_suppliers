@@ -13,7 +13,7 @@ This record covers the live infrastructure work completed on 2026-12-17 and the 
 
 ## Step 46 — Deployment state (live)
 
-- Backend: https://esicom-backend.onrender.com — Render service `esicom-backend` (`srv-dbpuv10ae00c73cphfng`), Docker, auto-deploy from `main`. Latest verified commit: `f6ae419`. Health endpoint returns `{"status": "ok"}`. Admin is at `/admin/`.
+- Backend: https://esicom-backend.onrender.com — Render service `esicom-backend` (`srv-dbpuv10ae00c73cphfng`), Docker, auto-deploy from `main`. Latest verified commit: `9b4223c`. Health endpoint returns `{"status": "ok"}`. Admin is at `/admin/`.
 - Website and dashboard: https://esicomsuppliers-frontend-rgli.vercel.app — Vercel project `esicom_suppliers-frontend-rgli`, root `frontend`, production build includes the dashboard at `/dashboard` and upload page at `/upload`. The live dashboard bundle contains the Opening balances screen.
 - No custom domain is used; the free host URLs are the public addresses.
 - CORS, public site URL, dashboard URL, and allowed hosts match the Vercel URL above.
@@ -22,6 +22,7 @@ This record covers the live infrastructure work completed on 2026-12-17 and the 
 - Latest migration on Neon: `0017_openingbalance` (applied in deploy `f6ae419`).
 - Production data check after deploy `f6ae419`: 1 owner user (`Esther`, active, no temp/UAT users), 23 accounts, 0 journals, 0 opening balances, 0 products, 0 customers, 0 documents, 0 payments, 0 report runs, 0 job runs, 0 stored files. Four old `deploy-check.docx` test uploads marked "Safe to delete" were removed; 4 older file submissions (ids 6-9) remain because they are not clearly test records.
 - Live pre-go-live smoke checks: backend health, website, upload page and dashboard all return 200. `GET /api/ledger/opening-balance/` without login returns 403.
+- Deployment email fix (`9b4223c`): the GitHub Actions **PostgreSQL backend tests** workflow had failed on every push for over 30 runs. Root causes fixed: opening-balance posting locked a nullable outer join (PostgreSQL rejects `FOR UPDATE` there); the direct `record_sale` path lacked a transaction for `select_for_update`; closing a streaming file response inside a `TestCase` closed the PostgreSQL connection for later tests; and the isolated concurrency test file did not seed the chart of accounts. Both **Backend tests** and **PostgreSQL backend tests** now pass, and Render, Vercel and the live health/site endpoints serve `9b4223c`.
 
 ## Pre-go-live cleanup (done)
 
