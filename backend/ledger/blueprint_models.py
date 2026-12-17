@@ -687,6 +687,31 @@ class ReportRun(ProtectedModel):
         ]
 
 
+class OpeningBalance(models.Model):
+    """Step 48 owner worksheet: draft, approval, then one opening journal."""
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        APPROVED = "approved", "Approved"
+        POSTED = "posted", "Posted"
+
+    cut_off_date = models.DateField()
+    figures = models.JSONField(default=dict, encoder=DjangoJSONEncoder)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT)
+    approved_name = models.CharField(max_length=150, blank=True)
+    approved_digest = models.CharField(max_length=64, blank=True)
+    approved_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    approved_at = models.DateTimeField(null=True, blank=True)
+    posted_at = models.DateTimeField(null=True, blank=True)
+    journal_entry = models.ForeignKey(JournalEntry, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    created_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+
 class DarajaTransaction(models.Model):
     """Future scope only. Daraja stays disabled in Release 1 (G-01)."""
 

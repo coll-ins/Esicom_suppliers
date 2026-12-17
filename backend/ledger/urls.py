@@ -121,4 +121,8 @@ urlpatterns = [
     path("kra/sales/", api.kra_sales_export),
     path("kra/vat/", api.kra_vat_export),
     path("kra/purchases/", api.kra_purchases_export),
+    path("opening-balance/", api.opening_balance),
+    path("opening-balance/preview/", api.opening_balance_preview),
+    path("opening-balance/approve/", api.opening_balance_approve),
+    path("opening-balance/post/", api.opening_balance_post),
 ]

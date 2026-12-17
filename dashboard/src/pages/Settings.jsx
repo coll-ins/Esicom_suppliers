@@ -3,6 +3,7 @@ import { Button, Card, Check, Dialog, ErrorBox, Field, Input, Loading, Notice, P
 import { get, post, put } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { emailError, textError, wholeQty } from '../lib/validate'
+import OpeningBalances from './OpeningBalances'
 
 const TEXT = [
   ['kra_pin', 'KRA PIN', 'Printed on every document when filled. Example: P051234567X.', 20],
@@ -180,6 +181,7 @@ export default function Settings() {
       <PageHeader title="Settings" />
       <div className="grid max-w-4xl gap-6">
         <BusinessSettings />
+        <OpeningBalances />
         <Users />
         <MyAccount />
       </div>

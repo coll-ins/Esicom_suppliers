@@ -34,7 +34,7 @@ from rest_framework.response import Response
 
 from quotes.models import FileSubmission, QuoteRequest
 
-from . import accounting, auth, emails, pdf, permissions, reports, services
+from . import accounting, auth, emails, opening_balances, pdf, permissions, reports, services
 from .auth import (
     IsCustomerAccount,
     IsLedgerUser,
@@ -3163,3 +3163,36 @@ def kra_purchases_export(request):
             content, "kra-purchases.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         )
     return _export_response(content, "kra-purchases.csv", "text/csv; charset=utf-8")
+
+
+@ledger_view(["GET", "PUT"], owner_only=True)
+def opening_balance(request):
+    if request.method == "PUT":
+        obj = opening_balances.save_draft(request.user, body(request))
+        return Response(opening_balances.worksheet_json(obj))
+    return Response(opening_balances.worksheet_json())
+
+
+@ledger_view(["POST"], owner_only=True)
+def opening_balance_preview(request):
+    data = body(request)
+    figures = opening_balances.clean_figures(data.get("figures"))
+    preview = opening_balances.build_preview(figures)
+    preview["cut_off_date"] = opening_balances.parse_cut_off(data.get("cut_off_date")).isoformat()
+    return Response({"preview": preview})
+
+
+@ledger_view(["POST"], owner_only=True)
+def opening_balance_approve(request):
+    data = body(request)
+    obj = opening_balances.approve(
+        request.user, data.get("approved_name", ""), data.get("digest")
+    )
+    return Response(opening_balances.worksheet_json(obj))
+
+
+@ledger_view(["POST"], owner_only=True)
+def opening_balance_post(request):
+    data = body(request)
+    obj = opening_balances.post(request.user, data.get("digest"))
+    return Response(opening_balances.worksheet_json(obj))
