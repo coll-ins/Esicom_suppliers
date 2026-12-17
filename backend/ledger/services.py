@@ -849,6 +849,7 @@ def _open_tab(customer) -> Tab:
         return Tab.objects.get(customer=customer, closed_at__isnull=True)
 
 
+@transaction.atomic
 def record_sale(
     user,
     customer,

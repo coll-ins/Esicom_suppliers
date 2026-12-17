@@ -324,7 +324,9 @@ def post(user, digest=None) -> OpeningBalance:
     obj = latest()
     if obj is None:
         raise ValueError("Enter opening balance figures first.")
-    obj = OpeningBalance.objects.select_for_update().select_related("journal_entry").get(pk=obj.pk)
+    # Do not select_related("journal_entry") here: it is nullable, and PostgreSQL rejects
+    # FOR UPDATE on the nullable side of an outer join.
+    obj = OpeningBalance.objects.select_for_update().get(pk=obj.pk)
     if obj.status == OpeningBalance.Status.POSTED:
         raise ValueError("Opening balances are already posted.")
     if obj.status != OpeningBalance.Status.APPROVED:
