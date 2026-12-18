@@ -333,7 +333,12 @@ def create_file_submission(request):
         if temp_dir is not None:
             temp_dir.cleanup()
 
-    _email_submission(submission)
+    import os
+    import threading
+    if os.environ.get('ESICOM_ENV') == 'test':
+        _email_submission(submission)
+    else:
+        threading.Thread(target=_email_submission, args=(submission,), daemon=True).start()
     return JsonResponse({
         'ok': True,
         'reference': f'ES-F{submission.pk}',
