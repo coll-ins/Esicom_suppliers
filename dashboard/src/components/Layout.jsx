@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { roleLabel, visibleItems } from '../lib/permissions'
-import { NAV, TABS } from '../lib/nav'
+import { NAV } from '../lib/nav'
 import { Icon } from './icons'
 import { asset } from './ui'
 
@@ -62,20 +62,13 @@ export default function Layout() {
 
   return (
     <div className="min-h-dvh">
-      {/* Desktop collapsed icon rail */}
-      <aside className="no-print hidden lg:flex fixed inset-y-0 left-0 z-30 w-16 flex-col items-center gap-2 border-r border-white/10 bg-navy py-3 sidebar-scroll">
+      {/* Collapsed icon rail on every screen size */}
+      <aside className="no-print fixed inset-y-0 left-0 z-30 flex w-16 flex-col items-center gap-2 border-r border-white/10 bg-navy py-3 sidebar-scroll">
         <button type="button" onClick={() => setOpen(true)} className="grid size-11 place-items-center rounded-md text-white hover:bg-white/10" aria-label="Open menu">
           <Icon name="menu" className="size-6" />
         </button>
         <RailNav me={me} />
       </aside>
-
-      {/* Phone-only header */}
-      <header className="no-print sticky top-0 z-20 flex items-center gap-3 border-b-2 border-navy bg-white px-4 py-2 lg:hidden">
-        <button type="button" onClick={() => setOpen(true)} className="grid size-11 place-items-center rounded-md hover:bg-pale" aria-label="Open menu">
-          <Icon name="menu" className="size-6" />
-        </button>
-      </header>
 
       {open ? (
         <div className="no-print fixed inset-0 z-40" role="dialog" aria-modal="true" aria-label="Menu">
@@ -93,29 +86,11 @@ export default function Layout() {
         </div>
       ) : null}
 
-      <main id="main" className="min-w-0 lg:ml-16">
-        <div className="mx-auto w-full max-w-[1280px] px-4 pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8 sidebar-scroll">
+      <main id="main" className="min-w-0 ml-16">
+        <div className="mx-auto w-full max-w-[1280px] px-4 pb-12 pt-5 sm:px-6 lg:px-10 lg:pt-8 sidebar-scroll">
           <Outlet />
         </div>
       </main>
-
-      <nav aria-label="Quick" className="no-print fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
-        {visibleItems(TABS, me).map((t) => (
-          <NavLink
-            key={t.to}
-            to={t.to}
-            end={t.end}
-            className={({ isActive }) => `flex min-h-14 flex-col items-center justify-center gap-0.5 border-t-2 text-[11px] font-bold ${isActive ? 'border-[var(--color-gold)] text-navy' : 'border-transparent text-muted'}`}
-          >
-            {({ isActive }) => (
-              <>
-                <span className={`grid h-7 w-12 place-items-center rounded-[var(--radius-control)] ${isActive ? 'bg-paper' : ''}`}><Icon name={t.icon} /></span>
-                {t.label}
-              </>
-            )}
-          </NavLink>
-        ))}
-      </nav>
     </div>
   )
 }
