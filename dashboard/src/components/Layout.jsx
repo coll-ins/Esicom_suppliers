@@ -5,17 +5,34 @@ import { roleLabel, visibleItems } from '../lib/permissions'
 import { NAV, TABS } from '../lib/nav'
 import { Icon } from './icons'
 
-const linkCls = ({ isActive }) =>
+const fullLinkCls = ({ isActive }) =>
   `flex min-h-11 items-center gap-3 rounded-[var(--radius-control)] border-l-2 px-3 text-[15px] font-bold transition-colors duration-150 ${
     isActive ? 'border-[var(--color-gold-bright)] bg-white text-navy' : 'border-transparent text-white/65 hover:bg-white/10 hover:text-white'
+  }`
+
+const railLinkCls = ({ isActive }) =>
+  `grid size-11 place-items-center rounded-[var(--radius-control)] transition-colors duration-150 ${
+    isActive ? 'bg-white text-navy' : 'text-white/70 hover:bg-white/10 hover:text-white'
   }`
 
 function NavList({ me, onNavigate }) {
   return (
     <nav aria-label="Main" className="grid gap-0.5">
       {visibleItems(NAV, me).map((n) => (
-        <NavLink key={n.to} to={n.to} end={n.end} className={linkCls} onClick={onNavigate}>
+        <NavLink key={n.to} to={n.to} end={n.end} className={fullLinkCls} onClick={onNavigate} title={n.label}>
           <Icon name={n.icon} /> {n.label}
+        </NavLink>
+      ))}
+    </nav>
+  )
+}
+
+function RailNav({ me }) {
+  return (
+    <nav aria-label="Main" className="grid gap-1 overflow-y-auto">
+      {visibleItems(NAV, me).map((n) => (
+        <NavLink key={n.to} to={n.to} end={n.end} className={railLinkCls} title={n.label}>
+          <Icon name={n.icon} />
         </NavLink>
       ))}
     </nav>
@@ -44,8 +61,16 @@ export default function Layout() {
 
   return (
     <div className="min-h-dvh">
-      <header className="no-print sticky top-0 z-20 flex items-center gap-3 border-b-2 border-navy bg-white px-4 py-2">
-        <button type="button" onClick={() => setOpen(true)} className="grid size-11 place-items-center rounded-md hover:bg-pale" aria-label="Open menu">
+      {/* Desktop collapsed icon rail */}
+      <aside className="no-print hidden lg:flex fixed inset-y-0 left-0 z-30 w-16 flex-col items-center gap-2 border-r border-white/10 bg-navy py-3">
+        <button type="button" onClick={() => setOpen(true)} className="grid size-11 place-items-center rounded-md text-white hover:bg-white/10" aria-label="Open menu">
+          <Icon name="menu" className="size-6" />
+        </button>
+        <RailNav me={me} />
+      </aside>
+
+      <header className="no-print sticky top-0 z-20 flex items-center gap-3 border-b-2 border-navy bg-white px-4 py-2 lg:ml-16">
+        <button type="button" onClick={() => setOpen(true)} className="grid size-11 place-items-center rounded-md hover:bg-pale lg:hidden" aria-label="Open menu">
           <Icon name="menu" className="size-6" />
         </button>
         <span className="font-display text-[16px] font-bold tracking-[-0.02em]">Esicom Suppliers</span>
@@ -67,7 +92,7 @@ export default function Layout() {
         </div>
       ) : null}
 
-      <main id="main" className="mx-auto w-full max-w-[1280px] px-4 pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8">
+      <main id="main" className="mx-auto w-full max-w-[1280px] px-4 pb-28 pt-5 sm:px-6 lg:ml-16 lg:px-10 lg:pb-12 lg:pt-8">
         <Outlet />
       </main>
 
