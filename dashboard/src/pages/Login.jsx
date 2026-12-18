@@ -35,7 +35,7 @@ export default function Login() {
           <img src={asset('images/logo.png')} alt="" className="size-12" />
           <div>
             <div className="font-display text-[19px] font-bold tracking-[-0.02em]">Esicom Suppliers</div>
-            <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-gold)]">Ledger · sales, invoices and stock</div>
+            <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-gold)]">Suppliers · sales, invoices and stock</div>
           </div>
         </div>
 
