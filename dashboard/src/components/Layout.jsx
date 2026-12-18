@@ -93,8 +93,10 @@ export default function Layout() {
         </div>
       ) : null}
 
-      <main id="main" className="mx-auto w-full max-w-[1280px] px-4 pb-28 pt-5 sm:px-6 lg:ml-16 lg:px-10 lg:pb-12 lg:pt-8 sidebar-scroll">
-        <Outlet />
+      <main id="main" className="min-w-0 lg:ml-16">
+        <div className="mx-auto w-full max-w-[1280px] px-4 pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8 sidebar-scroll">
+          <Outlet />
+        </div>
       </main>
 
       <nav aria-label="Quick" className="no-print fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
