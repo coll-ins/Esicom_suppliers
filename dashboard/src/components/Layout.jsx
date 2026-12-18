@@ -29,7 +29,7 @@ function NavList({ me, onNavigate }) {
 
 function RailNav({ me }) {
   return (
-    <nav aria-label="Main" className="grid gap-1 overflow-y-auto">
+    <nav aria-label="Main" className="grid gap-1 overflow-y-auto sidebar-scroll">
       {visibleItems(NAV, me).map((n) => (
         <NavLink key={n.to} to={n.to} end={n.end} className={railLinkCls} title={n.label}>
           <Icon name={n.icon} />
@@ -62,24 +62,24 @@ export default function Layout() {
   return (
     <div className="min-h-dvh">
       {/* Desktop collapsed icon rail */}
-      <aside className="no-print hidden lg:flex fixed inset-y-0 left-0 z-30 w-16 flex-col items-center gap-2 border-r border-white/10 bg-navy py-3">
+      <aside className="no-print hidden lg:flex fixed inset-y-0 left-0 z-30 w-16 flex-col items-center gap-2 border-r border-white/10 bg-navy py-3 sidebar-scroll">
         <button type="button" onClick={() => setOpen(true)} className="grid size-11 place-items-center rounded-md text-white hover:bg-white/10" aria-label="Open menu">
           <Icon name="menu" className="size-6" />
         </button>
         <RailNav me={me} />
       </aside>
 
-      <header className="no-print sticky top-0 z-20 flex items-center gap-3 border-b-2 border-navy bg-white px-4 py-2 lg:ml-16">
-        <button type="button" onClick={() => setOpen(true)} className="grid size-11 place-items-center rounded-md hover:bg-pale lg:hidden" aria-label="Open menu">
+      {/* Phone-only header */}
+      <header className="no-print sticky top-0 z-20 flex items-center gap-3 border-b-2 border-navy bg-white px-4 py-2 lg:hidden">
+        <button type="button" onClick={() => setOpen(true)} className="grid size-11 place-items-center rounded-md hover:bg-pale" aria-label="Open menu">
           <Icon name="menu" className="size-6" />
         </button>
-        <span className="font-display text-[16px] font-bold tracking-[-0.02em]">Esicom Suppliers</span>
       </header>
 
       {open ? (
         <div className="no-print fixed inset-0 z-40" role="dialog" aria-modal="true" aria-label="Menu">
           <button type="button" className="absolute inset-0 bg-navy/40" aria-label="Close menu" onClick={() => setOpen(false)} />
-          <div className="absolute inset-y-0 left-0 flex w-[min(300px,85vw)] flex-col gap-5 overflow-y-auto bg-navy p-4 text-white">
+          <div className="absolute inset-y-0 left-0 flex w-[min(300px,85vw)] flex-col gap-5 overflow-y-auto bg-navy p-4 text-white sidebar-scroll">
             <div className="flex items-center justify-between">
               <Brand />
               <button type="button" onClick={() => setOpen(false)} className="grid size-11 place-items-center rounded-md hover:bg-white/10" aria-label="Close menu">
@@ -92,7 +92,7 @@ export default function Layout() {
         </div>
       ) : null}
 
-      <main id="main" className="mx-auto w-full max-w-[1280px] px-4 pb-28 pt-5 sm:px-6 lg:ml-16 lg:px-10 lg:pb-12 lg:pt-8">
+      <main id="main" className="mx-auto w-full max-w-[1280px] px-4 pb-28 pt-5 sm:px-6 lg:ml-16 lg:px-10 lg:pb-12 lg:pt-8 sidebar-scroll">
         <Outlet />
       </main>
 
@@ -120,6 +120,10 @@ export default function Layout() {
 function Brand() {
   return (
     <div className="flex items-center gap-3 px-1">
+      <svg viewBox="0 0 32 32" className="size-9 shrink-0" aria-hidden="true">
+        <path d="M16 2 30 16 16 30 2 16z" fill="var(--color-gold-bright)" stroke="var(--color-navy)" strokeWidth="1.5" />
+        <path d="M16 9 23 16 16 23 9 16z" fill="var(--color-navy)" />
+      </svg>
       <div className="leading-tight">
         <div className="font-display text-[17px] font-bold tracking-[-0.02em]">Esicom Suppliers</div>
       </div>

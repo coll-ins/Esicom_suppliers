@@ -30,6 +30,8 @@
 
 @layer base {
   html { -webkit-text-size-adjust: 100%; }
+  html, body { scrollbar-width: none; }
+  html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
   body { @apply bg-paper text-navy font-sans antialiased; font-size: 16px; line-height: 1.5; }
   h1, h2, h3 { @apply font-display font-bold; text-wrap: balance; letter-spacing: -0.02em; }
   ::selection { background: var(--color-gold-bg); color: var(--color-navy); }
