@@ -1,13 +1,18 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
-import { get, post, setLoggedOutHandler } from './api'
+import { ApiError, get, post, setLoggedOutHandler } from './api'
 
 const AuthContext = createContext(null)
 const CACHE_KEY = 'esicom.me'
+const CACHE_TIME_KEY = 'esicom.me.t'
+const MAX_CACHE_AGE = 60 * 60 * 1000 // 1 hour
 
 function readCache() {
   try {
     const raw = localStorage.getItem(CACHE_KEY)
-    return raw ? JSON.parse(raw) : null
+    const t = Number(localStorage.getItem(CACHE_TIME_KEY) || 0)
+    if (!raw) return null
+    if (Date.now() - t > MAX_CACHE_AGE) return null
+    return JSON.parse(raw)
   } catch {
     return null
   }
@@ -15,8 +20,13 @@ function readCache() {
 
 function writeCache(me) {
   try {
-    if (me) localStorage.setItem(CACHE_KEY, JSON.stringify(me))
-    else localStorage.removeItem(CACHE_KEY)
+    if (me) {
+      localStorage.setItem(CACHE_KEY, JSON.stringify(me))
+      localStorage.setItem(CACHE_TIME_KEY, String(Date.now()))
+    } else {
+      localStorage.removeItem(CACHE_KEY)
+      localStorage.removeItem(CACHE_TIME_KEY)
+    }
   } catch {}
 }
 
@@ -26,9 +36,13 @@ export function AuthProvider({ children }) {
   const refresh = useCallback(() => get('/auth/me/').then((data) => {
     setMe(data)
     writeCache(data)
-  }).catch(() => {
-    setMe(null)
-    writeCache(null)
+  }).catch((err) => {
+    // Only log out on real auth failures, not on network/timeout errors.
+    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+      setMe(null)
+      writeCache(null)
+    }
+    // Otherwise keep the cached value; the user can retry manually.
   }), [])
 
   useEffect(() => {
@@ -36,7 +50,6 @@ export function AuthProvider({ children }) {
       setMe(null)
       writeCache(null)
     })
-    // Revalidate in the background even if we had a cached value.
     refresh()
   }, [refresh])
 

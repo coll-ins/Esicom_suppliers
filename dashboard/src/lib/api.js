@@ -24,12 +24,14 @@ export function setLoggedOutHandler(fn) {
   onLoggedOut = fn
 }
 
-export async function api(path, { method = 'GET', body, raw = false, headers = {}, retries = 2 } = {}) {
+// Short timeout + few retries: phones fail fast and show a "Try again" button
+// instead of hanging. Jitter avoids a retry storm when many calls fail at once.
+export async function api(path, { method = 'GET', body, raw = false, headers = {}, retries = 1 } = {}) {
   if (method !== 'GET') await ensureCsrf()
   let lastErr = null
   for (let attempt = 0; attempt <= retries; attempt++) {
     const ctrl = new AbortController()
-    const timer = setTimeout(() => ctrl.abort(), 20000)
+    const timer = setTimeout(() => ctrl.abort(), 8000)
     let res
     try {
       res = await fetch(BASE + path, {
@@ -47,7 +49,10 @@ export async function api(path, { method = 'GET', body, raw = false, headers = {
     } catch (e) {
       clearTimeout(timer)
       lastErr = new ApiError('No connection to the server. Check the internet and try again.', 0)
-      if (attempt < retries) { await new Promise((r) => setTimeout(r, 1000 * (attempt + 1))); continue }
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 1000 * (attempt + 1) + Math.random() * 500))
+        continue
+      }
       throw lastErr
     }
     clearTimeout(timer)
@@ -58,8 +63,14 @@ export async function api(path, { method = 'GET', body, raw = false, headers = {
       if (res.status === 403 && /log in|credentials/i.test(data.detail || '') && !path.startsWith('/auth/login')) {
         onLoggedOut()
       }
+      // Do not retry auth errors; surface them immediately.
+      if (res.status === 401 || res.status === 403) {
+        const message = data.detail || `Request failed (${res.status}).`
+        throw new ApiError(message, res.status)
+      }
+      // Retry only on server errors (cold start wake-up).
       if (res.status >= 500 && attempt < retries) {
-        await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)))
+        await new Promise((r) => setTimeout(r, 1000 * (attempt + 1) + Math.random() * 500))
         continue
       }
       const message =
