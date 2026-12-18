@@ -174,7 +174,7 @@ elif GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET and GMAIL_REFRESH_TOKEN:
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", EMAIL_HOST_USER or "website@localhost")
 ESICOM_ENQUIRY_EMAIL = os.environ.get("ESICOM_ENQUIRY_EMAIL", "esicomsuppliers@gmail.com")
 LEDGER_OWNER_EMAIL = os.environ.get("LEDGER_OWNER_EMAIL", "").strip()
-ESICOM_PUBLIC_SITE_URL = os.environ.get("ESICOM_PUBLIC_SITE_URL", "http://localhost:4173").rstrip("/")
+ESICOM_PUBLIC_SITE_URL = os.environ.get("ESICOM_PUBLIC_SITE_URL", "https://esicomsuppliers-frontend-rgli.vercel.app").rstrip("/")
 ESICOM_DASHBOARD_URL = os.environ.get("ESICOM_DASHBOARD_URL", "http://localhost:5173").rstrip("/")
 ESICOM_EDITOR_PREVIEW_URL = os.environ.get(
     "ESICOM_EDITOR_PREVIEW_URL",

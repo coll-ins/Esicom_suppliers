@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
 import { Loading } from './components/ui'
@@ -29,6 +30,12 @@ import Uploads from './pages/Uploads'
 
 export default function App() {
   const { me } = useAuth()
+  useEffect(() => {
+    const ping = () => { fetch('/ledger-api/health/', { credentials: 'include' }).catch(() => {}) }
+    ping()
+    const id = setInterval(ping, 10 * 60 * 1000)
+    return () => clearInterval(id)
+  }, [])
   if (me === undefined) {
     return <div className="grid min-h-dvh place-items-center"><Loading /></div>
   }
