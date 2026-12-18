@@ -59,13 +59,16 @@ function BusinessSettings() {
       <h2 className="text-[20px]">Business details</h2>
       <p className="m-0 text-muted">Empty fields are never printed. Fill these when you have them; nothing is invented.</p>
       <ErrorBox error={saveError} />
-      <div className="grid gap-4 sm:grid-cols-2">
-        {TEXT.map(([k, label, hint, max]) => (
-          <Field key={k} label={label} optional hint={hint} error={errors[k]}>
-            {(p) => <Input {...p} value={v[k]} maxLength={max} onChange={set(k)} />}
-          </Field>
-        ))}
-      </div>
+      <details className="rounded-[var(--radius-control)] border border-line bg-paper p-3" open={Object.keys(errors).some((k) => TEXT.some(([key]) => key === k))}>
+        <summary className="min-h-11 cursor-pointer content-center text-[15px] font-bold">More options: payment and bank details (all optional)</summary>
+        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          {TEXT.map(([k, label, hint, max]) => (
+            <Field key={k} label={label} optional hint={hint} error={errors[k]}>
+              {(p) => <Input {...p} value={v[k]} maxLength={max} onChange={set(k)} />}
+            </Field>
+          ))}
+        </div>
+      </details>
       <h3 className="mt-2 text-[17px]">Money rules</h3>
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label="VAT %" hint="Kenya standard rate is 16. Changes new documents only." error={errors.vat_percent}>

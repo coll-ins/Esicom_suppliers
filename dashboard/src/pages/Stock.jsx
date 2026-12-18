@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { MoveDialog, ProductFields, QuickSaleDialog, emptyProduct, productBody, productErrors } from '../components/StockForms'
-import { Button, ButtonLink, Choice, Dialog, Empty, ErrorBox, Field, Input, Loading, Notice, PageHeader, Pill, Table, useLoad } from '../components/ui'
+import { Button, ButtonLink, Card, Choice, Dialog, Empty, ErrorBox, Field, Input, Loading, Notice, PageHeader, Pill, Table, useLoad } from '../components/ui'
 import { get, patch, post } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { can } from '../lib/permissions'

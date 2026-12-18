@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { RefundDueTable } from '../components/RefundDue'
-import { Button, Card, Empty, ErrorBox, Field, Input, Loading, Notice, PageHeader, Pill, Select, TextArea, dateText, todayIso, useLoad } from '../components/ui'
+import { Button, Card, Choice, Empty, ErrorBox, Field, Input, Loading, Notice, PageHeader, Pill, Select, TextArea, dateText, todayIso, useLoad } from '../components/ui'
 import { get, post } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { can } from '../lib/permissions'
@@ -40,14 +40,10 @@ function InspectForm({ line, onDone }) {
     <form className="mt-3 grid gap-3 rounded-[var(--radius-control)] border border-line bg-paper p-3" onSubmit={submit}>
       <ErrorBox error={error} />
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Outcome">
-          {(p) => (
-            <Select {...p} value={outcome} onChange={(e) => setOutcome(e.target.value)}>
-              <option value="passed">Passed: back to stock</option>
-              <option value="faulty">Faulty: write off</option>
-            </Select>
-          )}
-        </Field>
+        <div className="grid gap-1.5">
+          <span className="text-[12px] font-bold uppercase tracking-[0.08em]">Outcome</span>
+          <Choice label="Outcome" value={outcome} onChange={setOutcome} options={[{ value: 'passed', label: 'Passed: back to stock' }, { value: 'faulty', label: 'Faulty: write off' }]} />
+        </div>
         <Field label="Cause">
           {(p) => (
             <Select {...p} value={cause} onChange={(e) => setCause(e.target.value)}>

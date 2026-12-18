@@ -118,14 +118,19 @@ export function MoveDialog({ product, kind, onClose, onDone }) {
           )}
         </Field>
       ) : null}
-      <Field label={takeOut ? 'Reason' : 'Note'} optional={!takeOut} hint={takeOut ? 'Filled from the type above. Change it if you want.' : 'Remembered for the next delivery.'} error={errors.reason}>
-        {(p) => <Input {...p} value={f.reason} maxLength={200} onChange={(e) => setF({ ...f, reason: e.target.value })} />}
-      </Field>
-      {!takeOut && owner ? (
-        <Field label={byPack ? `Cost per ${label} (KES)` : 'Cost per item (KES)'} optional hint="What you paid, before VAT. Only the owner sees this." error={errors.unit_cost}>
-          {(p) => <Input {...p} inputMode="numeric" value={f.unit_cost} onChange={(e) => setF({ ...f, unit_cost: e.target.value })} />}
-        </Field>
-      ) : null}
+      <details className="rounded-[var(--radius-control)] border border-line bg-paper p-3">
+        <summary className="min-h-11 cursor-pointer content-center text-[15px] font-bold">More options: note, cost</summary>
+        <div className="mt-3 grid gap-4">
+          <Field label={takeOut ? 'Reason' : 'Note'} optional={!takeOut} hint={takeOut ? 'Filled from the type above. Change it if you want.' : 'Remembered for the next delivery.'} error={errors.reason}>
+            {(p) => <Input {...p} value={f.reason} maxLength={200} onChange={(e) => setF({ ...f, reason: e.target.value })} />}
+          </Field>
+          {!takeOut && owner ? (
+            <Field label={byPack ? `Cost per ${label} (KES)` : 'Cost per item (KES)'} optional hint="What you paid, before VAT. Only the owner sees this." error={errors.unit_cost}>
+              {(p) => <Input {...p} inputMode="numeric" value={f.unit_cost} onChange={(e) => setF({ ...f, unit_cost: e.target.value })} />}
+            </Field>
+          ) : null}
+        </div>
+      </details>
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
         <Button variant={takeOut ? 'danger' : 'primary'} loading={busy} onClick={save}>{takeOut ? 'Take out' : 'Add to stock'}</Button>
@@ -211,14 +216,39 @@ export function ProductFields({ f, setF, errors, isNew }) {
       <Field label="Name" hint="As customers know it. Example: A4 printing paper, 80gsm." error={errors.name}>
         {(p) => <Input {...p} value={f.name} maxLength={160} onChange={set('name')} />}
       </Field>
+      <div className="grid gap-1.5">
+        <span className="text-[15px] font-bold">Sold by <span className="font-normal text-muted">(unit a customer buys)</span></span>
+        <div className="flex flex-wrap gap-2">
+          {['piece', 'ream', 'kg', 'litre', 'metre', 'box', 'pack'].map((u) => (
+            <button key={u} type="button" onClick={() => setF({ ...f, unit: u })} className={`min-h-9 rounded-[var(--radius-control)] border px-3 text-sm font-bold ${f.unit === u ? 'border-navy bg-navy text-white' : 'border-navy/25 bg-white text-navy hover:border-navy hover:bg-paper'}`}>{u}</button>
+          ))}
+        </div>
+      </div>
       <div className="grid grid-cols-2 gap-4">
-        <Field label="Sold by" hint="The unit a customer buys. Example: piece, ream." error={errors.unit}>{(p) => <Input {...p} value={f.unit} maxLength={30} onChange={set('unit')} />}</Field>
         <Field label="Selling price (KES)" hint="Per unit, before VAT. Example: 650." error={errors.price}>{(p) => <Input {...p} inputMode="numeric" value={f.price} onChange={set('price')} />}</Field>
       </div>
-      <div className="grid grid-cols-2 gap-4">
-        <Field label="Reorder level" hint="Goes on the buy list at or below this. Example: 5." error={errors.reorder_level}>{(p) => <Input {...p} inputMode="numeric" value={f.reorder_level} onChange={set('reorder_level')} />}</Field>
-        {isNew ? <Field label="Starting stock" hint="Count on the shelf today, in units. Example: 20." error={errors.opening_qty}>{(p) => <Input {...p} inputMode="numeric" value={f.opening_qty} onChange={set('opening_qty')} />}</Field> : null}
+      <div className="grid gap-2">
+        <button type="button" onClick={() => setF({ ...f, pack_label: f.pack_label ? '' : 'box', pack_size: f.pack_label ? '1' : '6' })} className={`min-h-10 rounded-[var(--radius-control)] border px-3 text-sm font-bold ${f.pack_label ? 'border-navy bg-navy text-white' : 'border-navy/25 bg-white text-navy hover:border-navy hover:bg-paper'}`}>{f.pack_label ? 'Sold as pack: on' : 'Also sell as pack'}</button>
+        {f.pack_label ? (
+          <div className="grid gap-2">
+            <div className="flex flex-wrap gap-2">
+              {[6, 12, 24, 50, 100].map((n) => (
+                <button key={n} type="button" onClick={() => setF({ ...f, pack_size: String(n) })} className={`min-h-9 rounded-[var(--radius-control)] border px-3 text-sm font-bold ${String(f.pack_size) === String(n) ? 'border-navy bg-navy text-white' : 'border-navy/25 bg-white text-navy hover:border-navy hover:bg-paper'}`}>{n}</button>
+              ))}
+              <button type="button" onClick={() => setF({ ...f, pack_size: f.pack_size === 'other' ? '6' : 'other' })} className={`min-h-9 rounded-[var(--radius-control)] border px-3 text-sm font-bold ${f.pack_size === 'other' ? 'border-navy bg-navy text-white' : 'border-navy/25 bg-white text-navy hover:border-navy hover:bg-paper'}`}>Other</button>
+            </div>
+            {f.pack_size === 'other' ? (
+              <Field label="Pack size" hint="How many units per pack. Example: 30.">{(p) => <Input {...p} inputMode="numeric" value={f.pack_size === 'other' ? '' : f.pack_size} onChange={(e) => setF({ ...f, pack_size: e.target.value || 'other' })} />}</Field>
+            ) : null}
+            {f.price && f.pack_size && f.pack_size !== 'other' ? (
+              <div className="rounded-[var(--radius-control)] border border-line bg-paper px-3 py-2 text-sm">
+                Pack price: {Number(f.price) * Number(f.pack_size)} KES (piece price {f.price} x {f.pack_size}).
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </div>
+
       <details
         open={Boolean(errors.pack_size || errors.pack_label || errors.cost_price) || undefined}
         className="rounded-[var(--radius-control)] border border-line bg-paper p-3"
@@ -232,6 +262,10 @@ export function ProductFields({ f, setF, errors, isNew }) {
               <Field label="Pack name" hint="Example: box, carton." error={errors.pack_label}>{(p) => <Input {...p} value={f.pack_label} maxLength={30} onChange={set('pack_label')} />}</Field>
               <Field label={`${f.unit || 'Units'} per pack`} hint="Example: 24." error={errors.pack_size}>{(p) => <Input {...p} inputMode="numeric" value={f.pack_size} onChange={set('pack_size')} />}</Field>
             </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Reorder level" hint="Goes on the buy list at or below this. Example: 5." error={errors.reorder_level}>{(p) => <Input {...p} inputMode="numeric" value={f.reorder_level} onChange={set('reorder_level')} />}</Field>
+            {isNew ? <Field label="Starting stock" hint="Count on the shelf today, in units. Example: 20." error={errors.opening_qty}>{(p) => <Input {...p} inputMode="numeric" value={f.opening_qty} onChange={set('opening_qty')} />}</Field> : null}
           </div>
           {owner ? (
             <Field label="Cost price (KES)" optional hint="What you pay per unit, before VAT. Only you see it. Used for profit." error={errors.cost_price}>

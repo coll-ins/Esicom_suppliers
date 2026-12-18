@@ -3,11 +3,10 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { roleLabel, visibleItems } from '../lib/permissions'
 import { NAV, TABS } from '../lib/nav'
-import { asset } from './ui'
 import { Icon } from './icons'
 
 const linkCls = ({ isActive }) =>
-  `flex min-h-11 items-center gap-3 rounded-[1px] border-l-2 px-3 text-[15px] font-bold transition-colors duration-150 ${
+  `flex min-h-11 items-center gap-3 rounded-[var(--radius-control)] border-l-2 px-3 text-[15px] font-bold transition-colors duration-150 ${
     isActive ? 'border-[var(--color-gold-bright)] bg-white text-navy' : 'border-transparent text-white/65 hover:bg-white/10 hover:text-white'
   }`
 
@@ -45,26 +44,19 @@ export default function Layout() {
 
   return (
           <div className="min-h-dvh lg:grid lg:grid-cols-[250px_minmax(0,1fr)]">
-      <aside className="no-print sticky top-0 hidden h-dvh self-start flex-col gap-6 border-r border-white/10 bg-navy p-4 text-white lg:flex">
-        <Brand />
-        <div className="sidebar-scroll -mx-1 overflow-y-auto px-1"><NavList me={me} /></div>
-        <Who me={me} logout={logout} />
-      </aside>
-
-      <header className="no-print sticky top-0 z-20 flex items-center justify-between gap-3 border-b-2 border-navy bg-white px-4 py-2 lg:hidden">
-        <div className="flex items-center gap-2.5">
-          <img src={asset('images/logo.png')} alt="" className="size-9" />
-          <span className="font-display text-[16px] font-bold tracking-[-0.02em]">Esicom ledger</span>
-        </div>
+      <header className="no-print sticky top-0 z-20 flex items-center justify-between gap-3 border-b-2 border-navy bg-white px-4 py-2">
         <button type="button" onClick={() => setOpen(true)} className="grid size-11 place-items-center rounded-md hover:bg-pale" aria-label="Open menu">
           <Icon name="menu" className="size-6" />
         </button>
+        <div className="flex items-center gap-2.5">
+          <span className="font-display text-[16px] font-bold tracking-[-0.02em]">Esicom Suppliers</span>
+        </div>
       </header>
 
       {open ? (
-        <div className="no-print fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+        <div className="no-print fixed inset-0 z-40" role="dialog" aria-modal="true" aria-label="Menu">
           <button type="button" className="absolute inset-0 bg-navy/40" aria-label="Close menu" onClick={() => setOpen(false)} />
-          <div className="absolute inset-y-0 right-0 flex w-[min(300px,85vw)] flex-col gap-5 overflow-y-auto bg-navy p-4 text-white">
+          <div className="absolute inset-y-0 left-0 flex w-[min(300px,85vw)] flex-col gap-5 overflow-y-auto bg-navy p-4 text-white">
             <div className="flex items-center justify-between">
               <Brand />
               <button type="button" onClick={() => setOpen(false)} className="grid size-11 place-items-center rounded-md hover:bg-white/10" aria-label="Close menu">
@@ -81,7 +73,7 @@ export default function Layout() {
         <Outlet />
       </main>
 
-      <nav aria-label="Quick" className="no-print fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <nav aria-label="Quick" className="no-print fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)]">
         {visibleItems(TABS, me).map((t) => (
           <NavLink
             key={t.to}
@@ -91,7 +83,7 @@ export default function Layout() {
           >
             {({ isActive }) => (
               <>
-                <span className={`grid h-7 w-12 place-items-center rounded-[2px] ${isActive ? 'bg-paper' : ''}`}><Icon name={t.icon} /></span>
+                <span className={`grid h-7 w-12 place-items-center rounded-[var(--radius-control)] ${isActive ? 'bg-paper' : ''}`}><Icon name={t.icon} /></span>
                 {t.label}
               </>
             )}
@@ -105,10 +97,8 @@ export default function Layout() {
 function Brand() {
   return (
     <div className="flex items-center gap-3 px-1">
-      <img src={asset('images/logo.png')} alt="" className="size-10 brightness-0 invert" />
       <div className="leading-tight">
         <div className="font-display text-[17px] font-bold tracking-[-0.02em]">Esicom Suppliers</div>
-        <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-[var(--color-gold-bright)]">Ledger</div>
       </div>
     </div>
   )

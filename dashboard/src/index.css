@@ -23,8 +23,8 @@
   --color-warn-bg: #f6eed9;
   --font-display: "Manrope", system-ui, sans-serif;
   --font-sans: "DM Sans", system-ui, sans-serif;
-  --radius-control: 2px;
-  --radius-card: 4px;
+  --radius-control: 8px;
+  --radius-card: 12px;
   --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
 }
 

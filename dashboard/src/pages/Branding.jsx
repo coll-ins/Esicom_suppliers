@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Card, Check, Dialog, Empty, ErrorBox, Field, Input, Loading, Notice, PageHeader, Pill, Select, TextArea, dateText, useLoad } from '../components/ui'
+import { Button, Card, Check, Choice, Dialog, Empty, ErrorBox, Field, Input, Loading, Notice, PageHeader, Pill, Select, TextArea, dateText, useLoad } from '../components/ui'
 import { get, post } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { can } from '../lib/permissions'
@@ -144,15 +144,11 @@ function CostForm({ job, showCosts, onDone }) {
         </div>
       ) : null}
       <ErrorBox error={error} />
-      <div className="grid gap-3 sm:grid-cols-[160px_140px_minmax(0,1fr)_auto] sm:items-end">
-        <Field label="Cost type">
-          {(p) => (
-            <Select {...p} value={kind} onChange={(e) => setKind(e.target.value)}>
-              <option value="printer_charge">Printer charge</option>
-              <option value="plain_items">Plain items</option>
-            </Select>
-          )}
-        </Field>
+      <div className="grid gap-2">
+        <span className="text-[12px] font-bold uppercase tracking-[0.08em]">Cost type</span>
+        <Choice label="Cost type" value={kind} onChange={setKind} options={[{ value: 'printer_charge', label: 'Printer charge' }, { value: 'plain_items', label: 'Plain items' }]} />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-[140px_minmax(0,1fr)_auto] sm:items-end">
         <Field label="Amount (KES)">
           {(p) => <Input {...p} value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" required />}
         </Field>
@@ -192,14 +188,10 @@ function MeetingForm({ job, onDone }) {
         <Field label="Attendees">
           {(p) => <Input {...p} value={attendees} onChange={(e) => setAttendees(e.target.value)} maxLength={300} required />}
         </Field>
-        <Field label="Visible to customer?">
-          {(p) => (
-            <Select {...p} value={visibility} onChange={(e) => setVisibility(e.target.value)}>
-              <option value="internal">Internal note</option>
-              <option value="customer">Customer can see</option>
-            </Select>
-          )}
-        </Field>
+        <div className="grid gap-1.5">
+          <span className="text-[12px] font-bold uppercase tracking-[0.08em]">Visible to customer?</span>
+          <Choice label="Visible to customer?" value={visibility} onChange={setVisibility} options={[{ value: 'internal', label: 'Internal note' }, { value: 'customer', label: 'Customer can see' }]} />
+        </div>
       </div>
       <Field label="Agreed" optional>
         {(p) => <TextArea {...p} value={agreed} onChange={(e) => setAgreed(e.target.value)} />}
@@ -492,35 +484,31 @@ export default function Branding() {
               {(p) => <Input {...p} value={form.back_description} onChange={set('back_description')} />}
             </Field>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Agreed price (KES)">
-              {(p) => <Input {...p} value={form.agreed_price} onChange={set('agreed_price')} inputMode="numeric" />}
-            </Field>
-            <Field label="Deposit received (KES)" optional>
-              {(p) => <Input {...p} value={form.deposit} onChange={set('deposit')} inputMode="numeric" />}
-            </Field>
-          </div>
-          {canDiscount ? (
-            <Field label="Discount (KES)" optional hint="Owner only.">
-              {(p) => <Input {...p} value={form.discount} onChange={set('discount')} inputMode="numeric" />}
-            </Field>
-          ) : null}
-          <div className="grid gap-4 sm:grid-cols-2 sm:items-end">
-            <Field label="Deposit paid by">
-              {(p) => (
-                <Select {...p} value={form.payment_method} onChange={set('payment_method')}>
-                  <option value="cash">Cash</option>
-                  <option value="mpesa">M-Pesa</option>
-                  <option value="bank">Bank</option>
-                </Select>
-              )}
-            </Field>
-            <Check
-              label="Deposit is required for this job"
-              checked={form.deposit_required}
-              onChange={(v) => setForm({ ...form, deposit_required: v })}
-            />
-          </div>
+          <Field label="Agreed price (KES)">
+            {(p) => <Input {...p} value={form.agreed_price} onChange={set('agreed_price')} inputMode="numeric" />}
+          </Field>
+          <details className="rounded-[var(--radius-control)] border border-line bg-paper p-3">
+            <summary className="min-h-11 cursor-pointer content-center text-[15px] font-bold">More options: deposit, discount and payment method</summary>
+            <div className="mt-3 grid gap-4">
+              <Field label="Deposit received (KES)" optional>
+                {(p) => <Input {...p} value={form.deposit} onChange={set('deposit')} inputMode="numeric" />}
+              </Field>
+              {canDiscount ? (
+                <Field label="Discount (KES)" optional hint="Owner only.">
+                  {(p) => <Input {...p} value={form.discount} onChange={set('discount')} inputMode="numeric" />}
+                </Field>
+              ) : null}
+              <div className="grid gap-1.5">
+                <span className="text-[15px] font-bold">Deposit paid by</span>
+                <Choice label="Deposit paid by" value={form.payment_method} onChange={(v) => setForm({ ...form, payment_method: v })} options={[{ value: 'cash', label: 'Cash' }, { value: 'mpesa', label: 'M-Pesa' }, { value: 'bank', label: 'Bank' }]} />
+              </div>
+              <Check
+                label="Deposit is required for this job"
+                checked={form.deposit_required}
+                onChange={(v) => setForm({ ...form, deposit_required: v })}
+              />
+            </div>
+          </details>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" type="button" onClick={() => setAdding(false)}>Cancel</Button>
             <Button type="submit" loading={busy} disabled={!form.customer || !form.item_description}>Save branding job</Button>

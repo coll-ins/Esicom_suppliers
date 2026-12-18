@@ -158,7 +158,7 @@ export function Choice({ value, onChange, options, label }) {
           aria-checked={value === o.value}
           disabled={o.disabled}
           onClick={() => onChange(o.value)}
-          className={`min-h-11 rounded-[1px] px-3 text-[15px] font-bold disabled:opacity-40 ${ease} ${value === o.value ? 'bg-navy text-white' : 'text-navy hover:bg-white'}`}
+          className={`min-h-11 rounded-[var(--radius-control)] px-3 text-[15px] font-bold disabled:opacity-40 ${ease} ${value === o.value ? 'bg-navy text-white' : 'text-navy hover:bg-white'}`}
         >
           {o.label}
         </button>
@@ -190,11 +190,11 @@ export function Bars({ rows, formatValue = num, labelWidth = 'w-24' }) {
       {rows.map((r) => (
         <li key={r.label} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 text-[15px]">
           <span className={`truncate text-muted ${labelWidth}`} title={r.label}>{r.label}</span>
-          <span className="h-3 rounded-[1px] bg-pale">
+                      <span className="h-3 rounded-[var(--radius-control)] bg-pale">
             <span
               tabIndex={0}
               title={formatValue(r.value)}
-              className="block h-3 origin-left rounded-[1px] transition-transform duration-200 ease-[var(--ease-soft)] hover:opacity-80 focus-visible:opacity-80"
+              className="block h-3 origin-left rounded-[var(--radius-control)] transition-transform duration-200 ease-[var(--ease-soft)] hover:opacity-80 focus-visible:opacity-80"
               style={{ transform: `scaleX(${Math.max(Math.abs(r.value) / max, r.value ? 0.01 : 0)})`, background: r.color || 'var(--color-navy)' }}
             />
           </span>
@@ -236,7 +236,7 @@ const pillText = {
 
 export function Pill({ status }) {
   return (
-    <span className={`inline-flex items-center rounded-[2px] border px-2 py-0.5 text-[11px] font-bold uppercase tracking-[0.06em] whitespace-nowrap ${pills[status] || 'border-blue/35 bg-white text-blue'}`}>
+    <span className={`inline-flex items-center rounded-[var(--radius-control)] border px-2 py-0.5 text-[11px] font-bold uppercase tracking-[0.06em] whitespace-nowrap ${pills[status] || 'border-blue/35 bg-white text-blue'}`}>
       {pillText[status] || status.charAt(0).toUpperCase() + status.slice(1)}
     </span>
   )

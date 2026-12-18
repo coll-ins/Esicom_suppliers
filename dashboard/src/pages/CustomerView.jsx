@@ -254,23 +254,28 @@ export default function CustomerView() {
         <Field label="Name" error={errors.name}>{(p) => <Input {...p} value={form.name || ''} maxLength={160} onChange={(e) => setForm({ ...form, name: e.target.value })} />}</Field>
         <Field label="Phone" optional hint={PHONE_HELP} error={errors.phone}>{(p) => <Input {...p} type="tel" value={form.phone || ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} />}</Field>
         <Field label="Email" optional hint="Example: accounts@company.co.ke" error={errors.email}>{(p) => <Input {...p} type="email" value={form.email || ''} onChange={(e) => setForm({ ...form, email: e.target.value })} />}</Field>
-        <Field label="Address" optional hint="Example: Westlands, Nairobi">{(p) => <Input {...p} value={form.address || ''} maxLength={200} onChange={(e) => setForm({ ...form, address: e.target.value })} />}</Field>
-        <Field label="Customer KRA PIN" optional hint="Example: P051234567X. Printed on their invoices.">{(p) => <Input {...p} value={form.kra_pin || ''} maxLength={20} onChange={(e) => setForm({ ...form, kra_pin: e.target.value.toUpperCase() })} />}</Field>
         <div className="grid gap-1.5">
           <span className="font-bold">Billing</span>
           <Choice label="Billing" value={form.billing} onChange={(v) => setForm({ ...form, billing: v })} options={[{ value: 'per_sale', label: 'Invoice per sale' }, { value: 'tab', label: 'Running tab' }]} />
         </div>
-        {owner ? (
-          <>
-            <Check label="Allow part payments" hint="Off: each invoice must be paid in full." checked={form.allow_partial} onChange={(v) => setForm({ ...form, allow_partial: v })} />
-            <Field label="Credit limit (KES)" optional hint="Leave empty for no limit. You and staff get an alert when they go over." error={errors.credit_limit}>
-              {(p) => <Input {...p} inputMode="numeric" value={form.credit_limit} onChange={(e) => setForm({ ...form, credit_limit: e.target.value })} />}
-            </Field>
-            <Field label="Payment terms (days)" optional hint="Leave empty to use the default from Settings. Example: 30.">
-              {(p) => <Input {...p} inputMode="numeric" value={form.payment_terms_days} onChange={(e) => setForm({ ...form, payment_terms_days: e.target.value })} />}
-            </Field>
-          </>
-        ) : null}
+        <details className="rounded-[var(--radius-control)] border border-line bg-paper p-3" open={Boolean(errors.credit_limit)}>
+          <summary className="min-h-11 cursor-pointer content-center text-[15px] font-bold">More options: address, tax and credit</summary>
+          <div className="mt-3 grid gap-4">
+            <Field label="Address" optional hint="Example: Westlands, Nairobi">{(p) => <Input {...p} value={form.address || ''} maxLength={200} onChange={(e) => setForm({ ...form, address: e.target.value })} />}</Field>
+            <Field label="Customer KRA PIN" optional hint="Example: P051234567X. Printed on their invoices.">{(p) => <Input {...p} value={form.kra_pin || ''} maxLength={20} onChange={(e) => setForm({ ...form, kra_pin: e.target.value.toUpperCase() })} />}</Field>
+            {owner ? (
+              <>
+                <Check label="Allow part payments" hint="Off: each invoice must be paid in full." checked={form.allow_partial} onChange={(v) => setForm({ ...form, allow_partial: v })} />
+                <Field label="Credit limit (KES)" optional hint="Leave empty for no limit. You and staff get an alert when they go over." error={errors.credit_limit}>
+                  {(p) => <Input {...p} inputMode="numeric" value={form.credit_limit} onChange={(e) => setForm({ ...form, credit_limit: e.target.value })} />}
+                </Field>
+                <Field label="Payment terms (days)" optional hint="Leave empty to use the default from Settings. Example: 30.">
+                  {(p) => <Input {...p} inputMode="numeric" value={form.payment_terms_days} onChange={(e) => setForm({ ...form, payment_terms_days: e.target.value })} />}
+                </Field>
+              </>
+            ) : null}
+          </div>
+        </details>
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={() => setDialog(null)}>Cancel</Button>
           <Button loading={busy} onClick={saveEdit}>Save</Button>

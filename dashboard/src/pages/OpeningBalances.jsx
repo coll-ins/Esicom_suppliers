@@ -28,7 +28,7 @@ function OpeningBalanceForm({ data, reload }) {
   const [notice, setNotice] = useState(null)
   const [confirmPost, setConfirmPost] = useState(false)
   const posted = record.status === 'posted'
-  const v = draft || { cut_off_date: record.cut_off_date, figures: record.figures }
+  const v = draft || { cut_off_date: record.cut_off_date || '2027-01-01', figures: record.figures }
   const figures = v.figures
   const shown = preview || savedPreview
   const dirty = Boolean(draft)
