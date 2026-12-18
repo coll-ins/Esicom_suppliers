@@ -43,14 +43,12 @@ export default function Layout() {
   useEffect(() => setOpen(false), [location.pathname])
 
   return (
-          <div className="min-h-dvh lg:grid lg:grid-cols-[250px_minmax(0,1fr)]">
-      <header className="no-print sticky top-0 z-20 flex items-center justify-between gap-3 border-b-2 border-navy bg-white px-4 py-2">
+    <div className="min-h-dvh">
+      <header className="no-print sticky top-0 z-20 flex items-center gap-3 border-b-2 border-navy bg-white px-4 py-2">
         <button type="button" onClick={() => setOpen(true)} className="grid size-11 place-items-center rounded-md hover:bg-pale" aria-label="Open menu">
           <Icon name="menu" className="size-6" />
         </button>
-        <div className="flex items-center gap-2.5">
-          <span className="font-display text-[16px] font-bold tracking-[-0.02em]">Esicom Suppliers</span>
-        </div>
+        <span className="font-display text-[16px] font-bold tracking-[-0.02em]">Esicom Suppliers</span>
       </header>
 
       {open ? (
@@ -73,13 +71,13 @@ export default function Layout() {
         <Outlet />
       </main>
 
-      <nav aria-label="Quick" className="no-print fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)]">
+      <nav aria-label="Quick" className="no-print fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
         {visibleItems(TABS, me).map((t) => (
           <NavLink
             key={t.to}
             to={t.to}
             end={t.end}
-            className={({ isActive }) => `flex min-h-14 flex-col items-center justify-center gap-0.5 border-t-2 text-[12px] font-bold ${isActive ? 'border-[var(--color-gold)] text-navy' : 'border-transparent text-muted'}`}
+            className={({ isActive }) => `flex min-h-14 flex-col items-center justify-center gap-0.5 border-t-2 text-[11px] font-bold ${isActive ? 'border-[var(--color-gold)] text-navy' : 'border-transparent text-muted'}`}
           >
             {({ isActive }) => (
               <>

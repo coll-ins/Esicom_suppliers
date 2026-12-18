@@ -28,4 +28,5 @@ export const TABS = [
   { to: '/sell', label: 'Sell', icon: 'sell', permission: 'sale.record' },
   { to: '/documents', label: 'Documents', icon: 'docs', permission: 'sale.record' },
   { to: '/stock', label: 'Stock', icon: 'stock', permission: 'stock.view' },
+  { to: '/qr', label: 'QR', icon: 'qr', permission: 'sale.record' },
 ]
