@@ -263,10 +263,10 @@ function OpeningBalanceForm({ data, reload }) {
           <div className="overflow-x-auto rounded-[var(--radius-card)] border border-line">
             <table className="w-full border-collapse text-left text-[14px] sm:text-[15px]">
               <thead>
-                <tr className="bg-navy text-white">
-                  <th className="px-2 py-2.5 sm:px-3">Account</th>
-                  <th className="px-2 py-2.5 text-right sm:px-3">Debit (KES)</th>
-                  <th className="px-2 py-2.5 text-right sm:px-3">Credit (KES)</th>
+                <tr className="border-b-2 border-navy bg-white text-navy">
+                  <th className="px-2 py-2.5 text-[11px] font-bold uppercase tracking-[0.08em] sm:px-3">Account</th>
+                  <th className="px-2 py-2.5 text-right text-[11px] font-bold uppercase tracking-[0.08em] sm:px-3">Debit (KES)</th>
+                  <th className="px-2 py-2.5 text-right text-[11px] font-bold uppercase tracking-[0.08em] sm:px-3">Credit (KES)</th>
                 </tr>
               </thead>
               <tbody className="[&_td]:border-b [&_td]:border-line [&_td]:px-2 [&_td]:py-2.5 sm:[&_td]:px-3 [&_tr:last-child_td]:border-b-0">

@@ -44,7 +44,7 @@ export function CustomerPicker({ value, onChange, allowWalkIn = true, errors = {
   if (value?.kind === 'existing') {
     const c = value.customer
     return (
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border border-blue bg-pale px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border border-navy bg-paper px-4 py-3">
         <div>
           <div className="font-bold">{c.name}</div>
           <div className="text-sm text-muted">
@@ -58,7 +58,7 @@ export function CustomerPicker({ value, onChange, allowWalkIn = true, errors = {
   }
   if (value?.kind === 'walkin') {
     return (
-      <div className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-blue bg-pale px-4 py-3">
+      <div className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-navy bg-paper px-4 py-3">
         <div><div className="font-bold">Walk-in customer</div><div className="text-sm text-muted">Pays now. No account kept.</div></div>
         <Button variant="secondary" onClick={() => onChange(null)}>Change</Button>
       </div>
@@ -114,7 +114,11 @@ export function CustomerPicker({ value, onChange, allowWalkIn = true, errors = {
         {!loading && dq && !results.length ? <li className="text-muted">No customer matches “{dq}”.</li> : null}
       </ul>
       <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" onClick={() => onChange({ kind: 'new', fields: { ...emptyNewCustomer, name: q } })}>Add new customer</Button>
+        <Button variant="secondary" onClick={() => {
+          const typed = q.trim()
+          const looksPhone = /^[+\d\s()-]{7,}$/.test(typed)
+          onChange({ kind: 'new', fields: { ...emptyNewCustomer, name: looksPhone ? '' : typed, phone: looksPhone ? typed : '' } })
+        }}>Add new customer</Button>
         {allowWalkIn ? <Button variant="secondary" onClick={() => onChange({ kind: 'walkin' })}>Walk-in, pays now</Button> : null}
       </div>
     </div>

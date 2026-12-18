@@ -38,6 +38,13 @@ Kept: owner account `Esther <esicomsuppliers@gmail.com>`, 23 chart-of-accounts r
 - **UAT checklist updated** in `uat-go-live-handover.md` with live URLs, setup steps, expected results, and the new opening balances flow. The 15 scenarios and acceptance signature still need the owner.
 - **Opening balances worksheet template** added at `docs/handover/opening-balances-worksheet.md`; owner must fill it from the physical count and statements, approve the exact figures and cut-off date, then post.
 
+## Dashboard visual refresh and form automation (done)
+
+- Editorial black-and-white theme across the dashboard: warm off-white page, ink black sidebar/buttons/tables, thin rules, sharp corners, and small blue and gold accents (primary action, active menu, key totals, focus ring). Login photo is monochrome.
+- Shared components updated (`ui.jsx`, `Layout.jsx`, `index.css`), so all existing screens inherit the new look.
+- Form automation: Sell opens with Walk-in customer selected; payment method is remembered across Sell, Payments, Quick Sale and Expenses. Payment form pre-fills the full amount due and follows invoice ticks. Stock take-out fills the reason from the selected type and remembers the delivery note. Expenses use one-tap type buttons that set the category and account; rare fields sit under "More options". Product form hides pack, cost and VAT under "More options". Home has quick-action buttons. Customer phone search pre-fills the phone field when adding a new customer.
+- Checked in browser on a scratch SQLite database: login, Home, Sell and Expenses on desktop; Expenses at 390 px phone width. Dashboard lint, 37 tests and build pass.
+
 ## Step 50 — Handover documents (ready; sign-off pending)
 
 Delivered in `docs/handover/`:

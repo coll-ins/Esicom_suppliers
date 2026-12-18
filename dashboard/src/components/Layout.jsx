@@ -7,8 +7,8 @@ import { asset } from './ui'
 import { Icon } from './icons'
 
 const linkCls = ({ isActive }) =>
-  `flex min-h-11 items-center gap-3 rounded-[var(--radius-control)] px-3 text-[15px] font-bold transition-colors duration-150 ${
-    isActive ? 'bg-white/12 text-white' : 'text-white/75 hover:bg-white/8 hover:text-white'
+  `flex min-h-11 items-center gap-3 rounded-[1px] border-l-2 px-3 text-[15px] font-bold transition-colors duration-150 ${
+    isActive ? 'border-[var(--color-gold-bright)] bg-white text-navy' : 'border-transparent text-white/65 hover:bg-white/10 hover:text-white'
   }`
 
 function NavList({ me, onNavigate }) {
@@ -44,17 +44,17 @@ export default function Layout() {
   useEffect(() => setOpen(false), [location.pathname])
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[256px_minmax(0,1fr)]">
-      <aside className="no-print sticky top-0 hidden h-dvh self-start flex-col gap-6 bg-navy p-4 text-white lg:flex">
+          <div className="min-h-dvh lg:grid lg:grid-cols-[250px_minmax(0,1fr)]">
+      <aside className="no-print sticky top-0 hidden h-dvh self-start flex-col gap-6 border-r border-white/10 bg-navy p-4 text-white lg:flex">
         <Brand />
-        <div className="-mx-1 overflow-y-auto px-1"><NavList me={me} /></div>
+        <div className="sidebar-scroll -mx-1 overflow-y-auto px-1"><NavList me={me} /></div>
         <Who me={me} logout={logout} />
       </aside>
 
-      <header className="no-print sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-line bg-white/95 px-4 py-2 backdrop-blur lg:hidden">
+      <header className="no-print sticky top-0 z-20 flex items-center justify-between gap-3 border-b-2 border-navy bg-white px-4 py-2 lg:hidden">
         <div className="flex items-center gap-2.5">
           <img src={asset('images/logo.png')} alt="" className="size-9" />
-          <span className="font-display text-[16px] font-bold">Esicom ledger</span>
+          <span className="font-display text-[16px] font-bold tracking-[-0.02em]">Esicom ledger</span>
         </div>
         <button type="button" onClick={() => setOpen(true)} className="grid size-11 place-items-center rounded-md hover:bg-pale" aria-label="Open menu">
           <Icon name="menu" className="size-6" />
@@ -87,11 +87,11 @@ export default function Layout() {
             key={t.to}
             to={t.to}
             end={t.end}
-            className={({ isActive }) => `flex min-h-14 flex-col items-center justify-center gap-0.5 text-[12px] font-bold ${isActive ? 'text-navy' : 'text-muted'}`}
+            className={({ isActive }) => `flex min-h-14 flex-col items-center justify-center gap-0.5 border-t-2 text-[12px] font-bold ${isActive ? 'border-[var(--color-gold)] text-navy' : 'border-transparent text-muted'}`}
           >
             {({ isActive }) => (
               <>
-                <span className={`grid h-7 w-12 place-items-center rounded-full ${isActive ? 'bg-pale' : ''}`}><Icon name={t.icon} /></span>
+                <span className={`grid h-7 w-12 place-items-center rounded-[2px] ${isActive ? 'bg-paper' : ''}`}><Icon name={t.icon} /></span>
                 {t.label}
               </>
             )}
@@ -105,10 +105,10 @@ export default function Layout() {
 function Brand() {
   return (
     <div className="flex items-center gap-3 px-1">
-      <img src={asset('images/logo.png')} alt="" className="size-10" />
+      <img src={asset('images/logo.png')} alt="" className="size-10 brightness-0 invert" />
       <div className="leading-tight">
-        <div className="font-display text-[16px] font-bold">Esicom Suppliers</div>
-        <div className="text-[13px] text-white/65">Ledger</div>
+        <div className="font-display text-[17px] font-bold tracking-[-0.02em]">Esicom Suppliers</div>
+        <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-[var(--color-gold-bright)]">Ledger</div>
       </div>
     </div>
   )

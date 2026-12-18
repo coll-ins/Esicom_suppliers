@@ -6,37 +6,43 @@
 @font-face { font-family: "DM Sans"; font-weight: 700; font-display: swap; src: url("/dashboard/fonts/dm-sans-latin-700-normal.woff") format("woff"); }
 
 @theme {
-  --color-navy: #10243d;
-  --color-blue: #183f67;
-  --color-pale: #eaf1f8;
-  --color-paper: #f5f8fc;
-  --color-muted: #65768a;
-  --color-line: #dbe4ed;
-  --color-danger: #b3261e;
-  --color-danger-bg: #fbeceb;
-  --color-ok: #1d6b45;
-  --color-ok-bg: #e7f3ec;
-  --color-warn: #7a5200;
-  --color-warn-bg: #fdf3dc;
+  --color-navy: #0b0b0c;
+  --color-blue: #1f4ed8;
+  --color-gold: #9a7414;
+  --color-gold-bright: #d6b04c;
+  --color-gold-bg: #f6eed9;
+  --color-pale: #ece9e2;
+  --color-paper: #f4f2ed;
+  --color-muted: #6b665d;
+  --color-line: #d5d0c4;
+  --color-danger: #a92a20;
+  --color-danger-bg: #fbeeec;
+  --color-ok: #155f3c;
+  --color-ok-bg: #eaf2ec;
+  --color-warn: #7a5a0e;
+  --color-warn-bg: #f6eed9;
   --font-display: "Manrope", system-ui, sans-serif;
   --font-sans: "DM Sans", system-ui, sans-serif;
-  --radius-control: 8px;
-  --radius-card: 14px;
+  --radius-control: 2px;
+  --radius-card: 4px;
   --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @layer base {
   html { -webkit-text-size-adjust: 100%; }
   body { @apply bg-paper text-navy font-sans antialiased; font-size: 16px; line-height: 1.5; }
-  h1, h2, h3 { @apply font-display font-bold; text-wrap: balance; }
-  ::selection { background: var(--color-pale); }
+  h1, h2, h3 { @apply font-display font-bold; text-wrap: balance; letter-spacing: -0.02em; }
+  ::selection { background: var(--color-gold-bg); color: var(--color-navy); }
   input, textarea, select { caret-color: var(--color-blue); }
   a { text-underline-offset: 3px; }
-  :focus-visible { outline: 3px solid rgb(24 63 103 / 0.4); outline-offset: 2px; }
+  :focus-visible { outline: 2px solid var(--color-blue); outline-offset: 2px; }
   [hidden] { display: none !important; }
 }
 
 @utility tnum { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.sidebar-scroll { scrollbar-width: none; }
+.sidebar-scroll::-webkit-scrollbar { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }

@@ -3,6 +3,7 @@ import { newKey, post } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { saleTotals } from '../lib/money'
 import { can } from '../lib/permissions'
+import { lastChoice, rememberChoice } from '../lib/prefs'
 import { textError, wholeKes, wholeQty } from '../lib/validate'
 import { Band, Button, Check, Choice, Dialog, ErrorBox, Field, Input, Select } from './ui'
 
@@ -15,6 +16,13 @@ const STOCK_EVENT_KINDS = [
   ['missing', 'Missing'],
   ['count_difference', 'Count difference'],
 ]
+const EVENT_REASONS = {
+  business_internal_use: 'Used in the office',
+  personal_internal_use: 'Personal use by staff',
+  damaged: 'Damaged',
+  missing: 'Missing',
+  count_difference: 'Count difference',
+}
 
 // Receive (stock in) and Take out (minus) dialogs. Stock is only ever changed by movements.
 export function MoveDialog({ product, kind, onClose, onDone }) {
@@ -25,7 +33,11 @@ export function MoveDialog({ product, kind, onClose, onDone }) {
   const hasPack = !takeOut && product?.pack_size > 1
   const [byPack, setByPack] = useState(hasPack)
   const [eventKind, setEventKind] = useState('business_internal_use')
-  const [f, setF] = useState({ qty: '', reason: '', unit_cost: '' })
+  const [f, setF] = useState(() => ({
+    qty: '',
+    reason: takeOut ? EVENT_REASONS.business_internal_use : lastChoice('stock.receive.note', 'Stock received'),
+    unit_cost: '',
+  }))
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -59,6 +71,7 @@ export function MoveDialog({ product, kind, onClose, onDone }) {
           unit_cost: f.unit_cost || undefined,
           by_pack: byPack,
         })
+        if (f.reason.trim()) rememberChoice('stock.receive.note', f.reason.trim())
         onDone(p)
       }
     } catch (err) {
@@ -89,15 +102,23 @@ export function MoveDialog({ product, kind, onClose, onDone }) {
       </Field>
       {previewUnits ? <p className="m-0 -mt-2 text-sm text-muted">= {previewUnits} {product.unit}{previewUnits === 1 ? '' : 's'} added to stock.</p> : null}
       {takeOut ? (
-        <Field label="What happened" hint={canPostStockEvent ? 'Owner and admin entries post now and are audited.' : 'Staff entries wait for the owner to approve them.'}>
+        <Field label="What happened" hint={canPostStockEvent ? 'Pick a type. The reason fills in, so you can press Take out.' : 'Pick a type. Staff entries wait for the owner to approve them.'}>
           {(p) => (
-            <Select {...p} value={eventKind} onChange={(e) => setEventKind(e.target.value)}>
+            <Select
+              {...p}
+              value={eventKind}
+              onChange={(e) => {
+                const value = e.target.value
+                setEventKind(value)
+                setF((prev) => ({ ...prev, reason: EVENT_REASONS[value] || prev.reason }))
+              }}
+            >
               {STOCK_EVENT_KINDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </Select>
           )}
         </Field>
       ) : null}
-      <Field label={takeOut ? 'Reason' : 'Note'} optional={!takeOut} hint={takeOut ? 'Example: Damaged, used in the office, counted short.' : 'Example: Delivery from Text Book Centre.'} error={errors.reason}>
+      <Field label={takeOut ? 'Reason' : 'Note'} optional={!takeOut} hint={takeOut ? 'Filled from the type above. Change it if you want.' : 'Remembered for the next delivery.'} error={errors.reason}>
         {(p) => <Input {...p} value={f.reason} maxLength={200} onChange={(e) => setF({ ...f, reason: e.target.value })} />}
       </Field>
       {!takeOut && owner ? (
@@ -119,7 +140,7 @@ export function MoveDialog({ product, kind, onClose, onDone }) {
 export function QuickSaleDialog({ product, onClose, onDone }) {
   const { me } = useAuth()
   const [qty, setQty] = useState('1')
-  const [method, setMethod] = useState('cash')
+  const [method, setMethod] = useState(() => lastChoice('payment.method', 'cash'))
   const [reference, setReference] = useState('')
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
@@ -159,7 +180,12 @@ export function QuickSaleDialog({ product, onClose, onDone }) {
       <Field label="Quantity sold" hint="Whole number. Example: 1." error={errors.qty}>
         {(p) => <Input {...p} inputMode="numeric" autoFocus value={qty} onChange={(e) => setQty(e.target.value)} />}
       </Field>
-      <Choice label="Paid by" value={method} onChange={setMethod} options={[{ value: 'cash', label: 'Cash' }, { value: 'mpesa', label: 'M-Pesa' }, { value: 'bank', label: 'Bank' }]} />
+      <Choice
+        label="Paid by"
+        value={method}
+        onChange={(v) => { setMethod(v); rememberChoice('payment.method', v) }}
+        options={[{ value: 'cash', label: 'Cash' }, { value: 'mpesa', label: 'M-Pesa' }, { value: 'bank', label: 'Bank' }]}
+      />
       {method === 'mpesa' ? (
         <Field label="M-Pesa code" hint="From the message. Example: TKB7XY12AB." error={errors.reference}>
           {(p) => <Input {...p} value={reference} maxLength={60} autoCapitalize="characters" onChange={(e) => setReference(e.target.value)} />}
@@ -193,22 +219,30 @@ export function ProductFields({ f, setF, errors, isNew }) {
         <Field label="Reorder level" hint="Goes on the buy list at or below this. Example: 5." error={errors.reorder_level}>{(p) => <Input {...p} inputMode="numeric" value={f.reorder_level} onChange={set('reorder_level')} />}</Field>
         {isNew ? <Field label="Starting stock" hint="Count on the shelf today, in units. Example: 20." error={errors.opening_qty}>{(p) => <Input {...p} inputMode="numeric" value={f.opening_qty} onChange={set('opening_qty')} />}</Field> : null}
       </div>
-      <div className="grid gap-1.5 rounded-[var(--radius-control)] border border-line bg-paper p-3">
-        <span className="text-[15px] font-bold">Does it arrive in packs? <span className="font-normal text-muted">(optional)</span></span>
-        <span className="text-sm text-muted">Example: biscuits arrive by the box but sell one at a time. Fill this in once; "Receive" then does the counting.</span>
-        <div className="mt-1 grid grid-cols-2 gap-4">
-          <Field label="Pack name" hint="Example: box, carton." error={errors.pack_label}>{(p) => <Input {...p} value={f.pack_label} maxLength={30} onChange={set('pack_label')} />}</Field>
-          <Field label={`${f.unit || 'Units'} per pack`} hint="Example: 24." error={errors.pack_size}>{(p) => <Input {...p} inputMode="numeric" value={f.pack_size} onChange={set('pack_size')} />}</Field>
+      <details
+        open={Boolean(errors.pack_size || errors.pack_label || errors.cost_price) || undefined}
+        className="rounded-[var(--radius-control)] border border-line bg-paper p-3"
+      >
+        <summary className="min-h-11 cursor-pointer content-center text-[15px] font-bold">More options: pack size, cost price, VAT</summary>
+        <div className="mt-3 grid gap-4">
+          <div className="grid gap-1.5">
+            <span className="text-[15px] font-bold">Does it arrive in packs? <span className="font-normal text-muted">(optional)</span></span>
+            <span className="text-sm text-muted">Example: biscuits arrive by the box but sell one at a time. Fill this in once; "Receive" then does the counting.</span>
+            <div className="mt-1 grid grid-cols-2 gap-4">
+              <Field label="Pack name" hint="Example: box, carton." error={errors.pack_label}>{(p) => <Input {...p} value={f.pack_label} maxLength={30} onChange={set('pack_label')} />}</Field>
+              <Field label={`${f.unit || 'Units'} per pack`} hint="Example: 24." error={errors.pack_size}>{(p) => <Input {...p} inputMode="numeric" value={f.pack_size} onChange={set('pack_size')} />}</Field>
+            </div>
+          </div>
+          {owner ? (
+            <Field label="Cost price (KES)" optional hint="What you pay per unit, before VAT. Only you see it. Used for profit." error={errors.cost_price}>
+              {(p) => <Input {...p} inputMode="numeric" value={f.cost_price ?? ''} onChange={set('cost_price')} />}
+            </Field>
+          ) : null}
+          {me.can_set_vat_exempt ? (
+            <Check label="VAT exempt" hint="Tick only for items with no VAT, for example exercise books." checked={f.vat_exempt} onChange={(v) => setF({ ...f, vat_exempt: v })} />
+          ) : <p className="m-0 text-sm text-muted">VAT: {f.vat_exempt ? 'exempt' : 'charged'}. Only the owner can change this.</p>}
         </div>
-      </div>
-      {owner ? (
-        <Field label="Cost price (KES)" optional hint="What you pay per unit, before VAT. Only you see it. Used for profit." error={errors.cost_price}>
-          {(p) => <Input {...p} inputMode="numeric" value={f.cost_price ?? ''} onChange={set('cost_price')} />}
-        </Field>
-      ) : null}
-      {me.can_set_vat_exempt ? (
-        <Check label="VAT exempt" hint="Tick only for items with no VAT, for example exercise books." checked={f.vat_exempt} onChange={(v) => setF({ ...f, vat_exempt: v })} />
-      ) : <p className="m-0 text-sm text-muted">VAT: {f.vat_exempt ? 'exempt' : 'charged'}. Only the owner can change this.</p>}
+      </details>
     </div>
   )
 }

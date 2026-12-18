@@ -6,8 +6,8 @@ const ease = 'transition-[background-color,border-color,color,transform] duratio
 
 export function Button({ variant = 'primary', loading, children, className = '', ...props }) {
   const styles = {
-    primary: 'bg-navy text-white hover:bg-blue',
-    secondary: 'bg-white text-navy border border-line hover:border-blue hover:bg-pale',
+    primary: 'bg-navy text-white border border-navy hover:border-blue hover:bg-blue',
+    secondary: 'bg-white text-navy border border-navy/25 hover:border-navy hover:bg-paper',
     danger: 'bg-white text-danger border border-danger/40 hover:bg-danger-bg',
     quiet: 'text-blue hover:bg-pale',
   }
@@ -26,8 +26,8 @@ export function Button({ variant = 'primary', loading, children, className = '',
 
 export function ButtonLink({ to, href, variant = 'secondary', children, className = '', ...props }) {
   const styles = {
-    primary: 'bg-navy text-white hover:bg-blue',
-    secondary: 'bg-white text-navy border border-line hover:border-blue hover:bg-pale',
+    primary: 'bg-navy text-white border border-navy hover:border-blue hover:bg-blue',
+    secondary: 'bg-white text-navy border border-navy/25 hover:border-navy hover:bg-paper',
   }
   const cls = `inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-control)] px-4 py-2.5 text-[15px] font-bold no-underline ${ease} ${styles[variant]} ${className}`
   if (href) return <a href={href} className={cls} {...props}>{children}</a>
@@ -45,7 +45,7 @@ export function BackLink({ to, label }) {
     <button
       type="button"
       onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(to))}
-      className={`no-print -ml-2 mb-2 inline-flex min-h-11 items-center gap-1.5 rounded-[var(--radius-control)] px-2 text-[15px] font-bold text-blue hover:bg-pale ${ease}`}
+      className={`no-print -ml-2 mb-2 inline-flex min-h-11 items-center gap-1.5 rounded-[var(--radius-control)] px-2 text-[15px] font-bold text-navy hover:bg-pale hover:text-blue ${ease}`}
     >
       <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
       Back to {label}
@@ -55,12 +55,13 @@ export function BackLink({ to, label }) {
 
 export function PageHeader({ title, back, actions, children }) {
   return (
-    <header className="mb-6">
+    <header className="mb-7 border-b border-line pb-5">
       {back}
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-[26px] leading-tight sm:text-[30px]">{title}</h1>
-          {children ? <div className="mt-1 text-muted">{children}</div> : null}
+          <div className="mb-3 h-[3px] w-10 bg-[var(--color-gold)]" aria-hidden="true" />
+          <h1 className="text-[30px] leading-[1.05] tracking-[-0.035em] sm:text-[38px]">{title}</h1>
+          {children ? <div className="mt-2 max-w-[72ch] text-[15px] text-muted sm:text-base">{children}</div> : null}
         </div>
         {actions ? <div className="no-print flex flex-wrap gap-2">{actions}</div> : null}
       </div>
@@ -70,7 +71,7 @@ export function PageHeader({ title, back, actions, children }) {
 
 export function Card({ children, className = '', ...props }) {
   const pad = /(^|\s)p-\d/.test(className) ? '' : 'p-5'
-  return <section className={`rounded-[var(--radius-card)] border border-line bg-white ${pad} ${className}`} {...props}>{children}</section>
+  return <section className={`rounded-[var(--radius-card)] border border-line border-t-2 border-t-navy bg-white ${pad} ${className}`} {...props}>{children}</section>
 }
 
 export function Field({ label, hint, error, optional, children, className = '' }) {
@@ -80,8 +81,8 @@ export function Field({ label, hint, error, optional, children, className = '' }
   const describedBy = [hintId, errId].filter(Boolean).join(' ') || undefined
   return (
     <div className={`grid gap-1.5 ${className}`}>
-      <label htmlFor={id} className="text-[15px] font-bold">
-        {label} {optional ? <span className="font-normal text-muted">(optional)</span> : null}
+      <label htmlFor={id} className="text-[12px] font-bold uppercase tracking-[0.08em]">
+        {label} {optional ? <span className="font-normal normal-case tracking-normal text-muted">(optional)</span> : null}
       </label>
       {children({ id, 'aria-describedby': describedBy, 'aria-invalid': error ? true : undefined })}
       {hint ? <span id={hintId} className="text-sm text-muted">{hint}</span> : null}
@@ -90,7 +91,7 @@ export function Field({ label, hint, error, optional, children, className = '' }
   )
 }
 
-const control = 'w-full min-h-11 rounded-[var(--radius-control)] border border-line bg-white px-3 py-2.5 text-navy placeholder:text-muted/70 aria-[invalid=true]:border-danger focus:border-blue focus:outline-none focus-visible:outline-3 focus-visible:outline-blue/35'
+const control = 'w-full min-h-11 rounded-[var(--radius-control)] border border-line bg-white px-3 py-2.5 text-navy placeholder:text-muted/70 aria-[invalid=true]:border-danger focus:border-blue focus:outline-none focus-visible:outline-2 focus-visible:outline-blue'
 
 export function Input(props) {
   return <input className={`${control} tnum`} {...props} />
@@ -148,7 +149,7 @@ export function Check({ label, hint, checked, onChange, disabled }) {
 // Segmented choice: one tap, big targets.
 export function Choice({ value, onChange, options, label }) {
   return (
-    <div role="radiogroup" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1 rounded-[var(--radius-control)] border border-line bg-pale p-1">
+    <div role="radiogroup" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1 rounded-[var(--radius-control)] border border-navy/20 bg-paper p-1">
       {options.map((o) => (
         <button
           key={o.value}
@@ -157,7 +158,7 @@ export function Choice({ value, onChange, options, label }) {
           aria-checked={value === o.value}
           disabled={o.disabled}
           onClick={() => onChange(o.value)}
-          className={`min-h-11 rounded-md px-3 text-[15px] font-bold disabled:opacity-40 ${ease} ${value === o.value ? 'bg-navy text-white' : 'text-navy hover:bg-white'}`}
+          className={`min-h-11 rounded-[1px] px-3 text-[15px] font-bold disabled:opacity-40 ${ease} ${value === o.value ? 'bg-navy text-white' : 'text-navy hover:bg-white'}`}
         >
           {o.label}
         </button>
@@ -169,12 +170,12 @@ export function Choice({ value, onChange, options, label }) {
 // The invoice's navy total band, reused across the app.
 export function Band({ label, amount, sub, className = '' }) {
   return (
-    <div className={`flex items-center justify-between gap-3 rounded-[var(--radius-control)] bg-navy px-4 py-3.5 text-white ${className}`}>
+    <div className={`flex items-center justify-between gap-3 rounded-[var(--radius-control)] border-l-[3px] border-[var(--color-gold)] bg-navy px-4 py-3.5 text-white ${className}`}>
       <div>
-        <div className="font-display text-[17px] font-bold">{label}</div>
-        {sub ? <div className="text-sm text-white/70">{sub}</div> : null}
+        <div className="text-[12px] font-bold uppercase tracking-[0.1em] text-white/70">{label}</div>
+        {sub ? <div className="mt-0.5 text-sm text-white/55">{sub}</div> : null}
       </div>
-      <div className="font-display text-[22px] font-bold tnum">{typeof amount === 'number' ? kes(amount) : amount}</div>
+      <div className="font-display text-[24px] font-bold tracking-[-0.02em] text-[var(--color-gold-bright)] tnum">{typeof amount === 'number' ? kes(amount) : amount}</div>
     </div>
   )
 }
@@ -189,12 +190,12 @@ export function Bars({ rows, formatValue = num, labelWidth = 'w-24' }) {
       {rows.map((r) => (
         <li key={r.label} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 text-[15px]">
           <span className={`truncate text-muted ${labelWidth}`} title={r.label}>{r.label}</span>
-          <span className="h-3 rounded-full bg-pale">
+          <span className="h-3 rounded-[1px] bg-pale">
             <span
               tabIndex={0}
               title={formatValue(r.value)}
-              className="block h-3 origin-left rounded-full transition-transform duration-200 ease-[var(--ease-soft)] hover:opacity-80 focus-visible:opacity-80"
-              style={{ transform: `scaleX(${Math.max(Math.abs(r.value) / max, r.value ? 0.01 : 0)})`, background: r.color || 'var(--color-blue)' }}
+              className="block h-3 origin-left rounded-[1px] transition-transform duration-200 ease-[var(--ease-soft)] hover:opacity-80 focus-visible:opacity-80"
+              style={{ transform: `scaleX(${Math.max(Math.abs(r.value) / max, r.value ? 0.01 : 0)})`, background: r.color || 'var(--color-navy)' }}
             />
           </span>
           <span className="text-right font-bold tnum">{formatValue(r.value)}</span>
@@ -206,10 +207,10 @@ export function Bars({ rows, formatValue = num, labelWidth = 'w-24' }) {
 
 export function TotalsRows({ rows }) {
   return (
-    <dl className="grid gap-1">
+    <dl className="grid divide-y divide-line border-y border-line">
       {rows.filter(Boolean).map(([label, value]) => (
-        <div key={label} className="flex justify-between gap-3 rounded-md bg-pale px-3 py-2">
-          <dt>{label}</dt>
+        <div key={label} className="flex justify-between gap-3 px-1 py-2.5">
+          <dt className="text-muted">{label}</dt>
           <dd className="font-bold tnum">{kes(value)}</dd>
         </div>
       ))}
@@ -218,14 +219,14 @@ export function TotalsRows({ rows }) {
 }
 
 const pills = {
-  paid: 'bg-ok-bg text-ok', issued: 'bg-pale text-blue', unpaid: 'bg-warn-bg text-warn', overdue: 'bg-danger-bg text-danger',
-  void: 'bg-line text-muted', ok: 'bg-ok-bg text-ok', reorder: 'bg-warn-bg text-warn', out: 'bg-danger-bg text-danger',
-  new: 'bg-pale text-blue', contacted: 'bg-warn-bg text-warn', quoted: 'bg-ok-bg text-ok', closed: 'bg-line text-muted',
-  open: 'bg-pale text-blue', in_inspection: 'bg-warn-bg text-warn', completed: 'bg-ok-bg text-ok', restocked: 'bg-ok-bg text-ok',
-  written_off: 'bg-danger-bg text-danger', cancelled: 'bg-line text-muted', pending: 'bg-warn-bg text-warn',
-  requested: 'bg-pale text-blue', proposal: 'bg-pale text-blue', design_rounds: 'bg-pale text-blue', approved: 'bg-ok-bg text-ok',
-  submitted: 'bg-pale text-blue', revision_requested: 'bg-warn-bg text-warn', in_production: 'bg-warn-bg text-warn', delivered: 'bg-ok-bg text-ok',
-  placed: 'bg-pale text-blue', confirmed: 'bg-pale text-blue', out_for_delivery: 'bg-warn-bg text-warn',
+  paid: 'border-ok/35 bg-white text-ok', issued: 'border-blue/35 bg-white text-blue', unpaid: 'border-gold/40 bg-gold-bg text-warn', overdue: 'border-danger/35 bg-danger-bg text-danger',
+  void: 'border-line bg-paper text-muted', ok: 'border-ok/35 bg-white text-ok', reorder: 'border-gold/40 bg-gold-bg text-warn', out: 'border-danger/35 bg-danger-bg text-danger',
+  new: 'border-blue/35 bg-white text-blue', contacted: 'border-gold/40 bg-gold-bg text-warn', quoted: 'border-ok/35 bg-white text-ok', closed: 'border-line bg-paper text-muted',
+  open: 'border-blue/35 bg-white text-blue', in_inspection: 'border-gold/40 bg-gold-bg text-warn', completed: 'border-ok/35 bg-white text-ok', restocked: 'border-ok/35 bg-white text-ok',
+  written_off: 'border-danger/35 bg-danger-bg text-danger', cancelled: 'border-line bg-paper text-muted', pending: 'border-gold/40 bg-gold-bg text-warn',
+  requested: 'border-blue/35 bg-white text-blue', proposal: 'border-blue/35 bg-white text-blue', design_rounds: 'border-blue/35 bg-white text-blue', approved: 'border-ok/35 bg-white text-ok',
+  submitted: 'border-blue/35 bg-white text-blue', revision_requested: 'border-gold/40 bg-gold-bg text-warn', in_production: 'border-gold/40 bg-gold-bg text-warn', delivered: 'border-ok/35 bg-white text-ok',
+  placed: 'border-blue/35 bg-white text-blue', confirmed: 'border-blue/35 bg-white text-blue', out_for_delivery: 'border-gold/40 bg-gold-bg text-warn',
 }
 const pillText = {
   ok: 'In stock', reorder: 'At reorder level', out: 'Out of stock', in_inspection: 'In inspection',
@@ -235,7 +236,7 @@ const pillText = {
 
 export function Pill({ status }) {
   return (
-    <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[13px] font-bold whitespace-nowrap ${pills[status] || 'bg-pale text-blue'}`}>
+    <span className={`inline-flex items-center rounded-[2px] border px-2 py-0.5 text-[11px] font-bold uppercase tracking-[0.06em] whitespace-nowrap ${pills[status] || 'border-blue/35 bg-white text-blue'}`}>
       {pillText[status] || status.charAt(0).toUpperCase() + status.slice(1)}
     </span>
   )
@@ -243,7 +244,7 @@ export function Pill({ status }) {
 
 export function Empty({ title, children, action }) {
   return (
-    <div className="grid justify-items-start gap-2 rounded-[var(--radius-card)] border border-dashed border-line bg-white p-6">
+    <div className="grid justify-items-start gap-2 rounded-[var(--radius-card)] border border-dashed border-navy/25 bg-white p-6">
       <h3 className="text-[17px]">{title}</h3>
       {children ? <p className="m-0 max-w-[60ch] text-muted">{children}</p> : null}
       {action}
@@ -303,7 +304,7 @@ export function Dialog({ open, title, onClose, children }) {
       ref={ref}
       onClose={onClose}
       onCancel={onClose}
-      className="m-auto w-[min(560px,calc(100vw-32px))] rounded-[var(--radius-card)] border border-line p-0 text-navy backdrop:bg-navy/40"
+      className="m-auto w-[min(560px,calc(100vw-32px))] rounded-[var(--radius-card)] border border-line border-t-2 border-t-navy p-0 text-navy shadow-xl backdrop:bg-navy/50"
     >
       {open ? (
         <div className="grid gap-4 p-5">
@@ -325,13 +326,13 @@ export function Table({ head, children, empty }) {
     <div className="overflow-x-auto rounded-[var(--radius-card)] border border-line bg-white">
       <table className="w-full min-w-[560px] border-collapse text-left text-[15px]">
         <thead>
-          <tr className="bg-navy text-white">
+          <tr className="border-b-2 border-navy bg-white text-navy">
             {head.map((h, i) => (
-              <th key={i} className={`px-3 py-2.5 font-bold first:rounded-tl-[13px] last:rounded-tr-[13px] ${h.right ? 'text-right' : ''}`}>{h.label ?? h}</th>
+              <th key={i} className={`px-3 py-3 text-[11px] font-bold uppercase tracking-[0.09em] ${h.right ? 'text-right' : ''}`}>{h.label ?? h}</th>
             ))}
           </tr>
         </thead>
-        <tbody className="[&_td]:border-b [&_td]:border-line [&_td]:px-3 [&_td]:py-2.5 [&_tr:last-child_td]:border-b-0">{children}</tbody>
+        <tbody className="[&_td]:border-b [&_td]:border-line [&_td]:px-3 [&_td]:py-3 [&_tr:last-child_td]:border-b-0">{children}</tbody>
       </table>
       {empty}
     </div>

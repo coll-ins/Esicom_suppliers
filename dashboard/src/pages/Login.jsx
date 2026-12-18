@@ -29,19 +29,20 @@ export default function Login() {
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[minmax(0,1fr)_520px]">
-      <div className="h-44 bg-cover bg-center sm:h-64 lg:h-auto" style={{ backgroundImage: `url(${asset('images/login.webp')})` }} role="img" aria-label="Esicom office supplies" />
-      <main className="mx-auto grid w-full max-w-[520px] content-center gap-6 px-4 py-8 sm:px-8 lg:px-12">
+      <div className="h-44 bg-cover bg-center grayscale contrast-125 sm:h-64 lg:h-auto" style={{ backgroundImage: `url(${asset('images/login.webp')})` }} role="img" aria-label="Esicom office supplies" />
+      <main className="mx-auto grid w-full max-w-[520px] content-center gap-6 border-l border-line bg-white px-4 py-8 sm:px-8 lg:px-12">
         <div className="flex items-center gap-3">
           <img src={asset('images/logo.png')} alt="" className="size-12" />
           <div>
-            <div className="font-display text-[18px] font-bold">Esicom Suppliers</div>
-            <div className="text-muted">Ledger: sales, invoices and stock</div>
+            <div className="font-display text-[19px] font-bold tracking-[-0.02em]">Esicom Suppliers</div>
+            <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-gold)]">Ledger · sales, invoices and stock</div>
           </div>
         </div>
 
         {mode === 'login' ? (
           <form className="grid gap-4" onSubmit={run(() => login(email.trim(), password))} noValidate>
-            <h1 className="text-[28px]">Log in</h1>
+            <div className="mb-1 h-[3px] w-10 bg-[var(--color-gold)]" aria-hidden="true" />
+            <h1 className="text-[34px] leading-tight tracking-[-0.03em]">Log in</h1>
             <ErrorBox error={error} />
             {notice ? <Notice>{notice}</Notice> : null}
             <Field label="Email" hint="The email the owner registered for you, for example jane@gmail.com.">

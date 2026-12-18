@@ -8,6 +8,7 @@ import {
 import { get, newKey, post } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { kes, saleTotals } from '../lib/money'
+import { lastChoice, rememberChoice } from '../lib/prefs'
 import { stockError, textError, wholeKes, wholeQty } from '../lib/validate'
 
 let nextKey = 1
@@ -21,12 +22,12 @@ export default function Sell({ mode }) {
   const [params] = useSearchParams()
   const leadId = params.get('lead')
   const [products] = useLoad(() => get('/products/'))
-  const [customer, setCustomer] = useState(null)
+  const [customer, setCustomer] = useState(() => (quotation ? null : { kind: 'walkin' }))
   const [lines, setLines] = useState([])
   const [custom, setCustom] = useState(blankCustom)
   const [customErr, setCustomErr] = useState({})
   const [payMode, setPayMode] = useState('now')
-  const [pay, setPay] = useState({ method: 'mpesa', amount: '', reference: '', overpay: 'refund', receipt: false })
+  const [pay, setPay] = useState(() => ({ method: lastChoice('payment.method', 'mpesa'), amount: '', reference: '', overpay: 'refund', receipt: false }))
   const [dueOn, setDueOn] = useState('')
   const [validUntil, setValidUntil] = useState('')
   const [step, setStep] = useState('edit')
@@ -151,8 +152,14 @@ export default function Sell({ mode }) {
     }
   }
 
+  const setMethod = (method) => {
+    setPay({ ...pay, method })
+    rememberChoice('payment.method', method)
+  }
+
   const reset = () => {
-    setCustomer(null); setLines([]); setPay({ method: 'mpesa', amount: '', reference: '', overpay: 'refund', receipt: false })
+    setCustomer(quotation ? null : { kind: 'walkin' }); setLines([])
+    setPay({ method: lastChoice('payment.method', 'mpesa'), amount: '', reference: '', overpay: 'refund', receipt: false })
     setPayMode('now'); setDueOn(''); setValidUntil(''); setResult(null); setErrors({}); setStep('edit'); setError(null); setSaveKey(newKey())
   }
 
@@ -270,7 +277,7 @@ export default function Sell({ mode }) {
               />
               {effectivePay === 'now' ? (
                 <div className="grid gap-4">
-                  <Choice label="Method" value={pay.method} onChange={(v) => setPay({ ...pay, method: v })} options={[{ value: 'mpesa', label: 'M-Pesa' }, { value: 'cash', label: 'Cash' }, { value: 'bank', label: 'Bank' }]} />
+                  <Choice label="Method" value={pay.method} onChange={setMethod} options={[{ value: 'mpesa', label: 'M-Pesa' }, { value: 'cash', label: 'Cash' }, { value: 'bank', label: 'Bank' }]} />
                   <div className="grid gap-4 sm:grid-cols-2">
                     <Field label="Amount received (KES)" hint={`Whole shillings. The total is ${kes(totals.total)}.`} error={errors.amount}>
                       {(p) => <Input {...p} inputMode="numeric" placeholder={String(totals.total)} value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} />}

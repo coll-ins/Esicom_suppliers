@@ -28,6 +28,12 @@ export default function Home() {
   return (
     <>
       <PageHeader title="Today" actions={<ButtonLink to="/sell" variant="primary">Record a sale</ButtonLink>}>{today}</PageHeader>
+      <div className="no-print mb-6 flex flex-wrap gap-2">
+        <ButtonLink to="/payments">Take a payment</ButtonLink>
+        <ButtonLink to="/stock">Add stock</ButtonLink>
+        <ButtonLink to="/expenses">Record an expense</ButtonLink>
+        <ButtonLink to="/quotations/new">New quotation</ButtonLink>
+      </div>
       <ErrorBox error={error} onRetry={reload} />
       {!data && !error ? <Loading /> : null}
       {data ? (
