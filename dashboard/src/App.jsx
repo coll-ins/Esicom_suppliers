@@ -1,32 +1,32 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
 import { Loading } from './components/ui'
 import { useAuth } from './lib/auth'
 import { can } from './lib/permissions'
-import Account from './pages/Account'
-import Audit from './pages/Audit'
-import Branding from './pages/Branding'
-import BuyList from './pages/BuyList'
-import CreditNote from './pages/CreditNote'
-import Dashboard from './pages/Dashboard'
-import CustomerView from './pages/CustomerView'
-import Customers from './pages/Customers'
-import DocumentView from './pages/DocumentView'
-import Documents from './pages/Documents'
-import Expenses from './pages/Expenses'
-import Home from './pages/Home'
-import Leads from './pages/Leads'
 import Login from './pages/Login'
-import Payments from './pages/Payments'
-import ProductView from './pages/ProductView'
-import QrCode from './pages/QrCode'
-import Reports from './pages/Reports'
-import Returns from './pages/Returns'
-import Sell from './pages/Sell'
-import Settings from './pages/Settings'
-import Stock from './pages/Stock'
-import Uploads from './pages/Uploads'
+const Account = lazy(() => import('./pages/Account'))
+const Audit = lazy(() => import('./pages/Audit'))
+const Branding = lazy(() => import('./pages/Branding'))
+const BuyList = lazy(() => import('./pages/BuyList'))
+const CreditNote = lazy(() => import('./pages/CreditNote'))
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const CustomerView = lazy(() => import('./pages/CustomerView'))
+const Customers = lazy(() => import('./pages/Customers'))
+const DocumentView = lazy(() => import('./pages/DocumentView'))
+const Documents = lazy(() => import('./pages/Documents'))
+const Expenses = lazy(() => import('./pages/Expenses'))
+const Home = lazy(() => import('./pages/Home'))
+const Leads = lazy(() => import('./pages/Leads'))
+const Payments = lazy(() => import('./pages/Payments'))
+const ProductView = lazy(() => import('./pages/ProductView'))
+const QrCode = lazy(() => import('./pages/QrCode'))
+const Reports = lazy(() => import('./pages/Reports'))
+const Returns = lazy(() => import('./pages/Returns'))
+const Sell = lazy(() => import('./pages/Sell'))
+const Settings = lazy(() => import('./pages/Settings'))
+const Stock = lazy(() => import('./pages/Stock'))
+const Uploads = lazy(() => import('./pages/Uploads'))
 
 export default function App() {
   const { me } = useAuth()
@@ -42,6 +42,7 @@ export default function App() {
   if (me === null) return <Login />
   const home = can(me, 'report.view') ? <Home /> : <Navigate to="/sell" replace />
   return (
+    <Suspense fallback={<div className="grid min-h-dvh place-items-center"><Loading /></div>}>
     <Routes>
       <Route element={<Layout />}>
         <Route index element={home} />
@@ -70,5 +71,6 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
+    </Suspense>
   )
 }
