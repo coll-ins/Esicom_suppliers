@@ -24,37 +24,52 @@ export function setLoggedOutHandler(fn) {
   onLoggedOut = fn
 }
 
-export async function api(path, { method = 'GET', body, raw = false, headers = {} } = {}) {
+export async function api(path, { method = 'GET', body, raw = false, headers = {}, retries = 2 } = {}) {
   if (method !== 'GET') await ensureCsrf()
-  let res
-  try {
-    res = await fetch(BASE + path, {
-      method,
-      credentials: 'same-origin',
-      headers: {
-        Accept: 'application/json',
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-        ...(method !== 'GET' ? { 'X-CSRFToken': cookie('csrftoken') } : {}),
-        ...headers,
-      },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    })
-  } catch {
-    throw new ApiError('No connection to the server. Check the internet and try again.', 0)
-  }
-  if (raw && res.ok) return res
-  const type = res.headers.get('Content-Type') || ''
-  const data = type.includes('application/json') ? await res.json().catch(() => ({})) : {}
-  if (!res.ok) {
-    if (res.status === 403 && /log in|credentials/i.test(data.detail || '') && !path.startsWith('/auth/login')) {
-      onLoggedOut()
+  let lastErr = null
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const ctrl = new AbortController()
+    const timer = setTimeout(() => ctrl.abort(), 20000)
+    let res
+    try {
+      res = await fetch(BASE + path, {
+        method,
+        credentials: 'same-origin',
+        signal: ctrl.signal,
+        headers: {
+          Accept: 'application/json',
+          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          ...(method !== 'GET' ? { 'X-CSRFToken': cookie('csrftoken') } : {}),
+          ...headers,
+        },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      })
+    } catch (e) {
+      clearTimeout(timer)
+      lastErr = new ApiError('No connection to the server. Check the internet and try again.', 0)
+      if (attempt < retries) { await new Promise((r) => setTimeout(r, 1000 * (attempt + 1))); continue }
+      throw lastErr
     }
-    const message =
-      data.detail ||
-      (res.status >= 500 ? 'The server had a problem. Try again in a minute.' : `Request failed (${res.status}).`)
-    throw new ApiError(message, res.status)
+    clearTimeout(timer)
+    if (raw && res.ok) return res
+    const type = res.headers.get('Content-Type') || ''
+    const data = type.includes('application/json') ? await res.json().catch(() => ({})) : {}
+    if (!res.ok) {
+      if (res.status === 403 && /log in|credentials/i.test(data.detail || '') && !path.startsWith('/auth/login')) {
+        onLoggedOut()
+      }
+      if (res.status >= 500 && attempt < retries) {
+        await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)))
+        continue
+      }
+      const message =
+        data.detail ||
+        (res.status >= 500 ? 'The server had a problem. Try again in a minute.' : `Request failed (${res.status}).`)
+      throw new ApiError(message, res.status)
+    }
+    return data
   }
-  return data
+  throw lastErr || new ApiError('Request failed.', 0)
 }
 
 export const get = (path) => api(path)
