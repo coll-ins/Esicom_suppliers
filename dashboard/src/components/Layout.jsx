@@ -4,6 +4,7 @@ import { useAuth } from '../lib/auth'
 import { roleLabel, visibleItems } from '../lib/permissions'
 import { NAV, TABS } from '../lib/nav'
 import { Icon } from './icons'
+import { asset } from './ui'
 
 const fullLinkCls = ({ isActive }) =>
   `flex min-h-11 items-center gap-3 rounded-[var(--radius-control)] border-l-2 px-3 text-[15px] font-bold transition-colors duration-150 ${
@@ -120,10 +121,7 @@ export default function Layout() {
 function Brand() {
   return (
     <div className="flex items-center gap-3 px-1">
-      <svg viewBox="0 0 32 32" className="size-9 shrink-0" aria-hidden="true">
-        <path d="M16 2 30 16 16 30 2 16z" fill="var(--color-gold-bright)" stroke="var(--color-navy)" strokeWidth="1.5" />
-        <path d="M16 9 23 16 16 23 9 16z" fill="var(--color-navy)" />
-      </svg>
+      <img src={asset('images/logo.png')} alt="" className="size-9 shrink-0" />
       <div className="leading-tight">
         <div className="font-display text-[17px] font-bold tracking-[-0.02em]">Esicom Suppliers</div>
       </div>
