@@ -1,0 +1,8 @@
+/ledger-api/* https://esicom-backend.onrender.com/api/ledger/:splat 200
+/upload https://esicom-backend.onrender.com/upload/ 200
+/upload/ https://esicom-backend.onrender.com/upload/ 200
+/api/* https://esicom-backend.onrender.com/api/:splat 200
+/admin/* https://esicom-backend.onrender.com/admin/:splat 200
+/static/* https://esicom-backend.onrender.com/static/:splat 200
+/media/* https://esicom-backend.onrender.com/media/:splat 200
+/* /index.html 200

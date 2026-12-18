@@ -339,7 +339,7 @@ export function Table({ head, children, empty }) {
   )
 }
 
-// Public files (logo, photos) live under the app's base path, /dashboard/.
+// Public files (logo, photos) live at the app root.
 export const asset = (path) => import.meta.env.BASE_URL + path
 
 export function dateText(value) {
