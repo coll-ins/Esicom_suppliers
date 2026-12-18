@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { MoveDialog, ProductFields, QuickSaleDialog, emptyProduct, productBody, productErrors } from '../components/StockForms'
-import { Button, ButtonLink, Card, Choice, Dialog, Empty, ErrorBox, Field, Input, Loading, Notice, PageHeader, Pill, Table, useLoad } from '../components/ui'
+import { Link } from 'react-router-dom'
+import { MoveDialog, QuickSaleDialog } from '../components/StockForms'
+import { Button, ButtonLink, Card, Choice, Empty, ErrorBox, Field, Input, Loading, Notice, PageHeader, Pill, Table, useLoad } from '../components/ui'
 import { get, patch, post } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { can } from '../lib/permissions'
@@ -74,7 +74,6 @@ function ApprovalQueue({ onChanged }) {
 
 export default function Stock() {
   const { me } = useAuth()
-  const navigate = useNavigate()
   const canApprove = can(me, 'stock.event.approve')
   const [list, error, reload] = useLoad(() => get('/products/'))
   const [q, setQ] = useState('')
@@ -82,36 +81,15 @@ export default function Stock() {
   const [move, setMove] = useState(null)
   const [selling, setSelling] = useState(null)
   const [notice, setNotice] = useState('')
-  const [adding, setAdding] = useState(false)
-  const [f, setF] = useState(emptyProduct)
-  const [errors, setErrors] = useState({})
-  const [busy, setBusy] = useState(false)
-  const [saveError, setSaveError] = useState(null)
 
   const rows = useMemo(() => {
     const t = q.trim().toLowerCase()
     return (list || []).filter((p) => (!t || p.name.toLowerCase().includes(t)) && (show === 'all' || p.status === show || (show === 'reorder' && p.status === 'out')))
   }, [list, q, show])
 
-  const add = async () => {
-    const e = productErrors(f, true)
-    setErrors(e)
-    if (Object.keys(e).length) return
-    setBusy(true)
-    setSaveError(null)
-    try {
-      const p = await post('/products/', productBody(f, { owner: me.role === 'owner', canVat: me.can_set_vat_exempt, isNew: true }))
-      navigate(`/stock/${p.id}`)
-    } catch (err) {
-      setSaveError(err)
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
     <>
-      <PageHeader title="Stock" actions={<><ButtonLink to="/buy-list">Buy list</ButtonLink><Button onClick={() => { setF(emptyProduct); setErrors({}); setAdding(true) }}>Add product</Button></>}>
+      <PageHeader title="Stock" actions={<><ButtonLink to="/buy-list">Buy list</ButtonLink><ButtonLink to="/stock/new" variant="primary">Add product</ButtonLink></>}>
         Stock on hand is the sum of everything received, sold and taken out. It is never typed over.
       </PageHeader>
       {canApprove ? <ApprovalQueue onChanged={reload} /> : null}
@@ -122,7 +100,7 @@ export default function Stock() {
       <ErrorBox error={error} onRetry={reload} />
       {notice ? <Notice>{notice}</Notice> : null}
       {!list && !error ? <Loading /> : null}
-      {list && !list.length ? <Empty title="No products yet" action={<Button onClick={() => setAdding(true)}>Add your first product</Button>}>Add each product with the count on the shelf today.</Empty> : null}
+      {list && !list.length ? <Empty title="No products yet" action={<ButtonLink to="/stock/new" variant="primary">Add your first product</ButtonLink>}>Add each product with the count on the shelf today.</Empty> : null}
       {list?.length && !rows.length ? <Empty title="Nothing matches">Clear the search or pick All.</Empty> : null}
       {rows.length ? (
         <ul className="divide-y divide-line overflow-hidden rounded-[var(--radius-card)] border border-line bg-white">
@@ -182,14 +160,6 @@ export default function Stock() {
         />
       ) : null}
 
-      <Dialog open={adding} title="Add product" onClose={() => setAdding(false)}>
-        <ErrorBox error={saveError} />
-        <ProductFields f={f} setF={setF} errors={errors} isNew />
-        <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={() => setAdding(false)}>Cancel</Button>
-          <Button loading={busy} onClick={add}>Save product</Button>
-        </div>
-      </Dialog>
     </>
   )
 }

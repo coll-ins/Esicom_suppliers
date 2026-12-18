@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { roleLabel, visibleItems } from '../lib/permissions'
 import { NAV } from '../lib/nav'
 import { Icon } from './icons'
-import { asset } from './ui'
+import { Loading, asset } from './ui'
 
 const fullLinkCls = ({ isActive }) =>
   `flex min-h-11 items-center gap-3 rounded-[var(--radius-control)] border-l-2 px-3 text-[15px] font-bold transition-colors duration-150 ${
@@ -88,7 +88,9 @@ export default function Layout() {
 
       <main id="main" className="min-w-0 ml-16">
         <div className="mx-auto w-full max-w-[1280px] px-4 pb-12 pt-5 sm:px-6 lg:px-10 lg:pt-8 sidebar-scroll">
-          <Outlet />
+          <Suspense fallback={<Loading />}>
+            <Outlet />
+          </Suspense>
         </div>
       </main>
     </div>

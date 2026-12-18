@@ -5,28 +5,55 @@ import { Loading } from './components/ui'
 import { useAuth } from './lib/auth'
 import { can } from './lib/permissions'
 import Login from './pages/Login'
-const Account = lazy(() => import('./pages/Account'))
-const Audit = lazy(() => import('./pages/Audit'))
-const Branding = lazy(() => import('./pages/Branding'))
-const BuyList = lazy(() => import('./pages/BuyList'))
-const CreditNote = lazy(() => import('./pages/CreditNote'))
-const Dashboard = lazy(() => import('./pages/Dashboard'))
-const CustomerView = lazy(() => import('./pages/CustomerView'))
-const Customers = lazy(() => import('./pages/Customers'))
-const DocumentView = lazy(() => import('./pages/DocumentView'))
-const Documents = lazy(() => import('./pages/Documents'))
-const Expenses = lazy(() => import('./pages/Expenses'))
-const Home = lazy(() => import('./pages/Home'))
-const Leads = lazy(() => import('./pages/Leads'))
-const Payments = lazy(() => import('./pages/Payments'))
-const ProductView = lazy(() => import('./pages/ProductView'))
-const QrCode = lazy(() => import('./pages/QrCode'))
-const Reports = lazy(() => import('./pages/Reports'))
-const Returns = lazy(() => import('./pages/Returns'))
-const Sell = lazy(() => import('./pages/Sell'))
-const Settings = lazy(() => import('./pages/Settings'))
-const Stock = lazy(() => import('./pages/Stock'))
-const Uploads = lazy(() => import('./pages/Uploads'))
+
+const load = {
+  Account: () => import('./pages/Account'),
+  Audit: () => import('./pages/Audit'),
+  Branding: () => import('./pages/Branding'),
+  BuyList: () => import('./pages/BuyList'),
+  CreditNote: () => import('./pages/CreditNote'),
+  Dashboard: () => import('./pages/Dashboard'),
+  CustomerView: () => import('./pages/CustomerView'),
+  Customers: () => import('./pages/Customers'),
+  DocumentView: () => import('./pages/DocumentView'),
+  Documents: () => import('./pages/Documents'),
+  Expenses: () => import('./pages/Expenses'),
+  Home: () => import('./pages/Home'),
+  Leads: () => import('./pages/Leads'),
+  Payments: () => import('./pages/Payments'),
+  ProductView: () => import('./pages/ProductView'),
+  QrCode: () => import('./pages/QrCode'),
+  Reports: () => import('./pages/Reports'),
+  Returns: () => import('./pages/Returns'),
+  Sell: () => import('./pages/Sell'),
+  Settings: () => import('./pages/Settings'),
+  Stock: () => import('./pages/Stock'),
+  StockNew: () => import('./pages/StockNew'),
+  Uploads: () => import('./pages/Uploads'),
+}
+const Account = lazy(load.Account)
+const Audit = lazy(load.Audit)
+const Branding = lazy(load.Branding)
+const BuyList = lazy(load.BuyList)
+const CreditNote = lazy(load.CreditNote)
+const Dashboard = lazy(load.Dashboard)
+const CustomerView = lazy(load.CustomerView)
+const Customers = lazy(load.Customers)
+const DocumentView = lazy(load.DocumentView)
+const Documents = lazy(load.Documents)
+const Expenses = lazy(load.Expenses)
+const Home = lazy(load.Home)
+const Leads = lazy(load.Leads)
+const Payments = lazy(load.Payments)
+const ProductView = lazy(load.ProductView)
+const QrCode = lazy(load.QrCode)
+const Reports = lazy(load.Reports)
+const Returns = lazy(load.Returns)
+const Sell = lazy(load.Sell)
+const Settings = lazy(load.Settings)
+const Stock = lazy(load.Stock)
+const StockNew = lazy(load.StockNew)
+const Uploads = lazy(load.Uploads)
 
 export default function App() {
   const { me } = useAuth()
@@ -36,13 +63,24 @@ export default function App() {
     const id = setInterval(ping, 10 * 60 * 1000)
     return () => clearInterval(id)
   }, [])
+  // Load every screen file in the background after sign-in, so moving between
+  // screens never waits for a download or shows a full blank screen.
+  useEffect(() => {
+    if (!me) return
+    const preload = () => { Object.values(load).forEach((fn) => fn().catch(() => {})) }
+    if ('requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(preload, { timeout: 1500 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const id = setTimeout(preload, 300)
+    return () => clearTimeout(id)
+  }, [me])
   if (me === undefined) {
     return <div className="grid min-h-dvh place-items-center"><Loading /></div>
   }
   if (me === null) return <Login />
   const home = can(me, 'report.view') ? <Home /> : <Navigate to="/sell" replace />
   return (
-    <Suspense fallback={<div className="grid min-h-dvh place-items-center"><Loading /></div>}>
     <Routes>
       <Route element={<Layout />}>
         <Route index element={home} />
@@ -55,6 +93,7 @@ export default function App() {
         <Route path="customers/:id" element={<CustomerView />} />
         <Route path="payments" element={<Payments />} />
         <Route path="stock" element={<Stock />} />
+        <Route path="stock/new" element={<StockNew />} />
         <Route path="stock/:id" element={<ProductView />} />
         <Route path="buy-list" element={<BuyList />} />
         <Route path="reports" element={can(me, 'report.view') ? <Reports /> : <Navigate to="/" replace />} />
@@ -71,6 +110,5 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
-    </Suspense>
   )
 }

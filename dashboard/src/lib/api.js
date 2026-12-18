@@ -1,6 +1,10 @@
 // Talks to Django at /ledger-api (Vite proxy locally, Vercel rewrite in production).
 const BASE = '/ledger-api'
 
+// Keep GET replies in memory for a short time, so moving back to a screen is instant.
+const cache = new Map()
+const CACHE_MS = 30 * 1000
+
 function cookie(name) {
   const match = document.cookie.split('; ').find((c) => c.startsWith(name + '='))
   return match ? decodeURIComponent(match.split('=')[1]) : ''
@@ -27,6 +31,11 @@ export function setLoggedOutHandler(fn) {
 // Short timeout + few retries: phones fail fast and show a "Try again" button
 // instead of hanging. Jitter avoids a retry storm when many calls fail at once.
 export async function api(path, { method = 'GET', body, raw = false, headers = {}, retries = 1 } = {}) {
+  const cacheable = method === 'GET' && !raw && Object.keys(headers).length === 0
+  if (cacheable) {
+    const hit = cache.get(path)
+    if (hit && Date.now() - hit.at < CACHE_MS) return hit.data
+  }
   if (method !== 'GET') await ensureCsrf()
   let lastErr = null
   for (let attempt = 0; attempt <= retries; attempt++) {
@@ -78,6 +87,8 @@ export async function api(path, { method = 'GET', body, raw = false, headers = {
         (res.status >= 500 ? 'The server had a problem. Try again in a minute.' : `Request failed (${res.status}).`)
       throw new ApiError(message, res.status)
     }
+    if (method !== 'GET') cache.clear()
+    else if (cacheable) cache.set(path, { data, at: Date.now() })
     return data
   }
   throw lastErr || new ApiError('Request failed.', 0)
