@@ -1,6 +1,6 @@
 # Keeps the Render backend awake. Render's free plan puts it to sleep after ~15 minutes
 # with no traffic, and the next real request then waits 50+ seconds for it to wake up.
-# Pinging every 10 minutes (under that 15-minute window) keeps it warm, so staff and
+# Pinging every 5 minutes (well under that 15-minute window) keeps it warm, so staff and
 # customers never hit a cold start. This also naturally triggers the ledger's daily jobs
 # (due-date reminders, scheduled reports and refund-due reminders) after API requests.
 #
@@ -12,11 +12,24 @@ on:
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
-permissions: {}
+permissions:
+  contents: write
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      - name: Ping backend health
-        run: curl -fsS --retry 2 --retry-delay 10 --max-time 60 https://esicom-backend.onrender.com/api/health/
+      - name: Ping backend health link
+        run: |
+          for i in 1 2 3 4 5; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" -m 90 \
+              https://esicom-backend.onrender.com/api/health/ || true)
+            echo "Attempt $i: HTTP $code"
+            if [ "$code" = "200" ]; then exit 0; fi
+            sleep 20
+          done
+          echo "Backend did not answer 200"
+          exit 1
+
+      - name: Keep scheduled jobs from turning off (after 50 days with no commit)
+        uses: gautamkrishnar/keepalive-workflow@v2
