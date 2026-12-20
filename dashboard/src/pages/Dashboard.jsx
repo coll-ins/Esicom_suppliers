@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { RefundDueTable } from '../components/RefundDue'
-import { Card, Empty, ErrorBox, Loading, PageHeader, Table, dateText, useLoad } from '../components/ui'
+import { Empty, ErrorBox, Loading, PageHeader, Stat, Table, dateText, useLoad } from '../components/ui'
 import { get } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { can } from '../lib/permissions'
@@ -8,30 +8,14 @@ import { kes } from '../lib/money'
 
 const METHOD = { mpesa: 'M-Pesa', cash: 'Cash', bank: 'Bank' }
 
-function Stat({ label, value, sub, to }) {
-  const body = (
-    <>
-      <div className="text-[15px] text-muted">{label}</div>
-      <div className="mt-1 font-display text-[26px] font-bold tnum">{value}</div>
-      {sub ? <div className="mt-1 text-sm text-muted">{sub}</div> : null}
-    </>
-  )
-  const cls = 'block rounded-[var(--radius-card)] border border-line bg-white p-5'
-  return to ? (
-    <Link to={to} className={`${cls} transition-colors duration-150 hover:border-blue`}>{body}</Link>
-  ) : (
-    <div className={cls}>{body}</div>
-  )
-}
-
 function Queue({ label, count, to, detail }) {
   return (
-    <Link to={to} className="flex min-h-16 items-center justify-between gap-3 rounded-[var(--radius-control)] border border-line bg-white px-4 py-3 transition-colors duration-150 hover:border-blue">
+    <Link to={to} className="flex aspect-square flex-col justify-between gap-2 rounded-[var(--radius-card)] border border-line bg-white p-3 transition-colors duration-150 hover:border-blue sm:p-5">
+      <span className="text-[13px] font-bold leading-tight sm:text-[15px]">{label}</span>
       <span>
-        <span className="block font-bold">{label}</span>
-        {detail ? <span className="block text-sm text-muted">{detail}</span> : null}
+        <span className={`block font-display text-[26px] font-bold leading-none tnum sm:text-[34px] ${count ? 'text-navy' : 'text-muted'}`}>{count}</span>
+        {detail ? <span className="mt-1 block text-[11px] leading-snug text-muted sm:text-sm">{detail}</span> : null}
       </span>
-      <span className={`font-display text-[22px] font-bold tnum ${count ? 'text-navy' : 'text-muted'}`}>{count}</span>
     </Link>
   )
 }
@@ -49,7 +33,7 @@ export default function Dashboard() {
         <div className="grid gap-6">
           <div className="text-sm text-muted">Figures for {dateText(d.date)}</div>
 
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid max-w-3xl grid-cols-2 gap-3 sm:grid-cols-4">
             <Stat label="Sales invoiced today" value={kes(d.today_sales)} to="/reports" />
             <Stat
               label="Payments received today"
@@ -66,29 +50,17 @@ export default function Dashboard() {
             <Stat label="Refunds due" value={kes(d.refund_due_total)} sub={`${d.refund_due.length} pending`} />
           </div>
 
-          <Card className="grid gap-3">
+          <div className="grid gap-2">
             <h2 className="text-[18px]">Money at hand</h2>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <div className="rounded-[var(--radius-control)] bg-pale px-4 py-3">
-                <div className="text-sm text-muted">Cash</div>
-                <div className="font-display text-[20px] font-bold tnum">{kes(d.account_balances.cash)}</div>
-              </div>
-              <div className="rounded-[var(--radius-control)] bg-pale px-4 py-3">
-                <div className="text-sm text-muted">M-Pesa</div>
-                <div className="font-display text-[20px] font-bold tnum">{kes(d.account_balances.mpesa)}</div>
-              </div>
-              <div className="rounded-[var(--radius-control)] bg-pale px-4 py-3">
-                <div className="text-sm text-muted">Bank</div>
-                <div className="font-display text-[20px] font-bold tnum">{kes(d.account_balances.bank)}</div>
-              </div>
-              <div className="rounded-[var(--radius-control)] bg-pale px-4 py-3">
-                <div className="text-sm text-muted">Customer deposits held</div>
-                <div className="font-display text-[20px] font-bold tnum">{kes(d.account_balances.customer_deposits)}</div>
-              </div>
+            <div className="grid max-w-3xl grid-cols-2 gap-3 sm:grid-cols-4">
+              <Stat label="Cash" value={kes(d.account_balances.cash)} />
+              <Stat label="M-Pesa" value={kes(d.account_balances.mpesa)} />
+              <Stat label="Bank" value={kes(d.account_balances.bank)} />
+              <Stat label="Customer deposits held" value={kes(d.account_balances.customer_deposits)} />
             </div>
-          </Card>
+          </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid max-w-4xl grid-cols-2 gap-3 sm:grid-cols-3">
             <Queue label="Pending approvals" count={d.pending_approvals} to="/stock" detail="Staff stock events waiting for the owner" />
             <Queue label="Open return cases" count={d.pending_returns} to="/returns" detail="Waiting for inspection or completion" />
             <Queue label="Refunds due" count={d.refund_due.length} to="/returns" detail="Paid cancelled orders to refund" />

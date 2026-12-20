@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Band, Bars, Button, ButtonLink, Card, Choice, Empty, ErrorBox, Field, Input, Loading, Notice, PageHeader, Table, TotalsRows, dateText, todayIso, useLoad } from '../components/ui'
+import { Band, Bars, Button, ButtonLink, Card, Choice, Empty, ErrorBox, Field, Input, Loading, Notice, PageHeader, Stat, Table, TotalsRows, dateText, todayIso, useLoad } from '../components/ui'
 import { get, post, reportFileUrl } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { kes, num } from '../lib/money'
@@ -48,9 +48,15 @@ function Aging() {
   return (
     <div className="grid gap-4">
       <p className="m-0 text-muted">Unpaid invoices by days since they were issued.</p>
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className="grid max-w-3xl grid-cols-2 gap-3 sm:grid-cols-4">
         {cols.map((c) => (
-          <Card key={c} className="p-4"><div className="text-muted">{c} days</div><div className={`font-display text-[22px] font-bold tnum ${c === '90+' && d.buckets[c] ? 'text-danger' : ''}`}>{kes(d.buckets[c])}</div></Card>
+          <Stat
+            key={c}
+            label={`${c} days`}
+            value={kes(d.buckets[c])}
+            sub={d.buckets[c] ? 'Unpaid invoices' : 'Nothing unpaid'}
+            tone={c === '90+' && d.buckets[c] ? 'danger' : undefined}
+          />
         ))}
       </div>
       {d.customers.length ? (

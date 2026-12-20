@@ -1,78 +1,124 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ButtonLink, Card, ErrorBox, Loading, PageHeader, Pill, dateText, useLoad } from '../components/ui'
+import { ButtonLink, Card, ErrorBox, Loading, PageHeader, Pill, Stat, dateText, useLoad } from '../components/ui'
 import { get, post } from '../lib/api'
 import { kes } from '../lib/money'
 
 const METHOD = { mpesa: 'M-Pesa', cash: 'Cash', bank: 'Bank' }
 
-function Stat({ label, value, sub, to }) {
-  const body = (
-    <span className="flex h-full flex-col justify-between gap-2">
-      <span className="text-[13px] leading-tight text-muted sm:text-[15px]">{label}</span>
-      <span>
-        <span className="block font-display text-[17px] font-bold leading-tight tnum sm:text-[26px]">{value}</span>
-        {sub ? <span className="mt-1 block text-[11px] leading-snug text-muted sm:text-sm">{sub}</span> : null}
-      </span>
-    </span>
-  )
-  const cls = 'block aspect-square rounded-[var(--radius-card)] border border-line bg-white p-3 sm:p-5'
-  return to ? (
-    <Link to={to} className={`${cls} transition-colors duration-150 hover:border-blue`}>{body}</Link>
-  ) : (
-    <div className={cls}>{body}</div>
-  )
+function shortKes(value) {
+  if (value >= 1000000) return `${(value / 1000000).toFixed(value >= 10000000 ? 0 : 1).replace(/\.0$/, '')}M`
+  if (value >= 1000) return `${(value / 1000).toFixed(value >= 10000 ? 0 : 1).replace(/\.0$/, '')}k`
+  return String(Math.round(value))
 }
 
+// Round the top of the chart axis up to a round number, so the grid lines read well.
+function niceMax(value) {
+  if (value <= 0) return 1
+  const mag = 10 ** Math.floor(Math.log10(value))
+  const n = value / mag
+  const step = n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10
+  return step * mag
+}
+
+const dayName = (iso) =>
+  new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+
 function Trend({ days }) {
-  const hasData = days.some((d) => d.collected || d.invoiced)
-  const max = Math.max(1, ...days.map((d) => Math.max(d.collected, d.invoiced)))
+  const hasData = days.some((d) => d.collected > 0 || d.invoiced > 0)
+  const [picked, setPicked] = useState(() => {
+    const lastWithData = [...days].reverse().find((d) => d.collected > 0 || d.invoiced > 0)
+    return (lastWithData || days[days.length - 1])?.day
+  })
+  const selected = days.find((d) => d.day === picked) || days[days.length - 1]
+  const peak = Math.max(1, ...days.map((d) => Math.max(d.collected, d.invoiced)))
+  const top = niceMax(peak)
+  const height = (value) => (value > 0 ? `${(value / top) * 100}%` : '0%')
   const collected = days.reduce((s, d) => s + d.collected, 0)
   const invoiced = days.reduce((s, d) => s + d.invoiced, 0)
-  const dayName = (iso) =>
-    new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
-  const height = (value) => (value > 0 ? `${Math.max((value / max) * 100, 2)}%` : '0%')
+  const best = days.reduce((b, d) => (Math.max(d.collected, d.invoiced) > Math.max(b.collected, b.invoiced) ? d : b), days[0])
+
   return (
     <Card className="p-4 sm:p-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h2 className="text-[18px]">Business trend</h2>
-        <span className="text-sm text-muted">Last {days.length} days</span>
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+        <div>
+          <h2 className="text-[18px]">Business trend</h2>
+          <p className="mb-0 mt-0.5 text-sm text-muted">Money collected and invoiced each day. Tap a day to see its amounts.</p>
+        </div>
+        <span className="rounded-full border border-line px-2.5 py-1 text-xs font-bold text-muted">Last {days.length} days</span>
       </div>
       {hasData ? (
-        <div className="mt-3 grid gap-3">
+        <div className="mt-4 grid gap-3">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted">
             <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-navy" aria-hidden="true" /> Money collected</span>
             <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-blue" aria-hidden="true" /> Invoiced</span>
+            <span className="ml-auto">Amounts in KES</span>
           </div>
-          <div>
-            <div
-              className="flex h-36 items-end gap-1 border-b border-line sm:gap-1.5"
-              role="img"
-              aria-label={`Money collected and invoiced for each of the last ${days.length} days`}
-            >
-              {days.map((d) => (
-                <div
-                  key={d.day}
-                  className="flex h-full flex-1 items-end gap-[2px]"
-                  title={`${dayName(d.day)}: collected ${kes(d.collected)}, invoiced ${kes(d.invoiced)}`}
-                >
-                  <span className="flex-1 rounded-t-[2px] bg-navy" style={{ height: height(d.collected) }} />
-                  <span className="flex-1 rounded-t-[2px] bg-blue" style={{ height: height(d.invoiced) }} />
+
+          <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
+            <div className="flex h-40 flex-col justify-between text-right text-[10px] leading-none text-muted tnum" aria-hidden="true">
+              <span>{shortKes(top)}</span>
+              <span>{shortKes(top / 2)}</span>
+              <span>0</span>
+            </div>
+            <div>
+              <div className="relative">
+                <div className="pointer-events-none absolute inset-0 flex flex-col justify-between" aria-hidden="true">
+                  <span className="border-t border-line" />
+                  <span className="border-t border-dashed border-line" />
+                  <span className="border-t border-navy/25" />
                 </div>
-              ))}
-            </div>
-            <div className="mt-1 flex gap-1 sm:gap-1.5" aria-hidden="true">
-              {days.map((d) => (
-                <span key={d.day} className="flex-1 text-center text-[10px] text-muted tnum">{Number(d.day.slice(8))}</span>
-              ))}
+                <div className="relative flex h-40 items-end gap-1 sm:gap-1.5" role="group" aria-label={`Daily money collected and invoiced for the last ${days.length} days. Tap a day for its amounts.`}>
+                  {days.map((d) => {
+                    const on = selected.day === d.day
+                    return (
+                      <button
+                        key={d.day}
+                        type="button"
+                        onClick={() => setPicked(d.day)}
+                        aria-pressed={on}
+                        aria-label={`${dayName(d.day)}: collected ${kes(d.collected)}, invoiced ${kes(d.invoiced)}`}
+                        className={`flex h-full flex-1 cursor-pointer items-end gap-[2px] rounded-t-md px-[1px] transition-colors sm:gap-1 ${on ? 'bg-paper' : 'hover:bg-paper/70'}`}
+                      >
+                        <span className="flex-1 rounded-t-[3px] bg-navy" style={{ height: height(d.collected) }} />
+                        <span className="flex-1 rounded-t-[3px] bg-blue" style={{ height: height(d.invoiced) }} />
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+              <div className="mt-1 flex gap-1 sm:gap-1.5" aria-hidden="true">
+                {days.map((d) => (
+                  <span key={d.day} className={`flex-1 text-center text-[10px] tnum ${selected.day === d.day ? 'font-bold text-navy' : 'text-muted'}`}>{Number(d.day.slice(8))}</span>
+                ))}
+              </div>
             </div>
           </div>
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            <span><span className="text-muted">Collected</span> <b className="tnum">{kes(collected)}</b></span>
-            <span><span className="text-muted">Invoiced</span> <b className="tnum">{kes(invoiced)}</b></span>
+
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-[var(--radius-control)] bg-paper px-3 py-2 text-sm">
+            <span className="font-bold">{dayName(selected.day)}</span>
+            <span className="flex flex-wrap gap-x-3 gap-y-1 tnum">
+              <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-navy" aria-hidden="true" /><span className="text-muted">Collected</span> <b>{kes(selected.collected)}</b></span>
+              <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-blue" aria-hidden="true" /><span className="text-muted">Invoiced</span> <b>{kes(selected.invoiced)}</b></span>
+            </span>
           </div>
+
+          <dl className="m-0 grid grid-cols-2 gap-3 border-t border-line pt-3 text-sm">
+            <div>
+              <dt className="text-[11px] uppercase tracking-[0.08em] text-muted">Collected ({days.length} days)</dt>
+              <dd className="m-0 font-display text-[18px] font-bold tnum">{kes(collected)}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] uppercase tracking-[0.08em] text-muted">Invoiced ({days.length} days)</dt>
+              <dd className="m-0 font-display text-[18px] font-bold tnum">{kes(invoiced)}</dd>
+            </div>
+          </dl>
+          <p className="mb-0 text-xs text-muted">
+            Best day: {dayName(best.day)} ({kes(Math.max(best.collected, best.invoiced))} {best.invoiced >= best.collected ? 'invoiced' : 'collected'}).
+          </p>
         </div>
       ) : (
-        <p className="mb-0 mt-2 text-muted">No sales or payments in the last {days.length} days.</p>
+        <p className="mb-0 mt-3 text-muted">No sales or payments in the last {days.length} days.</p>
       )}
     </Card>
   )
@@ -108,7 +154,7 @@ export default function Home() {
             </div>
           ) : null}
 
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <div className="grid max-w-3xl grid-cols-2 gap-3 sm:grid-cols-4">
             <Stat
               label="Money collected today"
               value={kes(data.cash_collected)}
