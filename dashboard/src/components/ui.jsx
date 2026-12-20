@@ -78,14 +78,14 @@ export function Card({ children, className = '', ...props }) {
 export function Stat({ label, value, sub, to, tone, className = '' }) {
   const body = (
     <span className="flex h-full flex-col justify-between gap-2">
-      <span className="text-[13px] leading-tight text-muted sm:text-[15px]">{label}</span>
+      <span className="text-[13px] leading-tight text-muted">{label}</span>
       <span>
-        <span className={`block font-display text-[17px] font-bold leading-tight tnum sm:text-[26px] ${tone === 'danger' ? 'text-danger' : ''}`}>{value}</span>
-        {sub ? <span className="mt-1 block text-[11px] leading-snug text-muted sm:text-sm">{sub}</span> : null}
+        <span className={`block font-display text-[17px] font-bold leading-tight tnum ${tone === 'danger' ? 'text-danger' : ''}`}>{value}</span>
+        {sub ? <span className="mt-1 block text-[11px] leading-snug text-muted">{sub}</span> : null}
       </span>
     </span>
   )
-  const cls = `block aspect-square rounded-[var(--radius-card)] border border-line bg-white p-3 sm:p-5 ${className}`
+  const cls = `block aspect-square rounded-[var(--radius-card)] border border-line bg-white p-3 ${className}`
   return to ? (
     <Link to={to} className={`${cls} transition-colors duration-150 hover:border-blue`}>{body}</Link>
   ) : (

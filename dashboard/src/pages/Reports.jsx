@@ -48,7 +48,7 @@ function Aging() {
   return (
     <div className="grid gap-4">
       <p className="m-0 text-muted">Unpaid invoices by days since they were issued.</p>
-      <div className="grid max-w-3xl grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid max-w-xl grid-cols-2 gap-3 sm:grid-cols-4">
         {cols.map((c) => (
           <Stat
             key={c}

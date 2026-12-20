@@ -10,11 +10,11 @@ const METHOD = { mpesa: 'M-Pesa', cash: 'Cash', bank: 'Bank' }
 
 function Queue({ label, count, to, detail }) {
   return (
-    <Link to={to} className="flex aspect-square flex-col justify-between gap-2 rounded-[var(--radius-card)] border border-line bg-white p-3 transition-colors duration-150 hover:border-blue sm:p-5">
-      <span className="text-[13px] font-bold leading-tight sm:text-[15px]">{label}</span>
+    <Link to={to} className="flex aspect-square flex-col justify-between gap-2 rounded-[var(--radius-card)] border border-line bg-white p-3 transition-colors duration-150 hover:border-blue">
+      <span className="text-[13px] font-bold leading-tight">{label}</span>
       <span>
-        <span className={`block font-display text-[26px] font-bold leading-none tnum sm:text-[34px] ${count ? 'text-navy' : 'text-muted'}`}>{count}</span>
-        {detail ? <span className="mt-1 block text-[11px] leading-snug text-muted sm:text-sm">{detail}</span> : null}
+        <span className={`block font-display text-[26px] font-bold leading-none tnum ${count ? 'text-navy' : 'text-muted'}`}>{count}</span>
+        {detail ? <span className="mt-1 block text-[11px] leading-snug text-muted">{detail}</span> : null}
       </span>
     </Link>
   )
@@ -33,7 +33,7 @@ export default function Dashboard() {
         <div className="grid gap-6">
           <div className="text-sm text-muted">Figures for {dateText(d.date)}</div>
 
-          <div className="grid max-w-3xl grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid max-w-xl grid-cols-2 gap-3 sm:grid-cols-4">
             <Stat label="Sales invoiced today" value={kes(d.today_sales)} to="/reports" />
             <Stat
               label="Payments received today"
@@ -52,7 +52,7 @@ export default function Dashboard() {
 
           <div className="grid gap-2">
             <h2 className="text-[18px]">Money at hand</h2>
-            <div className="grid max-w-3xl grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="grid max-w-xl grid-cols-2 gap-3 sm:grid-cols-4">
               <Stat label="Cash" value={kes(d.account_balances.cash)} />
               <Stat label="M-Pesa" value={kes(d.account_balances.mpesa)} />
               <Stat label="Bank" value={kes(d.account_balances.bank)} />
@@ -60,7 +60,7 @@ export default function Dashboard() {
             </div>
           </div>
 
-          <div className="grid max-w-4xl grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className="grid max-w-md grid-cols-2 gap-3 sm:grid-cols-3 lg:max-w-4xl lg:grid-cols-6">
             <Queue label="Pending approvals" count={d.pending_approvals} to="/stock" detail="Staff stock events waiting for the owner" />
             <Queue label="Open return cases" count={d.pending_returns} to="/returns" detail="Waiting for inspection or completion" />
             <Queue label="Refunds due" count={d.refund_due.length} to="/returns" detail="Paid cancelled orders to refund" />
