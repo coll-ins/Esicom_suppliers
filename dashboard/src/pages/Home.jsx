@@ -7,17 +7,74 @@ const METHOD = { mpesa: 'M-Pesa', cash: 'Cash', bank: 'Bank' }
 
 function Stat({ label, value, sub, to }) {
   const body = (
-    <>
-      <div className="text-[15px] text-muted">{label}</div>
-      <div className="mt-1 font-display text-[26px] font-bold tnum">{value}</div>
-      {sub ? <div className="mt-1 text-sm text-muted">{sub}</div> : null}
-    </>
+    <span className="flex h-full flex-col justify-between gap-2">
+      <span className="text-[13px] leading-tight text-muted sm:text-[15px]">{label}</span>
+      <span>
+        <span className="block font-display text-[17px] font-bold leading-tight tnum sm:text-[26px]">{value}</span>
+        {sub ? <span className="mt-1 block text-[11px] leading-snug text-muted sm:text-sm">{sub}</span> : null}
+      </span>
+    </span>
   )
-  const cls = 'block rounded-[var(--radius-card)] border border-line bg-white p-5'
+  const cls = 'block aspect-square rounded-[var(--radius-card)] border border-line bg-white p-3 sm:p-5'
   return to ? (
     <Link to={to} className={`${cls} transition-colors duration-150 hover:border-blue`}>{body}</Link>
   ) : (
     <div className={cls}>{body}</div>
+  )
+}
+
+function Trend({ days }) {
+  const hasData = days.some((d) => d.collected || d.invoiced)
+  const max = Math.max(1, ...days.map((d) => Math.max(d.collected, d.invoiced)))
+  const collected = days.reduce((s, d) => s + d.collected, 0)
+  const invoiced = days.reduce((s, d) => s + d.invoiced, 0)
+  const dayName = (iso) =>
+    new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+  const height = (value) => (value > 0 ? `${Math.max((value / max) * 100, 2)}%` : '0%')
+  return (
+    <Card className="p-4 sm:p-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h2 className="text-[18px]">Business trend</h2>
+        <span className="text-sm text-muted">Last {days.length} days</span>
+      </div>
+      {hasData ? (
+        <div className="mt-3 grid gap-3">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted">
+            <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-navy" aria-hidden="true" /> Money collected</span>
+            <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-blue" aria-hidden="true" /> Invoiced</span>
+          </div>
+          <div>
+            <div
+              className="flex h-36 items-end gap-1 border-b border-line sm:gap-1.5"
+              role="img"
+              aria-label={`Money collected and invoiced for each of the last ${days.length} days`}
+            >
+              {days.map((d) => (
+                <div
+                  key={d.day}
+                  className="flex h-full flex-1 items-end gap-[2px]"
+                  title={`${dayName(d.day)}: collected ${kes(d.collected)}, invoiced ${kes(d.invoiced)}`}
+                >
+                  <span className="flex-1 rounded-t-[2px] bg-navy" style={{ height: height(d.collected) }} />
+                  <span className="flex-1 rounded-t-[2px] bg-blue" style={{ height: height(d.invoiced) }} />
+                </div>
+              ))}
+            </div>
+            <div className="mt-1 flex gap-1 sm:gap-1.5" aria-hidden="true">
+              {days.map((d) => (
+                <span key={d.day} className="flex-1 text-center text-[10px] text-muted tnum">{Number(d.day.slice(8))}</span>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <span><span className="text-muted">Collected</span> <b className="tnum">{kes(collected)}</b></span>
+            <span><span className="text-muted">Invoiced</span> <b className="tnum">{kes(invoiced)}</b></span>
+          </div>
+        </div>
+      ) : (
+        <p className="mb-0 mt-2 text-muted">No sales or payments in the last {days.length} days.</p>
+      )}
+    </Card>
   )
 }
 
@@ -51,7 +108,7 @@ export default function Home() {
             </div>
           ) : null}
 
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <Stat
               label="Money collected today"
               value={kes(data.cash_collected)}
@@ -65,6 +122,8 @@ export default function Home() {
             <Stat label="Owed by customers" value={kes(data.owed)} sub={`${data.overdue_count} overdue ${data.overdue_count === 1 ? 'invoice' : 'invoices'}`} to="/documents?type=INV&status=overdue" />
             <Stat label="Items to reorder" value={data.reorder_count} sub="At or below reorder level" to="/buy-list" />
           </div>
+
+          {data.trend?.length ? <Trend days={data.trend} /> : null}
 
           {data.new_leads ? (
             <Link to="/leads" className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-line bg-white p-4 hover:border-blue">

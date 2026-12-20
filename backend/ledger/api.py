@@ -1822,8 +1822,37 @@ def home(request):
     prods = list(Product.objects.filter(active=True))
     levels = services.stock_levels([p.pk for p in prods])
     recent = services.documents_with_balance().select_related("customer").order_by("-created_at")[:8]
+    trend_start = t - timedelta(days=13)
+    paid_by_day = {
+        str(row["received_on"]): row["s"]
+        for row in Payment.objects.filter(void=False, received_on__range=(trend_start, t))
+        .exclude(method=Payment.Method.CREDIT_NOTE)
+        .values("received_on")
+        .annotate(s=Sum("amount"))
+    }
+    refunded_by_day = {
+        str(row["on"]): row["s"]
+        for row in Refund.objects.filter(on__range=(trend_start, t), payment__void=False)
+        .values("on")
+        .annotate(s=Sum("amount"))
+    }
+    invoiced_by_day = {
+        str(row["issued_on"]): row["s"]
+        for row in Document.objects.filter(doc_type=DocType.INVOICE, void=False, issued_on__range=(trend_start, t))
+        .values("issued_on")
+        .annotate(s=Sum("total"))
+    }
+    trend = [
+        {
+            "day": str(day),
+            "collected": paid_by_day.get(str(day), 0) - refunded_by_day.get(str(day), 0),
+            "invoiced": invoiced_by_day.get(str(day), 0),
+        }
+        for day in (trend_start + timedelta(days=i) for i in range(14))
+    ]
     return Response(
         {
+            "trend": trend,
             "cash_collected": received.aggregate(s=Coalesce(Sum("amount"), 0))["s"] - refunds_today,
             "refunds_today": refunds_today,
             "collected_by_method": {
