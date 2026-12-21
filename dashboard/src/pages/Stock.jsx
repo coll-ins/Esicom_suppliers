@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { MoveDialog, QuickSaleDialog } from '../components/StockForms'
 import { Button, ButtonLink, Card, Choice, Empty, ErrorBox, Field, Input, Loading, Notice, PageHeader, Pill, Table, useLoad } from '../components/ui'
-import { get, patch, post } from '../lib/api'
+import { get, patch, post, productPhotoUrl } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { can } from '../lib/permissions'
 import { kes } from '../lib/money'
@@ -105,7 +105,16 @@ export default function Stock() {
       {rows.length ? (
         <ul className="divide-y divide-line overflow-hidden rounded-[var(--radius-card)] border border-line bg-white">
           {rows.map((p) => (
-            <li key={p.id} className="grid gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_120px_auto] sm:items-center">
+            <li key={p.id} className="grid gap-3 px-4 py-3 sm:grid-cols-[56px_minmax(0,1fr)_120px_auto] sm:items-center">
+              <Link to={`/stock/${p.id}`} className="block">
+                <div className="aspect-square w-14 overflow-hidden rounded-[var(--radius-control)] border border-line bg-paper">
+                  {productPhotoUrl(p) ? (
+                    <img src={productPhotoUrl(p)} alt="" loading="lazy" className="size-full object-cover" />
+                  ) : (
+                    <div className="grid size-full place-items-center text-[10px] text-muted">No photo</div>
+                  )}
+                </div>
+              </Link>
               <Link to={`/stock/${p.id}`} className="min-w-0">
                 <span className="block truncate font-bold text-navy underline-offset-2 hover:underline">{p.name}</span>
                 <span className="text-sm text-muted">
