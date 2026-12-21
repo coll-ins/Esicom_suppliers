@@ -2936,22 +2936,12 @@ def seed_services():
 
 # Product photos and product names taken from the public website, so the ledger starts
 # with the same range the business sells. Prices start at 0 (editable) and stock at 0.
+# Only office printers are real products. Branded items (polo shirts, diaries, business
+# cards, asset tags, notebooks) are branding jobs, not stock products.
 _auto_seed_done = False
 
 WEBSITE_PRODUCTS = [
-    ("bulk-print-materials.jpg", "Bulk print materials", "piece", 0),
-    ("computer-consumables.jpg", "Computer consumables", "piece", 0),
-    ("computer-printer-supplies.jpg", "Computer and printer supplies", "piece", 0),
-    ("esicom-asset-tags.jpg", "Esicom asset tags", "piece", 0),
-    ("esicom-branded-diary.jpg", "Esicom branded diary", "piece", 0),
-    ("esicom-business-cards.jpg", "Esicom business cards", "piece", 0),
-    ("esicom-notebook-ivory.jpg", "Esicom notebook (ivory)", "piece", 0),
-    ("esicom-polo-reference.jpg", "Esicom polo shirt", "piece", 0),
-    ("notebook-design-reference.jpeg", "Notebook design reference", "piece", 0),
     ("office-printers.jpg", "Office printers", "piece", 0),
-    ("office-stationery.jpg", "Office stationery", "piece", 0),
-    ("paper-filing.jpg", "Paper and filing", "piece", 0),
-    ("print-business-cards.jpg", "Printed business cards", "piece", 0),
 ]
 
 
