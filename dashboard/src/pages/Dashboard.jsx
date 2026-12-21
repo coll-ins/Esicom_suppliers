@@ -61,13 +61,16 @@ export default function Dashboard() {
             </div>
           </div>
 
-          <div className="grid max-w-lg grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:max-w-none lg:grid-cols-6">
+          <div className="grid gap-2">
+            <h2 className="text-[18px]">Work queues</h2>
+            <div className="grid max-w-lg grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:max-w-none lg:grid-cols-6">
             <Queue label="Pending approvals" count={d.pending_approvals} to="/stock" detail="Staff stock events waiting for the owner" />
             <Queue label="Open return cases" count={d.pending_returns} to="/returns" detail="Waiting for inspection or completion" />
             <Queue label="Refunds due" count={d.refund_due.length} to="/returns" detail="Paid cancelled orders to refund" />
             <Queue label="Backorders to buy" count={d.backorders_to_buy} to="/buy-list" detail="Stock shortfalls on customer orders" />
             <Queue label="Supplier issues" count={d.supplier_issues} to="/returns" detail="Faulty returns linked to a supplier" />
             <Queue label="Branding jobs in progress" count={d.pending_branding_jobs} to="/branding" detail="Open, approved or in production" />
+            </div>
           </div>
 
           <div className="grid gap-6 lg:grid-cols-2">

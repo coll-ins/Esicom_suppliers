@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { roleLabel, visibleItems } from '../lib/permissions'
 import { NAV } from '../lib/nav'
@@ -16,14 +16,32 @@ const railLinkCls = ({ isActive }) =>
     isActive ? 'bg-white text-navy' : 'text-white/70 hover:bg-white/10 hover:text-white'
   }`
 
+// Menu chunks: fewer items to scan at one time.
+const MENU_GROUPS = [
+  { label: 'Counter', to: ['/', '/dashboard', '/sell', '/documents', '/customers', '/payments'] },
+  { label: 'Stock and jobs', to: ['/stock', '/buy-list', '/returns', '/branding'] },
+  { label: 'Books', to: ['/expenses', '/reports'] },
+  { label: 'More', to: ['/quotations/new', '/leads', '/uploads', '/qr', '/settings', '/audit', '/account'] },
+]
+
 function NavList({ me, onNavigate }) {
+  const items = visibleItems(NAV, me)
   return (
     <nav aria-label="Main" className="grid gap-0.5">
-      {visibleItems(NAV, me).map((n) => (
-        <NavLink key={n.to} to={n.to} end={n.end} className={fullLinkCls} onClick={onNavigate} title={n.label}>
-          <Icon name={n.icon} /> <Roll text={n.label} />
-        </NavLink>
-      ))}
+      {MENU_GROUPS.map((g) => {
+        const links = items.filter((n) => g.to.includes(n.to))
+        if (!links.length) return null
+        return (
+          <div key={g.label} className="grid gap-0.5">
+            <div className="px-3 pb-1 pt-3 text-[11px] font-bold uppercase tracking-[0.1em] text-white/40">{g.label}</div>
+            {links.map((n) => (
+              <NavLink key={n.to} to={n.to} end={n.end} className={fullLinkCls} onClick={onNavigate} title={n.label}>
+                <Icon name={n.icon} /> <Roll text={n.label} />
+              </NavLink>
+            ))}
+          </div>
+        )
+      })}
     </nav>
   )
 }
@@ -57,12 +75,14 @@ function Who({ me, logout }) {
 export default function Layout() {
   const { me, logout } = useAuth()
   const [open, setOpen] = useState(false)
+  const [routeKey, setRouteKey] = useState(0)
   const location = useLocation()
-  useEffect(() => setOpen(false), [location.pathname])
+  useEffect(() => { setOpen(false); setRouteKey((k) => k + 1) }, [location.pathname])
 
   return (
     <div className="min-h-dvh">
       <CursorRing />
+      {routeKey > 0 ? <span key={routeKey} className="route-sweep no-print" aria-hidden="true" /> : null}
       {/* Collapsed icon rail on every screen size */}
       <aside className="no-print fixed inset-y-0 left-0 z-30 flex w-16 flex-col items-center gap-2 border-r border-white/10 bg-navy py-3 sidebar-scroll">
         <button type="button" onClick={() => setOpen(true)} className="grid size-11 place-items-center rounded-md text-white hover:bg-white/10" aria-label="Open menu">
@@ -76,7 +96,7 @@ export default function Layout() {
           <button type="button" className="absolute inset-0 bg-navy/40" aria-label="Close menu" onClick={() => setOpen(false)} />
           <div className="absolute inset-y-0 left-0 flex w-[min(300px,85vw)] flex-col gap-5 overflow-y-auto bg-navy p-4 text-white sidebar-scroll">
             <div className="flex items-center justify-between">
-              <Brand />
+              <Brand onClick={() => setOpen(false)} />
               <button type="button" onClick={() => setOpen(false)} className="grid size-11 place-items-center rounded-md hover:bg-white/10" aria-label="Close menu">
                 <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
               </button>
@@ -125,13 +145,13 @@ function CursorRing() {
   return <div ref={ref} className="cursor-ring no-print" aria-hidden="true" />
 }
 
-function Brand() {
+function Brand({ onClick }) {
   return (
-    <div className="flex items-center gap-3 px-1">
+    <Link to="/" onClick={onClick} className="flex items-center gap-3 rounded-[var(--radius-control)] px-1 no-underline">
       <img src={asset('images/logo.png')} alt="" className="size-9 shrink-0" />
       <div className="leading-tight">
         <div className="font-display text-[17px] font-bold tracking-[-0.02em]">Esicom Suppliers</div>
       </div>
-    </div>
+    </Link>
   )
 }

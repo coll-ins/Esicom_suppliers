@@ -165,7 +165,7 @@ export default function Home() {
               to="/payments"
             />
             <Stat label="Invoiced today" value={kes(data.invoiced)} to="/documents?type=INV" />
-            <Stat label="Owed by customers" value={kes(data.owed)} sub={`${data.overdue_count} overdue ${data.overdue_count === 1 ? 'invoice' : 'invoices'}`} to="/documents?type=INV&status=overdue" />
+            <Stat label="Owed by customers" value={kes(data.owed)} sub={`${data.overdue_count} overdue ${data.overdue_count === 1 ? 'invoice' : 'invoices'}`} tone={data.overdue_count ? 'danger' : undefined} to="/documents?type=INV&status=overdue" />
             <Stat label="Items to reorder" value={data.reorder_count} sub="At or below reorder level" to="/buy-list" />
           </div>
 

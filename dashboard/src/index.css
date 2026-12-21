@@ -115,6 +115,14 @@ a.underline:hover, a.underline:focus-visible { background-size: 100% 2px; }
 .ul-draw { background-image: linear-gradient(var(--color-blue), var(--color-blue)); background-repeat: no-repeat; background-position: 0 100%; background-size: 0% 2px; transition: background-size .28s var(--ease-soft); padding-bottom: 1px; }
 a:hover > .ul-draw, a:focus-visible > .ul-draw, .group:hover .ul-draw { background-size: 100% 2px; }
 
+/* Route sweep: a short line shows at once when a new screen starts to load. */
+@keyframes route-sweep { 0% { transform: scaleX(0); opacity: 1; } 70% { transform: scaleX(.85); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
+.route-sweep { position: fixed; left: 64px; right: 0; top: 0; z-index: 50; height: 2px; background: var(--color-blue); transform-origin: left; transform: scaleX(0); opacity: 0; pointer-events: none; animation: route-sweep .4s var(--ease-soft) forwards; }
+
+/* Saved screen: the end of a sale gets a clear, happy finish. */
+@keyframes saved-pop { 0% { transform: scale(.6) rotate(-8deg); opacity: 0; } 60% { transform: scale(1.08) rotate(2deg); opacity: 1; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
+.saved-check { box-shadow: 0 0 0 3px var(--color-gold-bg); animation: saved-pop .45s var(--ease-soft) both; }
+
 /* Cursor ring: a soft blue ring follows the pointer on desktop. */
 .cursor-ring { position: fixed; left: 0; top: 0; z-index: 60; width: 28px; height: 28px; border-radius: 9999px; border: 1.5px solid var(--color-blue); background: transparent; pointer-events: none; opacity: 0; transition: opacity .2s, background-color .2s; will-change: transform; }
 .cursor-ring[data-big="1"] { background: rgba(31, 78, 216, .1); }

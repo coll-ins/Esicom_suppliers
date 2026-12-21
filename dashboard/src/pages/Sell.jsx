@@ -215,7 +215,7 @@ export default function Sell({ mode }) {
     const doc = result.quotation || result.invoice
     return (
       <>
-        <PageHeader title={quotation ? 'Quotation saved' : result.on_tab ? 'Added to the tab' : 'Sale saved'} />
+        <PageHeader title={<span className="inline-flex items-center gap-3"><span className="saved-check grid size-10 shrink-0 place-items-center rounded-full bg-navy text-white sm:size-12" aria-hidden="true"><svg viewBox="0 0 24 24" className="size-6 sm:size-7" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>{quotation ? 'Quotation saved' : result.on_tab ? 'Added to the tab' : 'Sale saved'}</span>} />
         <div className="grid max-w-[720px] gap-5">
           {result.alert ? <Notice tone="warn">{result.alert}</Notice> : null}
           {result.on_tab ? (
@@ -242,7 +242,7 @@ export default function Sell({ mode }) {
             </Card>
           ) : null}
           <div className="flex flex-wrap gap-2">
-            <Button onClick={reset}>{quotation ? 'New quotation' : 'Record another sale'}</Button>
+            <Button onClick={reset} arrow="right">{quotation ? 'New quotation' : 'Record another sale'}</Button>
             <ButtonLink to="/">Back to Home</ButtonLink>
           </div>
         </div>
@@ -297,9 +297,9 @@ export default function Sell({ mode }) {
               {l.productId && (l.packSize || 1) > 1 ? (
                 <Button variant="quiet" onClick={() => togglePack(l.key)}>{l.asPack ? 'Pack' : 'Piece'}</Button>
               ) : null}
-              <button type="button" onClick={() => bump(l.key, -1)} className="grid size-9 place-items-center rounded-[var(--radius-control)] border border-line bg-white text-[18px] font-bold">-</button>
+              <button type="button" onClick={() => bump(l.key, -1)} aria-label={`One less ${l.description}`} className="grid size-11 place-items-center rounded-[var(--radius-control)] border border-line bg-white text-[20px] font-bold">−</button>
               <span className="min-w-[2ch] text-center font-bold tnum">{l.qty}</span>
-              <button type="button" onClick={() => bump(l.key, 1)} className="grid size-9 place-items-center rounded-[var(--radius-control)] border border-line bg-white text-[18px] font-bold">+</button>
+              <button type="button" onClick={() => bump(l.key, 1)} aria-label={`One more ${l.description}`} className="grid size-11 place-items-center rounded-[var(--radius-control)] border border-line bg-white text-[20px] font-bold">+</button>
               <Button variant="quiet" onClick={() => removeLine(l.key)}>Remove</Button>
             </div>
           </li>
@@ -339,24 +339,30 @@ export default function Sell({ mode }) {
   )
 
   const progress = (
-    <div className="mb-6 flex items-center gap-1 sm:gap-2" aria-label="Progress">
-      {steps.map((s, i) => (
-        <div key={s} className="flex items-center gap-1 sm:gap-2">
-          <span className={`grid size-8 shrink-0 place-items-center rounded-full text-[13px] font-bold ${i === stepIndex ? 'hop bg-navy text-white' : i < stepIndex ? 'bg-blue text-white' : 'bg-paper text-muted border border-line'}`}>{i + 1}</span>
-          <span className={`hidden text-[13px] font-bold lg:inline ${i === stepIndex ? 'text-navy' : 'text-muted'}`}>{s}</span>
-          {i < steps.length - 1 ? <span className="mx-0.5 h-px w-4 shrink-0 bg-line sm:w-8 lg:w-10" /> : null}
-        </div>
-      ))}
+    <div className="mb-6 grid gap-2" aria-label={`Progress: step ${stepIndex + 1} of ${steps.length}`}>
+      <div className="flex items-center gap-1 sm:gap-2">
+        {steps.map((s, i) => (
+          <div key={s} className="flex items-center gap-1 sm:gap-2">
+            <span className={`grid size-8 shrink-0 place-items-center rounded-full text-[13px] font-bold ${i === stepIndex ? 'hop bg-navy text-white ring-2 ring-blue/30 ring-offset-2' : i < stepIndex ? 'bg-blue text-white' : 'bg-paper text-muted border border-line'}`}>{i + 1}</span>
+            <span className={`hidden text-[13px] font-bold lg:inline ${i === stepIndex ? 'text-navy' : 'text-muted'}`}>{s}</span>
+            {i < steps.length - 1 ? <span className={`mx-0.5 h-px w-4 shrink-0 sm:w-8 lg:w-10 ${i < stepIndex ? 'bg-blue' : 'bg-line'}`} /> : null}
+          </div>
+        ))}
+      </div>
+      <div className="flex items-center gap-2">
+        <span className="h-1 flex-1 overflow-hidden rounded-full bg-pale"><span className="block h-full rounded-full bg-blue transition-[width] duration-300 ease-[var(--ease-soft)]" style={{ width: `${(stepIndex / (steps.length - 1)) * 100}%` }} /></span>
+        <span className="text-xs font-bold text-muted tnum lg:hidden">Step {stepIndex + 1} of {steps.length}</span>
+      </div>
     </div>
   )
 
   const nav = wizard === 0 ? null : (
     <div className="mt-6 mb-24 flex flex-wrap items-center justify-between gap-3 lg:mb-0">
-      <Button variant="secondary" onClick={goBack} arrow="left">Back</Button>
+      <Button variant="secondary" onClick={goBack} arrow="left" className="min-h-12 flex-1 sm:flex-none">Back</Button>
       {wizard === 1 ? null : wizard < lastStep ? (
-        <Button onClick={nextStep} arrow="right">Next</Button>
+        <Button onClick={nextStep} arrow="right" className="min-h-12 flex-1 sm:flex-none">Next</Button>
       ) : (
-        <Button onClick={save} loading={busy} arrow="right">{quotation ? 'Save quotation' : 'Save sale'}</Button>
+        <Button onClick={save} loading={busy} arrow="right" className="min-h-12 flex-1 sm:flex-none">{quotation ? 'Save quotation' : 'Save sale'}</Button>
       )}
     </div>
   )
