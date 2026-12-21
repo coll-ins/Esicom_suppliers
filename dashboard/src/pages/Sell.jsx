@@ -207,7 +207,7 @@ export default function Sell({ mode }) {
     setProfileQuery(''); setNewCust(false)
   }
 
-  const steps = quotation ? ['Customer', 'Items', 'Details', 'Review'] : ['Customer', 'Items', 'Payment', 'Review']
+  const steps = quotation ? ['Customer', 'Items', 'Cart', 'Review'] : ['Customer', 'Items', 'Payment', 'Review']
 
   if (wizard === 5 && result) {
     const doc = result.quotation || result.invoice
@@ -259,6 +259,41 @@ export default function Sell({ mode }) {
     go(wizard - 1)
   }
 
+  const selectedQty = (p) => {
+    const l = lines.find((x) => x.productId === p.id && !x.asPack)
+    return l ? wholeQty(l.qty).value || 0 : 0
+  }
+
+  const cartCard = (heading) => (
+    <Card className="grid gap-3">
+      <h2 className="text-[18px]">{heading}</h2>
+      <ul className="grid gap-2">
+        {parsed.map((l) => (
+          <li key={l.key} className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-line p-3">
+            <div className="min-w-0 flex-1">
+              <div className="font-bold">{l.description}</div>
+              <div className="text-sm text-muted">{l.asPack ? 'Pack' : 'Piece'} · {kes(l.p.value)} each</div>
+            </div>
+            <div className="flex items-center gap-2">
+              {l.productId && (l.packSize || 1) > 1 ? (
+                <Button variant="quiet" onClick={() => togglePack(l.key)}>{l.asPack ? 'Pack' : 'Piece'}</Button>
+              ) : null}
+              <button type="button" onClick={() => bump(l.key, -1)} className="grid size-9 place-items-center rounded-[var(--radius-control)] border border-line bg-white text-[18px] font-bold">-</button>
+              <span className="min-w-[2ch] text-center font-bold tnum">{l.qty}</span>
+              <button type="button" onClick={() => bump(l.key, 1)} className="grid size-9 place-items-center rounded-[var(--radius-control)] border border-line bg-white text-[18px] font-bold">+</button>
+              <Button variant="quiet" onClick={() => removeLine(l.key)}>Remove</Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className="flex items-center justify-between">
+        <Check label={`Add VAT (${percent}%)`} hint="Tick when the customer asks for an eTIMS invoice." checked={withVat} onChange={setWithVat} />
+      </div>
+      <TotalsRows rows={[['Subtotal', totals.subtotal], totals.showVat && [`VAT (${percent}%)`, totals.vat]]} />
+      <Band label="Total" amount={totals.total} sub={`${lines.length} ${lines.length === 1 ? 'line' : 'lines'}`} />
+    </Card>
+  )
+
   const progress = (
     <div className="mb-6 flex items-center gap-2" aria-label="Progress">
       {steps.map((s, i) => (
@@ -277,6 +312,7 @@ export default function Sell({ mode }) {
       {wizard === 1 ? null : wizard < 4 ? (
         <Button onClick={() => {
           if (wizard === 2 && !checkItems()) return
+          if (wizard === 3 && quotation && !checkItems()) return
           if (wizard === 3 && !checkPayment()) return
           go(wizard + 1)
         }}>Next</Button>
@@ -393,9 +429,12 @@ export default function Sell({ mode }) {
           <div className="grid gap-5">
             <h2 className="m-0 text-[20px] font-bold text-navy">2. Items</h2>
             <div className="grid max-w-4xl grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
-              {productList.filter((p) => p.active).map((p) => (
-                <button key={p.id} type="button" onClick={() => addProduct(p)} disabled={p.on_hand <= 0} className="flex aspect-square flex-col justify-between gap-2 rounded-[var(--radius-card)] border-2 border-navy/20 bg-white p-3 text-left transition-colors duration-150 hover:border-blue hover:bg-pale disabled:cursor-not-allowed disabled:opacity-55 sm:gap-3 sm:p-4">
+              {productList.filter((p) => p.active).map((p) => {
+                const picked = quotation ? selectedQty(p) : 0
+                return (
+                <button key={p.id} type="button" onClick={() => addProduct(p)} disabled={p.on_hand <= 0} className={`flex aspect-square flex-col justify-between gap-2 rounded-[var(--radius-card)] border-2 bg-white p-3 text-left transition-colors duration-150 hover:border-blue hover:bg-pale disabled:cursor-not-allowed disabled:opacity-55 sm:gap-3 sm:p-4 ${picked ? 'border-navy' : 'border-navy/20'}`}>
                   <span className="relative block min-h-0 w-full flex-1 overflow-hidden rounded-[calc(var(--radius-card)-6px)] border border-navy/10 bg-paper">
+                    {picked ? <span className="absolute right-1.5 top-1.5 z-10 grid min-w-6 place-items-center rounded-full bg-navy px-1.5 py-0.5 text-[11px] font-bold leading-none text-white tnum">{picked}</span> : null}
                     {p.photo ? (
                       <img src={productPhotoUrl(p)} alt="" loading="lazy" className="size-full object-cover" />
                     ) : (
@@ -413,44 +452,17 @@ export default function Sell({ mode }) {
                     <span className={`text-[11px] font-bold sm:text-xs ${p.on_hand <= 0 ? 'text-danger' : p.on_hand <= p.reorder_level ? 'text-warn' : 'text-ok'}`}>{p.on_hand <= 0 ? 'Out of stock' : `${p.on_hand} left`}</span>
                   </span>
                 </button>
-              ))}
+                )
+              })}
             </div>
             {errors.lines ? <p className="m-0 text-danger">{errors.lines}</p> : null}
             {errors.stock ? <p className="m-0 text-danger">{errors.stock}</p> : null}
           </div>
 
-          {lines.length ? (
-            <Card className="grid gap-3">
-              <h2 className="text-[18px]">Cart</h2>
-              <ul className="grid gap-2">
-                {parsed.map((l) => (
-                  <li key={l.key} className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-line p-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="font-bold">{l.description}</div>
-                      <div className="text-sm text-muted">{l.asPack ? 'Pack' : 'Piece'} · {kes(l.p.value)} each</div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {l.productId && (l.packSize || 1) > 1 ? (
-                        <Button variant="quiet" onClick={() => togglePack(l.key)}>{l.asPack ? 'Pack' : 'Piece'}</Button>
-                      ) : null}
-                      <button type="button" onClick={() => bump(l.key, -1)} className="grid size-9 place-items-center rounded-[var(--radius-control)] border border-line bg-white text-[18px] font-bold">-</button>
-                      <span className="min-w-[2ch] text-center font-bold tnum">{l.qty}</span>
-                      <button type="button" onClick={() => bump(l.key, 1)} className="grid size-9 place-items-center rounded-[var(--radius-control)] border border-line bg-white text-[18px] font-bold">+</button>
-                      <Button variant="quiet" onClick={() => removeLine(l.key)}>Remove</Button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-              <div className="flex items-center justify-between">
-                <Check label={`Add VAT (${percent}%)`} hint="Tick when the customer asks for an eTIMS invoice." checked={withVat} onChange={setWithVat} />
-              </div>
-              <TotalsRows rows={[['Subtotal', totals.subtotal], totals.showVat && [`VAT (${percent}%)`, totals.vat]]} />
-              <Band label="Total" amount={totals.total} sub={`${lines.length} ${lines.length === 1 ? 'line' : 'lines'}`} />
-            </Card>
-          ) : null}
+          {!quotation && lines.length ? cartCard('Cart') : null}
 
           {/* floating cart bar */}
-          {lines.length ? (
+          {!quotation && lines.length ? (
             <div className="fixed inset-x-0 bottom-16 z-30 mx-auto flex max-w-[480px] items-center justify-between gap-3 rounded-t-[var(--radius-control)] border border-line bg-navy px-4 py-3 text-white shadow-lg lg:bottom-0">
               <div>
                 <div className="text-[12px] font-bold uppercase tracking-[0.1em] text-white/70">{lines.length} item{lines.length === 1 ? '' : 's'}</div>
@@ -464,30 +476,10 @@ export default function Sell({ mode }) {
 
       {wizard === 3 && (
         quotation ? (
-          <Card className="grid gap-5">
-            <h2 className="text-[18px]">3. Details</h2>
-            <div className="grid gap-3">
-              <h3 className="m-0 text-[16px] font-bold">Cart</h3>
-              <ul className="grid gap-2">
-                {parsed.map((l) => (
-                  <li key={l.key} className="flex items-start justify-between gap-3 rounded-[var(--radius-control)] border border-line p-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="font-bold">{l.description}</div>
-                      <div className="text-sm text-muted">
-                        {l.q.value || 0} {l.asPack ? 'pack' : 'piece'}{(l.q.value || 0) === 1 ? '' : 's'} · {kes(l.p.value || 0)} each
-                      </div>
-                    </div>
-                    <div className="shrink-0 font-bold tnum">{kes((l.q.value || 0) * (l.p.value || 0))}</div>
-                  </li>
-                ))}
-              </ul>
-              <TotalsRows rows={[['Subtotal', totals.subtotal], totals.showVat && [`VAT (${percent}%)`, totals.vat]]} />
-              <Band label="Total" amount={totals.total} sub={`${lines.length} ${lines.length === 1 ? 'line' : 'lines'}`} />
-            </div>
-            <Field label="Valid until" optional hint="Leave empty to use the default from Settings.">
-              {(p) => <Input {...p} type="date" min={todayIso()} value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />}
-            </Field>
-          </Card>
+          <div className="grid gap-3">
+            {cartCard('3. Cart')}
+            {errors.lines ? <p className="m-0 text-danger">{errors.lines}</p> : null}
+          </div>
         ) : (
           <Card className="grid gap-4">
             <h2 className="text-[18px]">3. Payment</h2>
@@ -533,6 +525,11 @@ export default function Sell({ mode }) {
       {wizard === 4 && (
         <Card className="grid gap-4">
           <h2 className="text-[18px]">4. Review</h2>
+          {quotation ? (
+            <Field label="Valid until" optional hint="Leave empty to use the default from Settings.">
+              {(p) => <Input {...p} type="date" min={todayIso()} value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />}
+            </Field>
+          ) : null}
           <div className="grid gap-2">
             <div className="text-sm text-muted">Customer: {customer?.kind === 'walkin' ? 'Walk-in' : customer?.kind === 'existing' ? customer.customer.name : customer?.fields?.name}</div>
             <div className="text-sm text-muted">{lines.length} line{lines.length === 1 ? '' : 's'}</div>
