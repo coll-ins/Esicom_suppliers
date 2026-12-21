@@ -464,8 +464,26 @@ export default function Sell({ mode }) {
 
       {wizard === 3 && (
         quotation ? (
-          <Card className="grid gap-4">
-            <h2 className="text-[18px]">3. Valid until</h2>
+          <Card className="grid gap-5">
+            <h2 className="text-[18px]">3. Details</h2>
+            <div className="grid gap-3">
+              <h3 className="m-0 text-[16px] font-bold">Cart</h3>
+              <ul className="grid gap-2">
+                {parsed.map((l) => (
+                  <li key={l.key} className="flex items-start justify-between gap-3 rounded-[var(--radius-control)] border border-line p-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="font-bold">{l.description}</div>
+                      <div className="text-sm text-muted">
+                        {l.q.value || 0} {l.asPack ? 'pack' : 'piece'}{(l.q.value || 0) === 1 ? '' : 's'} · {kes(l.p.value || 0)} each
+                      </div>
+                    </div>
+                    <div className="shrink-0 font-bold tnum">{kes((l.q.value || 0) * (l.p.value || 0))}</div>
+                  </li>
+                ))}
+              </ul>
+              <TotalsRows rows={[['Subtotal', totals.subtotal], totals.showVat && [`VAT (${percent}%)`, totals.vat]]} />
+              <Band label="Total" amount={totals.total} sub={`${lines.length} ${lines.length === 1 ? 'line' : 'lines'}`} />
+            </div>
             <Field label="Valid until" optional hint="Leave empty to use the default from Settings.">
               {(p) => <Input {...p} type="date" min={todayIso()} value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />}
             </Field>
