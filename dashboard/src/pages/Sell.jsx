@@ -299,8 +299,8 @@ export default function Sell({ mode }) {
       {wizard === 0 && (
         <div className="grid gap-5">
           <div className="grid max-w-xl grid-cols-2 gap-3 sm:gap-4">
-            <button type="button" onClick={pickWalkIn} className="flex aspect-square flex-col justify-between gap-3 rounded-[var(--radius-card)] border-2 border-navy/20 bg-white p-3 text-left transition-colors duration-150 hover:border-blue hover:bg-pale sm:p-5">
-              <span className="grid size-10 place-items-center rounded-full bg-navy text-white sm:size-12" aria-hidden="true">
+            <button type="button" onClick={pickWalkIn} className="flex aspect-square flex-col justify-between gap-2 rounded-[var(--radius-card)] border-2 border-navy/20 bg-white p-3 text-left transition-colors duration-150 hover:border-blue hover:bg-pale sm:gap-3 sm:p-5">
+              <span className="hidden size-10 place-items-center rounded-full bg-navy text-white sm:grid sm:size-12" aria-hidden="true">
                 <svg viewBox="0 0 24 24" className="size-5 sm:size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6" /></svg>
               </span>
               <span>
@@ -308,8 +308,8 @@ export default function Sell({ mode }) {
                 <span className="mt-1 block text-[11px] leading-snug text-muted sm:text-sm">Pays now. No account kept. Goes straight to items.</span>
               </span>
             </button>
-            <button type="button" onClick={() => { setNewCust(false); go(1) }} className="flex aspect-square flex-col justify-between gap-3 rounded-[var(--radius-card)] border-2 border-navy/20 bg-white p-3 text-left transition-colors duration-150 hover:border-blue hover:bg-pale sm:p-5">
-              <span className="grid size-10 place-items-center rounded-full border-2 border-navy bg-white text-navy sm:size-12" aria-hidden="true">
+            <button type="button" onClick={() => { setNewCust(false); go(1) }} className="flex aspect-square flex-col justify-between gap-2 rounded-[var(--radius-card)] border-2 border-navy/20 bg-white p-3 text-left transition-colors duration-150 hover:border-blue hover:bg-pale sm:gap-3 sm:p-5">
+              <span className="hidden size-10 place-items-center rounded-full border-2 border-navy bg-white text-navy sm:grid sm:size-12" aria-hidden="true">
                 <svg viewBox="0 0 24 24" className="size-5 sm:size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5" /><circle cx="8.5" cy="11" r="2" /><path d="M5.5 16c.6-1.6 1.7-2.3 3-2.3s2.4.7 3 2.3" /><path d="M14.5 9.5H19M14.5 13H19" /></svg>
               </span>
               <span>
@@ -390,7 +390,7 @@ export default function Sell({ mode }) {
 
       {wizard === 2 && (
         <div className="grid gap-6">
-          <Card className="grid gap-4">
+          <Card className="grid gap-4 p-3 sm:p-5">
             <h2 className="text-[18px]">2. Items</h2>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
               {productList.filter((p) => p.active).map((p) => (
