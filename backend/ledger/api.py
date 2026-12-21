@@ -2936,6 +2936,8 @@ def seed_services():
 
 # Product photos and product names taken from the public website, so the ledger starts
 # with the same range the business sells. Prices start at 0 (editable) and stock at 0.
+_auto_seed_done = False
+
 WEBSITE_PRODUCTS = [
     ("bulk-print-materials.jpg", "Bulk print materials", "piece", 0),
     ("computer-consumables.jpg", "Computer consumables", "piece", 0),
@@ -2962,8 +2964,10 @@ def seed_products(force=False):
 
     from .models import Product
 
-    if not force and Product.objects.exists():
-        return
+    global _auto_seed_done
+    if not force:
+        if _auto_seed_done:
+            return
     photo_dir = Path(__file__).resolve().parent / "fixtures" / "product_photos"
     for filename, name, unit, price in WEBSITE_PRODUCTS:
         product = Product.objects.filter(name__iexact=name).first()
@@ -2999,6 +3003,9 @@ def seed_products(force=False):
                 product.save(update_fields=["photo"])
             except Exception:  # noqa: BLE001  storage may be read-only in tests
                 continue
+
+    if not force:
+        _auto_seed_done = True
 
 
 def expense_json(e):
