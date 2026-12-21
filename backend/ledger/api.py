@@ -3056,7 +3056,7 @@ def branding_jobs(request):
 
     if request.method == "POST":
         data = body(request)
-        customer = get_object_or_404(Customer, pk=int(data.get("customer")))
+        customer = customer_from(data, request)
         job = services.create_branding_job(
             request.user,
             customer,

@@ -10,6 +10,7 @@ const load = {
   Account: () => import('./pages/Account'),
   Audit: () => import('./pages/Audit'),
   Branding: () => import('./pages/Branding'),
+  BrandingNew: () => import('./pages/BrandingNew'),
   BuyList: () => import('./pages/BuyList'),
   CreditNote: () => import('./pages/CreditNote'),
   Dashboard: () => import('./pages/Dashboard'),
@@ -37,6 +38,7 @@ const load = {
 const Account = lazy(load.Account)
 const Audit = lazy(load.Audit)
 const Branding = lazy(load.Branding)
+const BrandingNew = lazy(load.BrandingNew)
 const BuyList = lazy(load.BuyList)
 const CreditNote = lazy(load.CreditNote)
 const Dashboard = lazy(load.Dashboard)
@@ -110,6 +112,7 @@ export default function App() {
         <Route path="expenses" element={can(me, 'expense.record') ? <Expenses /> : <Navigate to="/" replace />} />
         <Route path="returns" element={can(me, 'return.inspect') ? <Returns /> : <Navigate to="/" replace />} />
         <Route path="branding" element={can(me, 'sale.record') ? <Branding /> : <Navigate to="/" replace />} />
+        <Route path="branding/new" element={can(me, 'sale.record') ? <BrandingNew /> : <Navigate to="/" replace />} />
         <Route path="leads" element={<Leads />} />
         <Route path="uploads" element={<Uploads />} />
         <Route path="qr" element={<QrCode />} />

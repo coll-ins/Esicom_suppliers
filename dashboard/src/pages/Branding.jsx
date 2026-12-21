@@ -1,23 +1,9 @@
 import { useState } from 'react'
-import { Button, Card, Check, Choice, Dialog, Empty, ErrorBox, Field, Input, Loading, Notice, PageHeader, Pill, Select, TextArea, dateText, useLoad } from '../components/ui'
+import { Button, ButtonLink, Card, Choice, Empty, ErrorBox, Field, Input, Loading, Notice, PageHeader, Pill, Select, TextArea, dateText, useLoad } from '../components/ui'
 import { get, post } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { can } from '../lib/permissions'
 import { kes } from '../lib/money'
-
-const BRANDING_ITEMS = ['T-shirts', 'Pens', 'Notebooks', 'Corporate branding sheet', 'Caps', 'Mugs', 'Bags', 'Banners', 'Stickers', 'Uniforms', 'Other']
-
-const EMPTY_JOB = {
-  customer: '',
-  item_description: '',
-  front_description: '',
-  back_description: '',
-  agreed_price: '',
-  deposit: '',
-  deposit_required: false,
-  payment_method: 'cash',
-  discount: '',
-}
 
 function Action({ label, path, body, onDone, variant = 'primary' }) {
   const [busy, setBusy] = useState(false)
@@ -406,47 +392,14 @@ export default function Branding() {
   const [list, error, reload] = useLoad(() => get('/branding-jobs/'))
   const [customers, custError] = useLoad(() => get('/customers/'))
   const [products, prodError] = useLoad(() => get('/products/'))
-  const [adding, setAdding] = useState(false)
-  const [jobStep, setJobStep] = useState(1)
-  const [form, setForm] = useState(EMPTY_JOB)
-  const [busy, setBusy] = useState(false)
-  const [saveError, setSaveError] = useState(null)
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
+  // (new-job creation moved to /branding/new)
   const showCosts = can(me, 'cost.view')
-  const canDiscount = can(me, 'discount.give')
-
-  const submit = async (e) => {
-    e.preventDefault()
-    setBusy(true)
-    setSaveError(null)
-    try {
-      await post('/branding-jobs/', {
-        customer: Number(form.customer),
-        item_description: form.item_description,
-        front_description: form.front_description,
-        back_description: form.back_description,
-        agreed_price: Number(form.agreed_price || 0),
-        deposit: Number(form.deposit || 0),
-        discount: canDiscount ? Number(form.discount || 0) : 0,
-        deposit_required: form.deposit_required,
-        payment_method: form.payment_method,
-      })
-      setAdding(false)
-      setJobStep(1)
-      setForm(EMPTY_JOB)
-      reload()
-    } catch (err) {
-      setSaveError(err)
-    } finally {
-      setBusy(false)
-    }
-  }
 
   return (
     <>
       <PageHeader
         title="Branding jobs"
-        actions={        <Button onClick={() => { setForm(EMPTY_JOB); setSaveError(null); setJobStep(1); setAdding(true) }}>New branding job</Button>}
+        actions={<ButtonLink to="/branding/new" variant="primary">New branding job</ButtonLink>}
       >
         Design versions, approvals, meetings, costs, production and delivery for branded items.
       </PageHeader>
@@ -466,101 +419,7 @@ export default function Branding() {
         ))}
       </div>
 
-      <Dialog open={adding} title={`New branding job - step ${jobStep} of 4`} onClose={() => setAdding(false)}>
-        <ErrorBox error={saveError} />
-        {jobStep === 1 ? (
-          <div className="grid gap-4">
-            <Field label="Customer">
-              {(p) => (
-                <Select {...p} value={form.customer} onChange={set('customer')} required>
-                  <option value="">Choose a customer</option>
-                  {(customers || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </Select>
-              )}
-            </Field>
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" type="button" onClick={() => setAdding(false)}>Cancel</Button>
-              <Button type="button" onClick={() => setJobStep(2)} disabled={!form.customer}>Next</Button>
-            </div>
-          </div>
-        ) : null}
-        {jobStep === 2 ? (
-          <div className="grid gap-4">
-            <div className="text-[15px] font-bold">What will be branded?</div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {BRANDING_ITEMS.map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => setForm({ ...form, item_description: item === 'Other' ? '' : item })}
-                  className={`min-h-11 rounded-[var(--radius-control)] border px-3 py-2 text-left text-[14px] ${form.item_description === item || (item === 'Other' && !BRANDING_ITEMS.slice(0, -1).includes(form.item_description) && form.item_description) ? 'border-navy bg-paper font-bold' : 'border-line bg-white'}`}
-                >
-                  {item}
-                </button>
-              ))}
-            </div>
-            {(form.item_description === '' || !BRANDING_ITEMS.slice(0, -1).includes(form.item_description)) ? (
-              <Field label="Item description" hint="Type the item if it is not in the list above.">
-                {(p) => <Input {...p} value={form.item_description} onChange={set('item_description')} maxLength={300} required />}
-              </Field>
-            ) : null}
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" type="button" onClick={() => setJobStep(1)}>Back</Button>
-              <Button type="button" onClick={() => setJobStep(3)} disabled={!form.item_description}>Next</Button>
-            </div>
-          </div>
-        ) : null}
-        {jobStep === 3 ? (
-          <div className="grid gap-4">
-            <Field label="Agreed price (KES)">
-              {(p) => <Input {...p} value={form.agreed_price} onChange={set('agreed_price')} inputMode="numeric" required />}
-            </Field>
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" type="button" onClick={() => setJobStep(2)}>Back</Button>
-              <Button type="button" onClick={() => setJobStep(4)} disabled={!form.agreed_price}>Next</Button>
-            </div>
-          </div>
-        ) : null}
-        {jobStep === 4 ? (
-          <form className="grid gap-4" onSubmit={submit}>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Front description" optional>
-                {(p) => <Input {...p} value={form.front_description} onChange={set('front_description')} />}
-              </Field>
-              <Field label="Back description" optional>
-                {(p) => <Input {...p} value={form.back_description} onChange={set('back_description')} />}
-              </Field>
-            </div>
-            <details className="rounded-[var(--radius-control)] border border-line bg-paper p-3">
-              <summary className="min-h-11 cursor-pointer content-center text-[15px] font-bold">More options: deposit, discount and payment method</summary>
-              <div className="mt-3 grid gap-4">
-                <Field label="Deposit received (KES)" optional>
-                  {(p) => <Input {...p} value={form.deposit} onChange={set('deposit')} inputMode="numeric" />}
-                </Field>
-                {canDiscount ? (
-                  <Field label="Discount (KES)" optional hint="Owner only.">
-                    {(p) => <Input {...p} value={form.discount} onChange={set('discount')} inputMode="numeric" />}
-                  </Field>
-                ) : null}
-                <div className="grid gap-1.5">
-                  <span className="text-[15px] font-bold">Deposit paid by</span>
-                  <Choice label="Deposit paid by" value={form.payment_method} onChange={(v) => setForm({ ...form, payment_method: v })} options={[{ value: 'cash', label: 'Cash' }, { value: 'mpesa', label: 'M-Pesa' }, { value: 'bank', label: 'Bank' }]} />
-                </div>
-                <Check
-                  label="Deposit is required for this job"
-                  checked={form.deposit_required}
-                  onChange={(v) => setForm({ ...form, deposit_required: v })}
-                />
-              </div>
-            </details>
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" type="button" onClick={() => setJobStep(3)}>Back</Button>
-              <Button variant="secondary" type="button" onClick={() => setAdding(false)}>Cancel</Button>
-              <Button type="submit" loading={busy} disabled={!form.customer || !form.item_description || !form.agreed_price}>Save branding job</Button>
-            </div>
-          </form>
-        ) : null}
-      </Dialog>
+
     </>
   )
 }

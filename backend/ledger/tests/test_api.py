@@ -562,3 +562,50 @@ def test_product_photo_upload_get_and_remove(owner_client, staff_client, paper):
     d = owner_client.delete(f"/api/ledger/products/{paper.pk}/photo/")
     assert d.status_code == 200 and d.json()["photo"] == ""
     assert owner_client.get(f"/api/ledger/products/{paper.pk}/photo/").status_code == 404
+
+
+# ---------- branding job creation (API contract) ----------
+
+def test_branding_job_create_with_existing_customer(owner_client, customer):
+    r = post(owner_client, "/api/ledger/branding-jobs/", {
+        "customer_id": customer.pk,
+        "item_description": "T-shirts",
+        "agreed_price": 5000,
+    })
+    assert r.status_code == 201, r.content
+    body = r.json()
+    assert body["item_description"] == "T-shirts"
+    assert body["customer"] == customer.pk or body.get("customer_id") == customer.pk
+    # it shows up on the list
+    lst = owner_client.get("/api/ledger/branding-jobs/").json()
+    assert any(j["id"] == body["id"] for j in lst)
+
+
+def test_branding_job_create_with_new_customer(owner_client):
+    r = post(owner_client, "/api/ledger/branding-jobs/", {
+        "new_customer": {"name": "Fresh Brand Co", "phone": "0712345678", "email": "fresh@example.com"},
+        "item_description": "Bags",
+        "agreed_price": 4000,
+    })
+    assert r.status_code == 201, r.content
+    from ledger.models import Customer
+    assert Customer.objects.filter(name="Fresh Brand Co").exists()
+
+
+def test_branding_job_create_walk_in(owner_client):
+    r = post(owner_client, "/api/ledger/branding-jobs/", {
+        "walk_in": True,
+        "item_description": "Pens",
+        "agreed_price": 1000,
+    })
+    assert r.status_code == 201, r.content
+
+
+def test_branding_job_create_rejects_legacy_customer_field(owner_client, customer):
+    # regression guard: frontend must send customer_id, not customer
+    r = post(owner_client, "/api/ledger/branding-jobs/", {
+        "customer": customer.pk,
+        "item_description": "Mugs",
+        "agreed_price": 500,
+    })
+    assert r.status_code == 400

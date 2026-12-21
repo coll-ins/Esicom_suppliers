@@ -32,17 +32,17 @@ const links = (role, items = NAV) => visibleItems(items, me(role)).map((item) =>
 
 const EXPECTED = {
   owner: [
-    '/', '/dashboard', '/sell', '/documents', '/customers', '/payments', '/stock', '/buy-list',
-    '/returns', '/branding', '/expenses', '/reports', '/quotations/new', '/leads', '/uploads',
-    '/qr', '/settings', '/audit', '/account',
+    '/', '/dashboard', '/sell', '/documents', '/customers', '/payments', '/stock', '/services',
+    '/buy-list', '/returns', '/branding', '/expenses', '/day-book', '/reports', '/quotations/new',
+    '/leads', '/uploads', '/qr', '/settings', '/audit', '/account',
   ],
   admin: [
-    '/', '/dashboard', '/sell', '/documents', '/customers', '/payments', '/stock', '/buy-list',
-    '/returns', '/branding', '/expenses', '/reports', '/quotations/new', '/leads', '/uploads',
-    '/qr', '/audit', '/account',
+    '/', '/dashboard', '/sell', '/documents', '/customers', '/payments', '/stock', '/services',
+    '/buy-list', '/returns', '/branding', '/expenses', '/day-book', '/reports', '/quotations/new',
+    '/leads', '/uploads', '/qr', '/audit', '/account',
   ],
   staff: [
-    '/sell', '/documents', '/customers', '/payments', '/stock', '/buy-list', '/returns',
+    '/sell', '/documents', '/customers', '/payments', '/stock', '/services', '/buy-list', '/returns',
     '/branding', '/quotations/new', '/leads', '/uploads', '/qr', '/account',
   ],
   delivery: ['/account'],
@@ -89,9 +89,9 @@ describe('dashboard navigation by role', () => {
   })
 
   it('keeps the phone tab bar to the counter links per permission', () => {
-    expect(links('owner', TABS)).toEqual(['/', '/sell', '/documents', '/stock'])
-    expect(links('admin', TABS)).toEqual(['/', '/sell', '/documents', '/stock'])
-    expect(links('staff', TABS)).toEqual(['/sell', '/documents', '/stock'])
+    expect(links('owner', TABS)).toEqual(['/', '/sell', '/documents', '/stock', '/services', '/qr'])
+    expect(links('admin', TABS)).toEqual(['/', '/sell', '/documents', '/stock', '/services', '/qr'])
+    expect(links('staff', TABS)).toEqual(['/sell', '/documents', '/stock', '/services', '/qr'])
     expect(links('delivery', TABS)).toEqual([])
   })
 
