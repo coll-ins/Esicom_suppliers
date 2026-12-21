@@ -13,7 +13,7 @@ export default function DayBook() {
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7))
   const [picked, setPicked] = useState(null)
   const [book, error, reload] = useLoad(() => get(`/book/?month=${month}`), [month])
-  const [activity, actError, actReload] = useLoad(() => (picked ? get(`/activity/?date=${picked}`) : null), [picked])
+  const [activity, actError, actReload] = useLoad(() => (picked ? get(`/activity/?date=${picked}`) : Promise.resolve(null)), [picked])
 
   const days = book?.days || []
   const max = Math.max(1, ...days.map((d) => Math.max(d.collected, d.invoiced, d.expenses)))
