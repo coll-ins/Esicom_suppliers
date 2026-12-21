@@ -2970,7 +2970,7 @@ def expenses(request):
 
 
 @ledger_view(["GET", "POST"], perm="sale.record")
-def services(request):
+def service_list(request):
     from .blueprint_models import Service
 
     seed_services()
@@ -2980,8 +2980,7 @@ def services(request):
         unit = clean_text(data.get("unit") or "job", "Unit", min_len=1, max_len=30)
         price = whole_kes(data.get("price", 0), "Price", minimum=0)
         s = Service.objects.create(name=name, unit=unit, price=price, active=flag(data.get("active", True)))
-        services_audit = __import__("ledger.services", fromlist=["audit"])
-        services_audit.audit(request.user, "create", "service", s.pk, f"Added service {s.name}")
+        services.audit(request.user, "create", "service", s.pk, f"Added service {s.name}")
         return Response(service_json(s), status=201)
     qs = Service.objects.filter(active=True) if request.query_params.get("active") != "0" else Service.objects.all()
     return Response([service_json(s) for s in qs.order_by("name")])

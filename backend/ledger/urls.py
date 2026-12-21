@@ -105,7 +105,7 @@ urlpatterns = [
     path("cancellations/<int:pk>/refund/", api.cancellation_refund),
     path("return-cases/", api.return_cases),
     path("expenses/", api.expenses),
-    path("services/", api.services),
+    path("services/", api.service_list),
     path("services/<int:pk>/", api.service_detail),
     path("targets/weekly/", api.weekly_target),
     path("activity/", api.day_activity),
