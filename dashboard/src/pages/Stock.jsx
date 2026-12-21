@@ -109,7 +109,7 @@ export default function Stock() {
               <Link to={`/stock/${p.id}`} className="block">
                 <div className="aspect-square w-14 overflow-hidden rounded-[var(--radius-control)] border border-line bg-paper">
                   {productPhotoUrl(p) ? (
-                    <img src={productPhotoUrl(p)} alt="" loading="lazy" className="size-full object-cover" />
+                    <img src={productPhotoUrl(p)} alt="" className="size-full object-cover" />
                   ) : (
                     <div className="grid size-full place-items-center text-[10px] text-muted">No photo</div>
                   )}
