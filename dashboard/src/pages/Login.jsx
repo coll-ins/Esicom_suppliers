@@ -29,8 +29,11 @@ export default function Login() {
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[minmax(0,1fr)_520px]">
-      <div className="h-44 bg-cover bg-center grayscale contrast-125 sm:h-64 lg:h-auto" style={{ backgroundImage: `url(${asset('images/login.webp')})` }} role="img" aria-label="Esicom office supplies" />
-      <main className="mx-auto grid w-full max-w-[520px] content-center gap-6 border-l border-line bg-white px-4 py-8 sm:px-8 lg:px-12">
+      <div className="relative h-44 overflow-hidden sm:h-64 lg:h-auto">
+        <div className="absolute inset-0 bg-cover bg-center saturate-125" style={{ backgroundImage: `url(${asset('images/login.webp')})` }} role="img" aria-label="Esicom office supplies" />
+        <div className="absolute inset-0 bg-gradient-to-br from-navy/75 via-blue/35 to-gold/25" />
+      </div>
+      <main className="mx-auto grid w-full max-w-[520px] content-center gap-6 border-l border-line bg-gradient-to-b from-white to-gold-bg/60 px-4 py-8 sm:px-8 lg:px-12">
         <div className="flex items-center gap-3">
           <img src={asset('images/logo.png')} alt="" className="size-12" />
           <div>
