@@ -16,6 +16,7 @@ const load = {
   CustomerView: () => import('./pages/CustomerView'),
   Customers: () => import('./pages/Customers'),
   DayBook: () => import('./pages/DayBook'),
+  DayBookDetail: () => import('./pages/DayBookDetail'),
   DocumentView: () => import('./pages/DocumentView'),
   Documents: () => import('./pages/Documents'),
   Expenses: () => import('./pages/Expenses'),
@@ -42,6 +43,7 @@ const Dashboard = lazy(load.Dashboard)
 const CustomerView = lazy(load.CustomerView)
 const Customers = lazy(load.Customers)
 const DayBook = lazy(load.DayBook)
+const DayBookDetail = lazy(load.DayBookDetail)
 const DocumentView = lazy(load.DocumentView)
 const Documents = lazy(load.Documents)
 const Expenses = lazy(load.Expenses)
@@ -103,6 +105,7 @@ export default function App() {
         <Route path="reports" element={can(me, 'report.view') ? <Reports /> : <Navigate to="/" replace />} />
         <Route path="dashboard" element={can(me, 'report.view') ? <Dashboard /> : <Navigate to="/" replace />} />
         <Route path="day-book" element={can(me, 'report.view') ? <DayBook /> : <Navigate to="/" replace />} />
+        <Route path="day-book/:date" element={can(me, 'report.view') ? <DayBookDetail /> : <Navigate to="/" replace />} />
         <Route path="services" element={can(me, 'sale.record') ? <Services /> : <Navigate to="/" replace />} />
         <Route path="expenses" element={can(me, 'expense.record') ? <Expenses /> : <Navigate to="/" replace />} />
         <Route path="returns" element={can(me, 'return.inspect') ? <Returns /> : <Navigate to="/" replace />} />

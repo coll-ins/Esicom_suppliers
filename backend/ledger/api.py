@@ -3239,11 +3239,42 @@ def day_activity(request):
     expenses_qs = Expense.objects.filter(occurred_at__date=day)
     events = []
     for d in invoiced.select_related("customer"):
-        events.append({"at": d.created_at, "kind": "sale", "title": f"Invoice {d.number}", "detail": d.customer.name, "amount": d.total})
+        events.append({
+            "at": d.created_at,
+            "kind": "sale",
+            "title": f"Invoice {d.number}",
+            "detail": d.customer.name,
+            "amount": d.total,
+            "lines": [
+                {
+                    "description": ln.description,
+                    "qty": ln.qty,
+                    "unit_price": ln.unit_price,
+                    "amount": ln.amount,
+                }
+                for ln in d.lines.all()
+            ],
+            "customer": d.customer.name,
+        })
     for p in collected.select_related("customer"):
-        events.append({"at": getattr(p, "paid_at", None) or p.created_at, "kind": "payment", "title": f"Payment from {p.customer.name}", "detail": p.get_method_display(), "amount": p.amount})
+        events.append({
+            "at": getattr(p, "paid_at", None) or p.created_at,
+            "kind": "payment",
+            "title": f"Payment from {p.customer.name}",
+            "detail": p.get_method_display(),
+            "amount": p.amount,
+            "reference": p.reference,
+            "customer": p.customer.name,
+        })
     for e in expenses_qs.select_related("account"):
-        events.append({"at": e.recorded_at, "kind": "expense", "title": f"Expense: {e.category}", "detail": e.note or e.account.code, "amount": -e.amount})
+        events.append({
+            "at": e.recorded_at,
+            "kind": "expense",
+            "title": f"Expense: {e.category}",
+            "detail": e.note or e.account.code,
+            "amount": -e.amount,
+            "category": e.category,
+        })
     events.sort(key=lambda x: x["at"])
     # profit: sales ex vat - cogs - expenses
     sales_ex_vat = invoiced.aggregate(s=Coalesce(Sum("subtotal"), 0))["s"] - invoiced.aggregate(v=Coalesce(Sum("vat"), 0))["v"]
@@ -3265,6 +3296,10 @@ def day_activity(request):
                     "title": e["title"],
                     "detail": e["detail"],
                     "amount": e["amount"],
+                    "lines": e.get("lines", []),
+                    "customer": e.get("customer"),
+                    "reference": e.get("reference"),
+                    "category": e.get("category"),
                 }
                 for e in events
             ],
