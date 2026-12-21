@@ -177,7 +177,7 @@ export function Choice({ value, onChange, options, label }) {
           aria-checked={value === o.value}
           disabled={o.disabled}
           onClick={() => onChange(o.value)}
-          className={`min-h-11 rounded-[var(--radius-control)] px-3 text-[15px] font-bold disabled:opacity-40 ${ease} ${value === o.value ? 'bg-navy text-white' : 'text-navy hover:bg-white'}`}
+          className={`min-h-11 whitespace-nowrap rounded-[var(--radius-control)] px-2 text-[14px] font-bold disabled:opacity-40 sm:px-3 sm:text-[15px] ${ease} ${value === o.value ? 'bg-navy text-white' : 'text-navy hover:bg-white'}`}
         >
           {o.label}
         </button>

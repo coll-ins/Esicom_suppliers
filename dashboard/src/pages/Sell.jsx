@@ -536,7 +536,7 @@ export default function Sell({ mode }) {
         </Card>
       )}
 
-      {wizard === lastStep && reviewCard(`${wizard + 1}. Review`)}
+      {wizard === lastStep && reviewCard(`${lastStep}. Review`)}
 
       {nav}
     </>
