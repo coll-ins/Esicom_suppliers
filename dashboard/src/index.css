@@ -123,14 +123,8 @@ a:hover > .ul-draw, a:focus-visible > .ul-draw, .group:hover .ul-draw { backgrou
 @keyframes saved-pop { 0% { transform: scale(.6) rotate(-8deg); opacity: 0; } 60% { transform: scale(1.08) rotate(2deg); opacity: 1; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
 .saved-check { box-shadow: 0 0 0 3px var(--color-gold-bg); animation: saved-pop .45s var(--ease-soft) both; }
 
-/* Cursor ring: a soft blue ring follows the pointer on desktop. */
-.cursor-ring { position: fixed; left: 0; top: 0; z-index: 60; width: 28px; height: 28px; border-radius: 9999px; border: 1.5px solid var(--color-blue); background: transparent; pointer-events: none; opacity: 0; transition: opacity .2s, background-color .2s; will-change: transform; }
-.cursor-ring[data-big="1"] { background: rgba(31, 78, 216, .1); }
-@media (hover: none), (pointer: coarse) { .cursor-ring { display: none; } }
-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
-  .cursor-ring { display: none; }
 }
 
 @media print {

@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { roleLabel, visibleItems } from '../lib/permissions'
@@ -81,7 +81,6 @@ export default function Layout() {
 
   return (
     <div className="min-h-dvh">
-      <CursorRing />
       {routeKey > 0 ? <span key={routeKey} className="route-sweep no-print" aria-hidden="true" /> : null}
       {/* Collapsed icon rail on every screen size */}
       <aside className="no-print fixed inset-y-0 left-0 z-30 flex w-16 flex-col items-center gap-2 border-r border-white/10 bg-navy py-3 sidebar-scroll">
@@ -116,33 +115,6 @@ export default function Layout() {
       </main>
     </div>
   )
-}
-
-// Cursor ring: a soft ring follows the pointer on desktop only.
-function CursorRing() {
-  const ref = useRef(null)
-  useEffect(() => {
-    const el = ref.current
-    if (!el || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    let x = -100, y = -100, tx = -100, ty = -100, raf = 0
-    const move = (e) => {
-      tx = e.clientX; ty = e.clientY
-      if (el.dataset.on !== '1') { el.dataset.on = '1'; x = tx; y = ty; el.style.opacity = '1' }
-      el.dataset.big = e.target.closest('a,button,[role="button"],input,select,textarea,label') ? '1' : '0'
-    }
-    const leave = () => { el.style.opacity = '0'; el.dataset.on = '0' }
-    const loop = () => {
-      x += (tx - x) * 0.22; y += (ty - y) * 0.22
-      el.style.transform = `translate3d(${x - 14}px, ${y - 14}px, 0) scale(${el.dataset.big === '1' ? 1.5 : 1})`
-      raf = requestAnimationFrame(loop)
-    }
-    window.addEventListener('pointermove', move, { passive: true })
-    document.addEventListener('pointerleave', leave)
-    raf = requestAnimationFrame(loop)
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('pointermove', move); document.removeEventListener('pointerleave', leave) }
-  }, [])
-  return <div ref={ref} className="cursor-ring no-print" aria-hidden="true" />
 }
 
 function Brand({ onClick }) {
