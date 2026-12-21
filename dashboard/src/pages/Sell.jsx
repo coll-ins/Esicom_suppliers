@@ -269,12 +269,12 @@ export default function Sell({ mode }) {
       <h2 className="text-[18px]">{heading}</h2>
       <ul className="grid gap-2">
         {parsed.map((l) => (
-          <li key={l.key} className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-line p-3">
+          <li key={l.key} className="grid gap-2 rounded-[var(--radius-control)] border border-line p-3 sm:flex sm:items-center sm:justify-between sm:gap-3">
             <div className="min-w-0 flex-1">
               <div className="font-bold">{l.description}</div>
               <div className="text-sm text-muted">{l.asPack ? 'Pack' : 'Piece'} · {kes(l.p.value)} each</div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {l.productId && (l.packSize || 1) > 1 ? (
                 <Button variant="quiet" onClick={() => togglePack(l.key)}>{l.asPack ? 'Pack' : 'Piece'}</Button>
               ) : null}
