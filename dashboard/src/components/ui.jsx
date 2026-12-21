@@ -99,7 +99,7 @@ export function Field({ label, hint, error, optional, children, className = '' }
   const errId = error ? `${id}-err` : undefined
   const describedBy = [hintId, errId].filter(Boolean).join(' ') || undefined
   return (
-    <div className={`grid gap-1.5 ${className}`}>
+    <div className={`grid min-w-0 gap-1.5 ${className}`}>
       <label htmlFor={id} className="text-[12px] font-bold uppercase tracking-[0.08em]">
         {label} {optional ? <span className="font-normal normal-case tracking-normal text-muted">(optional)</span> : null}
       </label>
@@ -110,7 +110,7 @@ export function Field({ label, hint, error, optional, children, className = '' }
   )
 }
 
-const control = 'w-full min-h-11 rounded-[var(--radius-control)] border border-line bg-white px-3 py-2.5 text-navy placeholder:text-muted/70 aria-[invalid=true]:border-danger focus:border-blue focus:outline-none focus-visible:outline-2 focus-visible:outline-blue'
+const control = 'w-full min-w-0 min-h-11 rounded-[var(--radius-control)] border border-line bg-white px-3 py-2.5 text-navy placeholder:text-muted/70 aria-[invalid=true]:border-danger focus:border-blue focus:outline-none focus-visible:outline-2 focus-visible:outline-blue'
 
 export function Input(props) {
   return <input className={`${control} tnum`} {...props} />
