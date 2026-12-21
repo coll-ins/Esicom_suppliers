@@ -15,6 +15,7 @@ let nextKey = 1
 
 export default function Sell({ mode }) {
   const quotation = mode === 'quotation'
+  const lastStep = quotation ? 4 : 5
   const { me } = useAuth()
   const percent = me.vat_percent
   const [withVat, setWithVat] = useState(false)
@@ -186,7 +187,7 @@ export default function Sell({ mode }) {
         }
         setResult(await post('/sales/', body, { 'Idempotency-Key': saveKey }))
       }
-      setWizard(5)
+      setWizard(lastStep + 1)
       window.scrollTo(0, 0)
     } catch (e) {
       setError(e)
@@ -207,9 +208,9 @@ export default function Sell({ mode }) {
     setProfileQuery(''); setNewCust(false)
   }
 
-  const steps = quotation ? ['Customer', 'Items', 'Cart', 'Review'] : ['Customer', 'Items', 'Payment', 'Review']
+  const steps = quotation ? ['Customer', 'Items', 'Cart', 'Review'] : ['Customer', 'Items', 'Cart', 'Payment', 'Review']
 
-  if (wizard === 5 && result) {
+  if (wizard === lastStep + 1 && result) {
     const doc = result.quotation || result.invoice
     return (
       <>
@@ -248,7 +249,7 @@ export default function Sell({ mode }) {
     )
   }
 
-  // Wizard steps: 0 choose customer type, 1 pick profile customer, 2 items, 3 payment, 4 review, 5 saved.
+  // Wizard steps: 0 choose customer type, 1 pick profile customer, 2 items, 3 cart, 4 payment (sale) or review (quotation), 5 review (sale), last + 1 saved.
   const stepIndex = wizard <= 1 ? 0 : wizard - 1
   const go = (n) => { setWizard(n); window.scrollTo(0, 0) }
   const pickWalkIn = () => { setCustomer({ kind: 'walkin' }); setErrors({}); go(2) }
@@ -294,13 +295,38 @@ export default function Sell({ mode }) {
     </Card>
   )
 
+  const reviewCard = (heading) => (
+    <Card className="grid gap-4">
+      <h2 className="text-[18px]">{heading}</h2>
+      {quotation ? (
+        <Field label="Valid until" optional hint="Leave empty to use the default from Settings.">
+          {(p) => <Input {...p} type="date" min={todayIso()} value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />}
+        </Field>
+      ) : null}
+      <div className="grid gap-2">
+        <div className="text-sm text-muted">Customer: {customer?.kind === 'walkin' ? 'Walk-in' : customer?.kind === 'existing' ? customer.customer.name : customer?.fields?.name}</div>
+        <div className="text-sm text-muted">{lines.length} line{lines.length === 1 ? '' : 's'}</div>
+      </div>
+      <TotalsRows rows={[['Subtotal', totals.subtotal], totals.showVat && [`VAT (${percent}%)`, totals.vat]]} />
+      <Band label="Total" amount={totals.total} />
+      <Notice tone="info">
+        {quotation
+          ? 'Save the quotation?'
+          : effectivePay === 'now'
+            ? `Save the sale, record ${kes(amount.value || 0)} by ${pay.method === 'mpesa' ? 'M-Pesa' : pay.method === 'cash' ? 'cash' : 'bank'}, and take items off stock?`
+            : onTab ? 'Add these items to the tab and take them off stock?' : 'Issue an invoice on credit and take items off stock?'}
+      </Notice>
+      {Object.keys(errors).length ? <p className="m-0 text-sm text-danger">Fix the fields marked in red first.</p> : null}
+    </Card>
+  )
+
   const progress = (
-    <div className="mb-6 flex items-center gap-2" aria-label="Progress">
+    <div className="mb-6 flex items-center gap-1 sm:gap-2" aria-label="Progress">
       {steps.map((s, i) => (
-        <div key={s} className="flex items-center gap-2">
-          <span className={`grid size-8 place-items-center rounded-full text-[13px] font-bold ${i === stepIndex ? 'bg-navy text-white' : i < stepIndex ? 'bg-blue text-white' : 'bg-paper text-muted border border-line'}`}>{i + 1}</span>
-          <span className={`hidden text-[13px] font-bold sm:inline ${i === stepIndex ? 'text-navy' : 'text-muted'}`}>{s}</span>
-          {i < steps.length - 1 ? <span className="mx-1 h-px w-6 bg-line sm:w-10" /> : null}
+        <div key={s} className="flex items-center gap-1 sm:gap-2">
+          <span className={`grid size-8 shrink-0 place-items-center rounded-full text-[13px] font-bold ${i === stepIndex ? 'bg-navy text-white' : i < stepIndex ? 'bg-blue text-white' : 'bg-paper text-muted border border-line'}`}>{i + 1}</span>
+          <span className={`hidden text-[13px] font-bold lg:inline ${i === stepIndex ? 'text-navy' : 'text-muted'}`}>{s}</span>
+          {i < steps.length - 1 ? <span className="mx-0.5 h-px w-4 shrink-0 bg-line sm:w-8 lg:w-10" /> : null}
         </div>
       ))}
     </div>
@@ -309,11 +335,10 @@ export default function Sell({ mode }) {
   const nav = wizard === 0 ? null : (
     <div className="mt-6 mb-24 flex flex-wrap items-center justify-between gap-3 lg:mb-0">
       <Button variant="secondary" onClick={goBack}>Back</Button>
-      {wizard === 1 ? null : wizard < 4 ? (
+      {wizard === 1 ? null : wizard < lastStep ? (
         <Button onClick={() => {
-          if (wizard === 2 && !checkItems()) return
-          if (wizard === 3 && quotation && !checkItems()) return
-          if (wizard === 3 && !checkPayment()) return
+          if ((wizard === 2 || wizard === 3) && !checkItems()) return
+          if (!quotation && wizard === 4 && !checkPayment()) return
           go(wizard + 1)
         }}>Next</Button>
       ) : (
@@ -430,7 +455,7 @@ export default function Sell({ mode }) {
             <h2 className="m-0 text-[20px] font-bold text-navy">2. Items</h2>
             <div className="grid max-w-4xl grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
               {productList.filter((p) => p.active).map((p) => {
-                const picked = quotation ? selectedQty(p) : 0
+                const picked = selectedQty(p)
                 return (
                 <button key={p.id} type="button" onClick={() => addProduct(p)} disabled={p.on_hand <= 0} className={`flex aspect-square flex-col justify-between gap-2 rounded-[var(--radius-card)] border-2 bg-white p-3 text-left transition-colors duration-150 hover:border-blue hover:bg-pale disabled:cursor-not-allowed disabled:opacity-55 sm:gap-3 sm:p-4 ${picked ? 'border-navy' : 'border-navy/20'}`}>
                   <span className="relative block min-h-0 w-full flex-1 overflow-hidden rounded-[calc(var(--radius-card)-6px)] border border-navy/10 bg-paper">
@@ -459,30 +484,20 @@ export default function Sell({ mode }) {
             {errors.stock ? <p className="m-0 text-danger">{errors.stock}</p> : null}
           </div>
 
-          {!quotation && lines.length ? cartCard('Cart') : null}
-
-          {/* floating cart bar */}
-          {!quotation && lines.length ? (
-            <div className="fixed inset-x-0 bottom-16 z-30 mx-auto flex max-w-[480px] items-center justify-between gap-3 rounded-t-[var(--radius-control)] border border-line bg-navy px-4 py-3 text-white shadow-lg lg:bottom-0">
-              <div>
-                <div className="text-[12px] font-bold uppercase tracking-[0.1em] text-white/70">{lines.length} item{lines.length === 1 ? '' : 's'}</div>
-                <div className="font-display text-[20px] font-bold text-[var(--color-gold-bright)] tnum">{kes(totals.total)}</div>
-              </div>
-              <Button onClick={() => { if (checkItems()) go(3) }}>Continue</Button>
-            </div>
-          ) : null}
         </div>
       )}
 
       {wizard === 3 && (
-        quotation ? (
-          <div className="grid gap-3">
-            {cartCard('3. Cart')}
-            {errors.lines ? <p className="m-0 text-danger">{errors.lines}</p> : null}
-          </div>
-        ) : (
-          <Card className="grid gap-4">
-            <h2 className="text-[18px]">3. Payment</h2>
+        <div className="grid gap-3">
+          {cartCard('3. Cart')}
+          {errors.lines ? <p className="m-0 text-danger">{errors.lines}</p> : null}
+          {errors.stock ? <p className="m-0 text-danger">{errors.stock}</p> : null}
+        </div>
+      )}
+
+      {!quotation && wizard === 4 && (
+        <Card className="grid gap-4">
+          <h2 className="text-[18px]">4. Payment</h2>
             <Choice
               label="Payment"
               value={effectivePay}
@@ -518,34 +533,10 @@ export default function Sell({ mode }) {
                 ) : null}
               </div>
             )}
-          </Card>
-        )
-      )}
-
-      {wizard === 4 && (
-        <Card className="grid gap-4">
-          <h2 className="text-[18px]">4. Review</h2>
-          {quotation ? (
-            <Field label="Valid until" optional hint="Leave empty to use the default from Settings.">
-              {(p) => <Input {...p} type="date" min={todayIso()} value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />}
-            </Field>
-          ) : null}
-          <div className="grid gap-2">
-            <div className="text-sm text-muted">Customer: {customer?.kind === 'walkin' ? 'Walk-in' : customer?.kind === 'existing' ? customer.customer.name : customer?.fields?.name}</div>
-            <div className="text-sm text-muted">{lines.length} line{lines.length === 1 ? '' : 's'}</div>
-          </div>
-          <TotalsRows rows={[['Subtotal', totals.subtotal], totals.showVat && [`VAT (${percent}%)`, totals.vat]]} />
-          <Band label="Total" amount={totals.total} />
-          <Notice tone="info">
-            {quotation
-              ? 'Save the quotation?'
-              : effectivePay === 'now'
-                ? `Save the sale, record ${kes(amount.value || 0)} by ${pay.method === 'mpesa' ? 'M-Pesa' : pay.method === 'cash' ? 'cash' : 'bank'}, and take items off stock?`
-                : onTab ? 'Add these items to the tab and take them off stock?' : 'Issue an invoice on credit and take items off stock?'}
-          </Notice>
-          {Object.keys(errors).length ? <p className="m-0 text-sm text-danger">Fix the fields marked in red first.</p> : null}
         </Card>
       )}
+
+      {wizard === lastStep && reviewCard(`${wizard + 1}. Review`)}
 
       {nav}
     </>
