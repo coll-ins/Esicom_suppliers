@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ButtonLink, Card, ErrorBox, Loading, PageHeader, Pill, Stat, dateText, useLoad } from '../components/ui'
-import { get, post } from '../lib/api'
+import { get, post, put } from '../lib/api'
 import { kes } from '../lib/money'
 
 const METHOD = { mpesa: 'M-Pesa', cash: 'Cash', bank: 'Bank' }
@@ -141,7 +141,7 @@ export default function Home() {
   const saveTarget = async () => {
     setTargetBusy(true)
     try {
-      await post('/targets/weekly/', { amount: Number(targetInput || 0) })
+      await put('/targets/weekly/', { amount: Number(targetInput || 0) })
       targetReload()
       setTargetInput('')
     } catch (err) { console.error(err) }
