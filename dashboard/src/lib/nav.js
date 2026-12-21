@@ -13,7 +13,7 @@ export const NAV = [
   { to: '/returns', label: 'Returns', icon: 'returns', permission: 'return.inspect' },
   { to: '/branding', label: 'Branding', icon: 'branding', permission: 'sale.record' },
   { to: '/expenses', label: 'Expenses', icon: 'expense', permission: 'expense.record' },
-  { to: '/day-book', label: 'Day book', icon: 'reports', permission: 'report.view' },
+  { to: '/day-book', label: 'Day book', icon: 'calendar', permission: 'report.view' },
   { to: '/reports', label: 'Reports', icon: 'reports', permission: 'report.view' },
   { to: '/quotations/new', label: 'New quotation', icon: 'quote', permission: 'sale.record' },
   { to: '/leads', label: 'Website leads', icon: 'leads', permission: 'sale.record' },

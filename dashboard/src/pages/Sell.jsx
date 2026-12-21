@@ -307,6 +307,35 @@ export default function Sell({ mode }) {
             <div className="min-w-0 flex-1">
               <div className="font-bold">{l.description}</div>
               <div className="text-sm text-muted">{l.asPack ? 'Pack' : 'Piece'} · {kes(l.p.value)} each</div>
+              {!l.productId ? (
+                <div className="mt-2 grid gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold text-muted">Price (KES)</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={l.unitPrice}
+                      onChange={(e) => setLines(lines.map((x) => (x.key === l.key ? { ...x, unitPrice: e.target.value.replace(/[^0-9]/g, '') } : x)))}
+                      className="w-24 rounded-[var(--radius-control)] border border-line bg-white px-2 py-1 text-sm font-bold tnum"
+                      aria-label={`Price for ${l.description}`}
+                    />
+                  </div>
+                  {/binding/i.test(l.description) ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {[150, 200, 250, 300].map((v) => (
+                        <button key={v} type="button" onClick={() => setLines(lines.map((x) => (x.key === l.key ? { ...x, unitPrice: String(v) } : x)))} className="rounded-full border border-navy/25 bg-white px-2.5 py-1 text-xs font-bold text-navy hover:bg-pale">{v}</button>
+                      ))}
+                    </div>
+                  ) : null}
+                  {/lamination/i.test(l.description) ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {[50, 100, 150, 200].map((v) => (
+                        <button key={v} type="button" onClick={() => setLines(lines.map((x) => (x.key === l.key ? { ...x, unitPrice: String(v) } : x)))} className="rounded-full border border-navy/25 bg-white px-2.5 py-1 text-xs font-bold text-navy hover:bg-pale">{v}</button>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {l.productId && (l.packSize || 1) > 1 ? (

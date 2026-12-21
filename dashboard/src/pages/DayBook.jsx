@@ -18,6 +18,7 @@ export default function DayBook() {
   const days = book?.days || []
   const max = Math.max(1, ...days.map((d) => Math.max(d.collected, d.invoiced, d.expenses)))
   const monthLabel = new Date(month + '-01').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+  const pickedDay = days.find((d) => d.day === picked)
 
   return (
     <>
@@ -30,8 +31,15 @@ export default function DayBook() {
       {book ? (
         <div className="grid gap-6">
           <Card className="grid gap-3">
-            <h2 className="text-[18px]">By day</h2>
-            <div className="flex items-end gap-1 h-40">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-[18px]">By day</h2>
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-muted">
+                <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-navy" /> Collected</span>
+                <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-blue" /> Invoiced</span>
+                <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-warn" /> Expenses</span>
+              </div>
+            </div>
+            <div className="flex items-end gap-1 h-44">
               {days.map((d) => {
                 const on = picked === d.day
                 return (
@@ -43,11 +51,24 @@ export default function DayBook() {
                 )
               })}
             </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-muted">
-              <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-navy" /> Collected</span>
-              <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-blue" /> Invoiced</span>
-              <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-warn" /> Expenses</span>
+            <div className="flex flex-wrap gap-x-1 gap-y-1 text-[10px] text-muted">
+              {days.map((d) => {
+                const on = picked === d.day
+                const dayNum = new Date(d.day + 'T00:00:00').getDate()
+                return (
+                  <button key={d.day} type="button" onClick={() => setPicked(d.day)} className={`w-5 text-center font-bold ${on ? 'text-navy' : ''}`}>
+                    {dayNum}
+                  </button>
+                )
+              })}
             </div>
+            {pickedDay ? (
+              <div className="grid grid-cols-3 gap-2 rounded-[var(--radius-control)] bg-paper p-3 text-sm">
+                <div><div className="text-[11px] uppercase tracking-[0.08em] text-muted">Collected</div><div className="font-bold tnum">{kes(pickedDay.collected)}</div></div>
+                <div><div className="text-[11px] uppercase tracking-[0.08em] text-muted">Invoiced</div><div className="font-bold tnum">{kes(pickedDay.invoiced)}</div></div>
+                <div><div className="text-[11px] uppercase tracking-[0.08em] text-muted">Expenses</div><div className="font-bold tnum">{kes(pickedDay.expenses)}</div></div>
+              </div>
+            ) : <p className="m-0 text-sm text-muted">Tap a day to see its full records.</p>}
           </Card>
 
           <div className="grid gap-2">

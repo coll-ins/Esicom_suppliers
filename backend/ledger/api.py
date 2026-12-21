@@ -2919,11 +2919,13 @@ def seed_services():
         return
     for name, unit, price in [
         ("Printing", "page", 10),
-        ("Photocopy", "page", 5),
-        ("Scanning", "page", 10),
-        ("Lamination", "sheet", 50),
-        ("Binding", "book", 100),
-        ("Typing", "page", 20),
+        ("Printing (Colour)", "page", 20),
+        ("Photocopy", "page", 10),
+        ("Photocopy (Colour)", "page", 20),
+        ("Scanning", "page", 30),
+        ("Lamination", "sheet", 100),
+        ("Binding", "book", 150),
+        ("Typing", "page", 0),
     ]:
         Service.objects.create(name=name, unit=unit, price=price)
 
