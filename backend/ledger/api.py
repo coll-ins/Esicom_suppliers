@@ -54,6 +54,7 @@ from .blueprint_models import (
     ApprovalRequest,
     ReturnLine,
     SalesOrder,
+    Service,
     StockEvent,
     Supplier,
 )
@@ -397,6 +398,7 @@ def payment_json(p):
         "method_label": p.get_method_display(),
         "reference": p.reference,
         "received_on": p.received_on,
+        "paid_at": p.paid_at,
         "refunded": p.refunded,
         "unallocated": p.unallocated(),
         "void": p.void,
@@ -2906,6 +2908,26 @@ def return_cases(request):
     return Response([return_case_json(c) for c in qs[:200]])
 
 
+def service_json(s):
+    return {"id": s.pk, "name": s.name, "unit": s.unit, "price": s.price, "active": s.active}
+
+
+def seed_services():
+    from .blueprint_models import Service
+
+    if Service.objects.exists():
+        return
+    for name, unit, price in [
+        ("Printing", "page", 10),
+        ("Photocopy", "page", 5),
+        ("Scanning", "page", 10),
+        ("Lamination", "sheet", 50),
+        ("Binding", "book", 100),
+        ("Typing", "page", 20),
+    ]:
+        Service.objects.create(name=name, unit=unit, price=price)
+
+
 def expense_json(e):
     return {
         "id": e.pk,
@@ -2945,6 +2967,44 @@ def expenses(request):
         )
         return Response(expense_json(expense), status=201)
     return Response([expense_json(e) for e in Expense.objects.select_related("account")[:300]])
+
+
+@ledger_view(["GET", "POST"], perm="sale.record")
+def services(request):
+    from .blueprint_models import Service
+
+    seed_services()
+    if request.method == "POST":
+        data = body(request)
+        name = clean_text(data.get("name"), "Service name", min_len=2, max_len=120)
+        unit = clean_text(data.get("unit") or "job", "Unit", min_len=1, max_len=30)
+        price = whole_kes(data.get("price", 0), "Price", minimum=0)
+        s = Service.objects.create(name=name, unit=unit, price=price, active=flag(data.get("active", True)))
+        services_audit = __import__("ledger.services", fromlist=["audit"])
+        services_audit.audit(request.user, "create", "service", s.pk, f"Added service {s.name}")
+        return Response(service_json(s), status=201)
+    qs = Service.objects.filter(active=True) if request.query_params.get("active") != "0" else Service.objects.all()
+    return Response([service_json(s) for s in qs.order_by("name")])
+
+
+@ledger_view(["GET", "PATCH"], perm="sale.record")
+def service_detail(request, pk):
+    from .blueprint_models import Service
+
+    s = get_object_or_404(Service, pk=pk)
+    if request.method == "PATCH":
+        data = body(request)
+        if "name" in data:
+            s.name = clean_text(data.get("name"), "Service name", min_len=2, max_len=120)
+        if "unit" in data:
+            s.unit = clean_text(data.get("unit"), "Unit", min_len=1, max_len=30)
+        if "price" in data:
+            s.price = whole_kes(data.get("price"), "Price", minimum=0)
+        if "active" in data:
+            s.active = flag(data.get("active"))
+        s.save()
+        return Response(service_json(s))
+    return Response(service_json(s))
 
 
 def design_version_json(v):
@@ -3149,6 +3209,87 @@ def branding_job_cancel(request, pk):
 @ledger_view(["GET"], perm="report.view")
 def dashboard(request):
     return Response(reports.owner_dashboard())
+
+
+@ledger_view(["GET", "PUT"], perm="report.view")
+def weekly_target(request):
+    from .blueprint_models import SystemSetting
+
+    row = SystemSetting.objects.filter(key="weekly_target").first()
+    amount = 0
+    if row and isinstance(row.value, dict):
+        amount = int(row.value.get("amount") or 0)
+    if request.method == "PUT":
+        data = body(request)
+        amount = whole_kes(data.get("amount", 0), "Weekly target", minimum=0)
+        SystemSetting.objects.update_or_create(key="weekly_target", defaults={"value": {"amount": amount}})
+        return Response({"amount": amount})
+    return Response({"amount": amount})
+
+
+@ledger_view(["GET"], perm="report.view")
+def day_activity(request):
+    from .blueprint_models import Expense
+    from .models import DocType, Document, Payment
+
+    day = parse_date(request.query_params.get("date"), "Date") or services.today()
+    collected = Payment.objects.filter(void=False, received_on=day).exclude(method=Payment.Method.CREDIT_NOTE)
+    invoiced = Document.objects.filter(doc_type=DocType.INVOICE, void=False, issued_on=day)
+    expenses_qs = Expense.objects.filter(occurred_at__date=day)
+    events = []
+    for d in invoiced.select_related("customer"):
+        events.append({"at": d.created_at, "kind": "sale", "title": f"Invoice {d.number}", "detail": d.customer.name, "amount": d.total})
+    for p in collected.select_related("customer"):
+        events.append({"at": getattr(p, "paid_at", None) or p.created_at, "kind": "payment", "title": f"Payment from {p.customer.name}", "detail": p.get_method_display(), "amount": p.amount})
+    for e in expenses_qs.select_related("account"):
+        events.append({"at": e.recorded_at, "kind": "expense", "title": f"Expense: {e.category}", "detail": e.note or e.account.code, "amount": -e.amount})
+    events.sort(key=lambda x: x["at"])
+    # profit: sales ex vat - cogs - expenses
+    sales_ex_vat = invoiced.aggregate(s=Coalesce(Sum("subtotal"), 0))["s"] - invoiced.aggregate(v=Coalesce(Sum("vat"), 0))["v"]
+    # cogs from journal lines for invoices issued that day
+    from .blueprint_models import JournalLine
+    cogs = JournalLine.objects.filter(account__code="5000", entry__effective_date=day).aggregate(t=Coalesce(Sum("debit"), 0))["t"]
+    expenses_total = expenses_qs.aggregate(t=Coalesce(Sum("amount"), 0))["t"]
+    return Response(
+        {
+            "day": day.isoformat(),
+            "collected": collected.aggregate(s=Coalesce(Sum("amount"), 0))["s"],
+            "invoiced": invoiced.aggregate(s=Coalesce(Sum("total"), 0))["s"],
+            "expenses": expenses_total,
+            "profit": sales_ex_vat - cogs - expenses_total,
+            "events": [
+                {
+                    "at": e["at"].isoformat() if hasattr(e["at"], "isoformat") else str(e["at"]),
+                    "kind": e["kind"],
+                    "title": e["title"],
+                    "detail": e["detail"],
+                    "amount": e["amount"],
+                }
+                for e in events
+            ],
+        }
+    )
+
+
+@ledger_view(["GET"], perm="report.view")
+def month_book(request):
+    from .blueprint_models import Expense
+    from .models import DocType, Document, Payment
+
+    month = request.query_params.get("month") or services.today().strftime("%Y-%m")
+    year, mon = (int(x) for x in month.split("-"))
+    from calendar import monthrange
+
+    last = monthrange(year, mon)[1]
+    start = date(year, mon, 1)
+    days = []
+    for i in range(last):
+        day = start + timedelta(days=i)
+        collected = Payment.objects.filter(void=False, received_on=day).exclude(method=Payment.Method.CREDIT_NOTE).aggregate(s=Coalesce(Sum("amount"), 0))["s"]
+        invoiced = Document.objects.filter(doc_type=DocType.INVOICE, void=False, issued_on=day).aggregate(s=Coalesce(Sum("total"), 0))["s"]
+        expenses_total = Expense.objects.filter(occurred_at__date=day).aggregate(t=Coalesce(Sum("amount"), 0))["t"]
+        days.append({"day": day.isoformat(), "collected": collected, "invoiced": invoiced, "expenses": expenses_total})
+    return Response({"month": month, "days": days})
 
 
 @ledger_view(["GET"], perm="report.view")

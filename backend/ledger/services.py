@@ -920,6 +920,14 @@ def record_sale(
     invoice = _issue_invoice(
         user, customer, lines, due_on=today() if payment else due_on, related=related, discount=discount
     )
+    if payment:
+        try:
+            paid_amount = int(payment.get("amount") or 0)
+        except (TypeError, ValueError):
+            paid_amount = 0
+        if 0 < paid_amount < invoice.total:
+            invoice.allow_partial = True
+            invoice.save(update_fields=["allow_partial"])
     pay, over = None, 0
     if payment:
         # Credit kept from earlier may already have paid the invoice; then the money goes to other
@@ -2175,6 +2183,7 @@ def _record_payment(
         method=method,
         reference=reference,
         received_on=received,
+        paid_at=timezone.now(),
         refunded=extra if overpay == "refund" else 0,
         refund_note="Overpayment refunded" if extra and overpay == "refund" else "",
         created_by=user,

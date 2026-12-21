@@ -19,8 +19,8 @@ const railLinkCls = ({ isActive }) =>
 // Menu chunks: fewer items to scan at one time.
 const MENU_GROUPS = [
   { label: 'Counter', to: ['/', '/dashboard', '/sell', '/documents', '/customers', '/payments'] },
-  { label: 'Stock and jobs', to: ['/stock', '/buy-list', '/returns', '/branding'] },
-  { label: 'Books', to: ['/expenses', '/reports'] },
+  { label: 'Stock and jobs', to: ['/stock', '/buy-list', '/returns', '/branding', '/services'] },
+  { label: 'Books', to: ['/expenses', '/day-book', '/reports'] },
   { label: 'More', to: ['/quotations/new', '/leads', '/uploads', '/qr', '/settings', '/audit', '/account'] },
 ]
 

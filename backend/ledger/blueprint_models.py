@@ -656,6 +656,23 @@ class JobCost(models.Model):
         constraints = [models.CheckConstraint(condition=Q(amount__gt=0), name="job_cost_amount_positive")]
 
 
+class Service(models.Model):
+    """A sellable service such as printing or scanning. It has no stock."""
+
+    name = models.CharField(max_length=120)
+    unit = models.CharField(max_length=30, default="job")
+    price = models.PositiveIntegerField(default=0)
+    active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [models.UniqueConstraint(models.functions.Lower("name"), name="unique_service_name")]
+
+    def __str__(self):
+        return self.name
+
+
 # ---------- reports, future Daraja scope ----------
 
 

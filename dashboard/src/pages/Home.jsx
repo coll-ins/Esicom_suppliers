@@ -126,7 +126,27 @@ function Trend({ days }) {
 
 export default function Home() {
   const [data, error, reload] = useLoad(() => get('/home/'))
+  const todayIso = new Date().toISOString().slice(0, 10)
+  const [targetData, , targetReload] = useLoad(() => get('/targets/weekly/'))
+  const [activity] = useLoad(() => get(`/activity/?date=${todayIso}`))
+  const [book] = useLoad(() => get(`/book/?month=${todayIso.slice(0, 7)}`))
+  const [targetInput, setTargetInput] = useState('')
+  const [targetBusy, setTargetBusy] = useState(false)
+  const target = targetData?.amount || 0
+  const weekStart = (() => { const d = new Date(); const day = d.getDay(); const s = new Date(d); s.setDate(d.getDate() - day); return s.toISOString().slice(0, 10) })()
+  const weekDays = (book?.days || []).filter((d) => d.day >= weekStart && d.day <= todayIso)
+  const weekCollected = weekDays.reduce((s, d) => s + d.collected, 0)
+  const weekInvoiced = weekDays.reduce((s, d) => s + d.invoiced, 0)
   const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
+  const saveTarget = async () => {
+    setTargetBusy(true)
+    try {
+      await post('/targets/weekly/', { amount: Number(targetInput || 0) })
+      targetReload()
+      setTargetInput('')
+    } catch (err) { console.error(err) }
+    finally { setTargetBusy(false) }
+  }
 
   return (
     <>
@@ -177,6 +197,46 @@ export default function Home() {
               <span className="font-bold text-blue">Open leads</span>
             </Link>
           ) : null}
+
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Card className="grid gap-3">
+              <h2 className="text-[18px]">Weekly target</h2>
+              <div className="flex items-center gap-4">
+                <svg viewBox="0 0 120 120" className="size-24 shrink-0" aria-hidden="true">
+                  <circle cx="60" cy="60" r="50" fill="none" stroke="var(--color-line)" strokeWidth="10" />
+                  <circle cx="60" cy="60" r="50" fill="none" stroke="var(--color-blue)" strokeWidth="10" strokeLinecap="round" strokeDasharray={`${target > 0 ? Math.min(1, weekCollected / target) * 314 : 0} 314`} transform="rotate(-90 60 60)" />
+                  <text x="60" y="64" textAnchor="middle" className="font-display" style={{ fontSize: 16, fontWeight: 700, fill: 'var(--color-navy)' }}>{target > 0 ? `${Math.round((weekCollected / target) * 100)}%` : '—'}</text>
+                </svg>
+                <div className="grid gap-1">
+                  <div className="text-sm text-muted">Collected this week</div>
+                  <div className="font-display text-[20px] font-bold tnum">{kes(weekCollected)}</div>
+                  <div className="text-sm text-muted">Target {target ? kes(target) : 'not set'} · Invoiced {kes(weekInvoiced)}</div>
+                  <div className="flex items-center gap-2 mt-2">
+                    <input type="number" inputMode="numeric" value={targetInput} onChange={(e) => setTargetInput(e.target.value.replace(/[^0-9]/g, ''))} placeholder="Set weekly target" className="min-h-11 w-40 rounded-[var(--radius-control)] border border-line px-3" />
+                    <button type="button" onClick={saveTarget} disabled={targetBusy || !targetInput} className="min-h-11 rounded-[var(--radius-control)] border border-navy bg-navy px-3 text-white font-bold">Save</button>
+                  </div>
+                </div>
+              </div>
+            </Card>
+            <Card className="grid gap-3">
+              <h2 className="text-[18px]">Today's records</h2>
+              {activity?.events?.length ? (
+                <ul className="divide-y divide-line">
+                  {activity.events.map((e, i) => (
+                    <li key={i} className="grid grid-cols-[auto_1fr_auto] items-center gap-3 py-2">
+                      <span className="text-sm text-muted tnum">{new Date(e.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span>
+                      <span className="min-w-0">
+                        <span className="block font-bold">{e.title}</span>
+                        <span className="block text-sm text-muted">{e.detail}</span>
+                      </span>
+                      <span className={`font-bold tnum ${e.amount < 0 ? 'text-danger' : ''}`}>{kes(e.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="m-0 text-muted">No records yet today.</p>}
+              <Link to="/day-book" className="font-bold text-blue">Open day book</Link>
+            </Card>
+          </div>
 
           <Card className="p-0">
             <div className="flex items-center justify-between px-5 pt-4">

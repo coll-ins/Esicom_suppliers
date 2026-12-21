@@ -22,7 +22,9 @@ export default function Sell({ mode }) {
   const [params] = useSearchParams()
   const leadId = params.get('lead')
   const [products] = useLoad(() => get('/products/'))
+  const [services] = useLoad(() => get('/services/'))
   const [customers] = useLoad(() => get('/customers/'))
+  const [itemTab, setItemTab] = useState('products')
   const [customer, setCustomer] = useState(null)
   const [profileQuery, setProfileQuery] = useState('')
   const [newCust, setNewCust] = useState(false)
@@ -71,7 +73,8 @@ export default function Sell({ mode }) {
 
   const isWalkIn = customer?.kind === 'walkin'
   const effectivePay = isWalkIn ? 'now' : payMode
-  const amount = wholeKes(pay.amount === '' ? String(totals.total) : pay.amount, 'Amount paid', { min: 1 })
+  const isPaidNow = effectivePay === 'now' || effectivePay === 'part'
+  const amount = wholeKes(pay.amount, 'Amount paid', { min: 1 })
   const overpaid = amount.value !== undefined ? amount.value - totals.total : 0
   const onTab = !quotation && effectivePay === 'credit' &&
     (customer?.kind === 'existing' ? customer.customer.billing === 'tab' : customer?.fields?.billing === 'tab')
@@ -87,13 +90,23 @@ export default function Sell({ mode }) {
   const addProduct = (p) => {
     const pieceLine = lines.find((l) => l.productId === p.id && !l.asPack)
     if (pieceLine) {
-      setLines(lines.map((l) => (l === pieceLine ? { ...l, qty: String((wholeQty(l.qty).value || 0) + 1) } : l)))
+      // Already picked. Quantity changes happen in the Cart card.
       return
     }
     setLines([...lines, {
       key: nextKey++, productId: p.id, description: p.name, qty: '1',
       unitPrice: String(p.price), vatExempt: p.vat_exempt, onHand: p.on_hand,
       unit: p.unit, piecePrice: p.price, packSize: p.pack_size || 1, packLabel: p.pack_label || 'pack', asPack: false,
+    }])
+  }
+
+  const addService = (s) => {
+    const existing = lines.find((l) => !l.productId && l.description === s.name)
+    if (existing) return
+    setLines([...lines, {
+      key: nextKey++, productId: null, description: s.name, qty: '1',
+      unitPrice: String(s.price), vatExempt: false, onHand: null,
+      unit: s.unit,
     }])
   }
 
@@ -132,9 +145,10 @@ export default function Sell({ mode }) {
   const checkPayment = () => {
     if (quotation) return true
     const e = {}
-    if (effectivePay === 'now') {
+    if (isPaidNow) {
       if (amount.error) e.amount = amount.error
-      else if (amount.value < totals.total) e.amount = `Paid now must cover the total of ${kes(totals.total)}. For less, choose On credit.`
+      else if (effectivePay === 'now' && amount.value < totals.total) e.amount = `Paid now must cover the total of ${kes(totals.total)}. For less, choose Part payment.`
+      else if (effectivePay === 'part' && amount.value >= totals.total) e.amount = `Part payment must be less than the total of ${kes(totals.total)}.`
       if (pay.method === 'mpesa' && !pay.reference.trim()) e.reference = 'Enter the M-Pesa code from the message, for example TKB7XY12AB.'
     }
     setErrors((prev) => ({ ...prev, ...e }))
@@ -151,9 +165,10 @@ export default function Sell({ mode }) {
       if (l.p.error) e[`price${l.key}`] = l.p.error
     }
     if (Object.keys(stockProblems).length) e.stock = 'Some items are over the stock on hand.'
-    if (!quotation && effectivePay === 'now') {
+    if (!quotation && isPaidNow) {
       if (amount.error) e.amount = amount.error
-      else if (amount.value < totals.total) e.amount = `Paid now must cover the total of ${kes(totals.total)}. For less, choose On credit.`
+      else if (effectivePay === 'now' && amount.value < totals.total) e.amount = `Paid now must cover the total of ${kes(totals.total)}. For less, choose Part payment.`
+      else if (effectivePay === 'part' && amount.value >= totals.total) e.amount = `Part payment must be less than the total of ${kes(totals.total)}.`
       if (pay.method === 'mpesa' && !pay.reference.trim()) e.reference = 'Enter the M-Pesa code from the message, for example TKB7XY12AB.'
     }
     setErrors(e)
@@ -182,7 +197,7 @@ export default function Sell({ mode }) {
         setResult({ quotation: doc })
       } else {
         const body = { ...customerBody(), items, with_vat: withVat, due_on: effectivePay === 'credit' && dueOn ? dueOn : undefined }
-        if (effectivePay === 'now') {
+        if (isPaidNow) {
           body.paid_now = { amount: amount.value, method: pay.method, reference: pay.reference.trim(), overpay: pay.overpay }
           body.receipt = pay.receipt
         }
@@ -474,6 +489,11 @@ export default function Sell({ mode }) {
         <div className="grid gap-6">
           <div className="grid gap-5">
             <h2 className="m-0 text-[20px] font-bold text-navy">2. Items</h2>
+            <div className="flex gap-2" role="tablist" aria-label="Item type">
+              <button type="button" role="tab" aria-selected={itemTab === 'products'} onClick={() => setItemTab('products')} className={`min-h-11 rounded-[var(--radius-control)] border px-4 text-[15px] font-bold ${itemTab === 'products' ? 'border-navy bg-navy text-white' : 'border-navy/25 bg-white text-navy'}`}>Products</button>
+              <button type="button" role="tab" aria-selected={itemTab === 'services'} onClick={() => setItemTab('services')} className={`min-h-11 rounded-[var(--radius-control)] border px-4 text-[15px] font-bold ${itemTab === 'services' ? 'border-navy bg-navy text-white' : 'border-navy/25 bg-white text-navy'}`}>Services</button>
+            </div>
+            {itemTab === 'products' ? (
             <div className="grid max-w-4xl grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
               {productList.filter((p) => p.active).map((p) => {
                 const picked = selectedQty(p)
@@ -504,6 +524,30 @@ export default function Sell({ mode }) {
                 )
               })}
             </div>
+            ) : (
+            <div className="grid max-w-4xl grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+              {(services || []).filter((s) => s.active).map((s) => {
+                const picked = lines.some((l) => !l.productId && l.description === s.name)
+                return (
+                <button key={s.id} type="button" onClick={() => addService(s)} className={`lift relative flex aspect-square flex-col justify-between gap-2 rounded-[var(--radius-card)] border-2 bg-white p-3 text-left transition-colors duration-150 hover:border-blue ${picked ? 'hop border-navy' : 'border-navy/20'}`}>
+                  <span className={`plus ${picked ? 'is-on border-navy bg-navy text-white' : 'border-navy/30 bg-white text-navy'} absolute left-1.5 top-1.5 z-10 grid size-6 place-items-center rounded-full border`} aria-hidden="true">
+                    <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+                  </span>
+                  <span className="relative block min-h-0 w-full flex-1 overflow-hidden rounded-[calc(var(--radius-card)-6px)] border border-navy/10 bg-paper grid place-items-center" aria-hidden="true">
+                    <span className="hidden size-10 place-items-center rounded-full border-2 border-navy bg-white text-navy sm:grid sm:size-12">
+                      <svg viewBox="0 0 24 24" className="size-5 sm:size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2l3 7h7l-5.5 4 2 7-6.5-4.5L5.5 20l2-7L2 9h7z" /></svg>
+                    </span>
+                  </span>
+                  <span className="grid shrink-0 gap-0.5">
+                    <span className="line-clamp-2 font-display text-[14px] font-bold leading-tight text-navy sm:text-[16px]">{s.name}</span>
+                    <span className="text-[12px] font-bold text-navy tnum sm:text-sm">{kes(s.price)} <span className="font-normal text-muted">per {s.unit}</span></span>
+                    <span className="text-[11px] font-bold text-ok sm:text-xs">Service</span>
+                  </span>
+                </button>
+                )
+              })}
+            </div>
+            )}
             {errors.lines ? <p className="m-0 text-danger">{errors.lines}</p> : null}
             {errors.stock ? <p className="m-0 text-danger">{errors.stock}</p> : null}
           </div>
@@ -526,9 +570,13 @@ export default function Sell({ mode }) {
               label="Payment"
               value={effectivePay}
               onChange={setPayMode}
-              options={[{ value: 'now', label: 'Paid now' }, { value: 'credit', label: 'On credit', disabled: isWalkIn }]}
+              options={[
+                { value: 'now', label: 'Paid now' },
+                { value: 'part', label: 'Part payment', disabled: isWalkIn },
+                { value: 'credit', label: 'On credit', disabled: isWalkIn },
+              ]}
             />
-            {effectivePay === 'now' ? (
+            {isPaidNow ? (
               <div className="grid gap-4">
                 <Choice label="Method" value={pay.method} onChange={setMethod} options={[{ value: 'mpesa', label: 'M-Pesa' }, { value: 'cash', label: 'Cash' }, { value: 'bank', label: 'Bank' }]} />
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -539,6 +587,9 @@ export default function Sell({ mode }) {
                     {(p) => <Input {...p} value={pay.reference} maxLength={60} autoCapitalize="characters" onChange={(e) => setPay({ ...pay, reference: e.target.value })} />}
                   </Field>
                 </div>
+                {effectivePay === 'part' && amount.value !== undefined && amount.value < totals.total ? (
+                  <p className="m-0 text-sm text-muted">Remaining after this payment: {kes(totals.total - amount.value)}.</p>
+                ) : null}
                 {overpaid > 0 ? (
                   <div className="grid gap-2">
                     <span className="font-bold">They paid {kes(overpaid)} more than the total.</span>

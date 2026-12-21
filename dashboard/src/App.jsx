@@ -15,6 +15,7 @@ const load = {
   Dashboard: () => import('./pages/Dashboard'),
   CustomerView: () => import('./pages/CustomerView'),
   Customers: () => import('./pages/Customers'),
+  DayBook: () => import('./pages/DayBook'),
   DocumentView: () => import('./pages/DocumentView'),
   Documents: () => import('./pages/Documents'),
   Expenses: () => import('./pages/Expenses'),
@@ -27,6 +28,7 @@ const load = {
   Returns: () => import('./pages/Returns'),
   Sell: () => import('./pages/Sell'),
   Settings: () => import('./pages/Settings'),
+  Services: () => import('./pages/Services'),
   Stock: () => import('./pages/Stock'),
   StockNew: () => import('./pages/StockNew'),
   Uploads: () => import('./pages/Uploads'),
@@ -39,6 +41,7 @@ const CreditNote = lazy(load.CreditNote)
 const Dashboard = lazy(load.Dashboard)
 const CustomerView = lazy(load.CustomerView)
 const Customers = lazy(load.Customers)
+const DayBook = lazy(load.DayBook)
 const DocumentView = lazy(load.DocumentView)
 const Documents = lazy(load.Documents)
 const Expenses = lazy(load.Expenses)
@@ -51,6 +54,7 @@ const Reports = lazy(load.Reports)
 const Returns = lazy(load.Returns)
 const Sell = lazy(load.Sell)
 const Settings = lazy(load.Settings)
+const Services = lazy(load.Services)
 const Stock = lazy(load.Stock)
 const StockNew = lazy(load.StockNew)
 const Uploads = lazy(load.Uploads)
@@ -98,6 +102,8 @@ export default function App() {
         <Route path="buy-list" element={<BuyList />} />
         <Route path="reports" element={can(me, 'report.view') ? <Reports /> : <Navigate to="/" replace />} />
         <Route path="dashboard" element={can(me, 'report.view') ? <Dashboard /> : <Navigate to="/" replace />} />
+        <Route path="day-book" element={can(me, 'report.view') ? <DayBook /> : <Navigate to="/" replace />} />
+        <Route path="services" element={can(me, 'sale.record') ? <Services /> : <Navigate to="/" replace />} />
         <Route path="expenses" element={can(me, 'expense.record') ? <Expenses /> : <Navigate to="/" replace />} />
         <Route path="returns" element={can(me, 'return.inspect') ? <Returns /> : <Navigate to="/" replace />} />
         <Route path="branding" element={can(me, 'sale.record') ? <Branding /> : <Navigate to="/" replace />} />
