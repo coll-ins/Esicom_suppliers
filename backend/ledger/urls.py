@@ -43,6 +43,7 @@ urlpatterns = [
     path("suppliers/<int:pk>/", api.supplier_detail),
     path("purchases/", api.purchases),
     path("products/<int:pk>/", api.product_detail),
+    path("products/<int:pk>/photo/", api.product_photo),
     path("products/<int:pk>/receive/", api.product_receive),
     path("products/<int:pk>/take-out/", api.product_take_out),
     path("buy-list/", api.buy_list),

@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { MoveDialog, ProductFields, QuickSaleDialog, productBody, productErrors } from '../components/StockForms'
 import { BackLink, Button, Card, ErrorBox, Loading, Notice, PageHeader, Pill, Table, dateText, useLoad } from '../components/ui'
-import { get, patch } from '../lib/api'
+import { api, get, patch, post, productPhotoUrl } from '../lib/api'
+import { photoDataUrl } from '../lib/photo'
 import { useAuth } from '../lib/auth'
 import { kes } from '../lib/money'
 
@@ -85,6 +86,7 @@ export default function ProductView() {
           <h2 className="text-[18px]">Details</h2>
           {saved ? <Notice>Saved.</Notice> : null}
           <ErrorBox error={saveError} />
+          <ProductPhoto product={p} onChanged={reload} />
           <ProductFields f={form} setF={(v) => { setF(v); setSaved(false) }} errors={errors} />
           <Button loading={busy} onClick={save}>Save changes</Button>
           <Button variant={p.active ? 'danger' : 'secondary'} onClick={toggleActive}>{p.active ? 'Hide product' : 'Restore product'}</Button>
@@ -118,5 +120,63 @@ export default function ProductView() {
         />
       ) : null}
     </>
+  )
+}
+
+// Product photo: shown on the sale screen. The browser shrinks the photo before upload.
+function ProductPhoto({ product, onChanged }) {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState(null)
+  const input = useRef(null)
+  const url = productPhotoUrl(product)
+
+  const pick = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setBusy(true)
+    setErr(null)
+    try {
+      const photo = await photoDataUrl(file)
+      await post(`/products/${product.id}/photo/`, { photo })
+      onChanged()
+    } catch (ex) {
+      setErr(ex)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = async () => {
+    if (!window.confirm(`Remove the photo of ${product.name}?`)) return
+    setBusy(true)
+    setErr(null)
+    try {
+      await api(`/products/${product.id}/photo/`, { method: 'DELETE' })
+      onChanged()
+    } catch (ex) {
+      setErr(ex)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="grid gap-2">
+      <span className="text-[12px] font-bold uppercase tracking-[0.08em]">Photo</span>
+      <div className="aspect-[4/3] overflow-hidden rounded-[var(--radius-control)] border-2 border-line bg-paper">
+        {url ? (
+          <img src={url} alt={product.name} className="size-full object-cover" />
+        ) : (
+          <div className="grid size-full place-items-center px-3 text-center text-sm text-muted">No photo yet. It shows on the sale screen under the items.</div>
+        )}
+      </div>
+      <ErrorBox error={err} />
+      <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={pick} />
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" loading={busy} onClick={() => input.current?.click()}>{url ? 'Change photo' : 'Add photo'}</Button>
+        {url ? <Button variant="danger" disabled={busy} onClick={remove}>Remove</Button> : null}
+      </div>
+    </div>
   )
 }

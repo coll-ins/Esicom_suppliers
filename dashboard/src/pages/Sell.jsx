@@ -4,7 +4,7 @@ import Share from '../components/Share'
 import {
   Band, Button, ButtonLink, Card, Check, Choice, ErrorBox, Field, Input, Notice, PageHeader, TotalsRows, todayIso, useLoad,
 } from '../components/ui'
-import { get, newKey, post } from '../lib/api'
+import { get, newKey, post, productPhotoUrl } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { kes, saleTotals } from '../lib/money'
 import { lastChoice, rememberChoice } from '../lib/prefs'
@@ -22,8 +22,7 @@ export default function Sell({ mode }) {
   const leadId = params.get('lead')
   const [products] = useLoad(() => get('/products/'))
   const [customers] = useLoad(() => get('/customers/'))
-  const [customer, setCustomer] = useState(() => (quotation ? null : { kind: 'walkin' }))
-  const [showProfiles, setShowProfiles] = useState(false)
+  const [customer, setCustomer] = useState(null)
   const [profileQuery, setProfileQuery] = useState('')
   const [newCust, setNewCust] = useState(false)
   const [newCustFields, setNewCustFields] = useState({ name: '', phone: '', email: '', billing: 'per_sale' })
@@ -116,20 +115,6 @@ export default function Sell({ mode }) {
 
   const removeLine = (key) => setLines(lines.filter((l) => l.key !== key))
 
-  const checkCustomer = () => {
-    const e = {}
-    if (!customer) e.customer = 'Pick a customer, add a new one, or choose Walk-in.'
-    if (customer?.kind === 'new') {
-      if (textError(customer.fields.name, 'Name', { min: 2 })) e.name = 'Name is required.'
-      const ph = (customer.fields.phone || '').trim()
-      if (ph) {
-        // basic phone check
-      }
-    }
-    setErrors(e)
-    return !Object.keys(e).length
-  }
-
   const checkItems = () => {
     const e = {}
     if (!lines.length) e.lines = 'Add at least one item.'
@@ -201,7 +186,7 @@ export default function Sell({ mode }) {
         }
         setResult(await post('/sales/', body, { 'Idempotency-Key': saveKey }))
       }
-      setWizard(4)
+      setWizard(5)
       window.scrollTo(0, 0)
     } catch (e) {
       setError(e)
@@ -216,15 +201,15 @@ export default function Sell({ mode }) {
   }
 
   const reset = () => {
-    setCustomer(quotation ? null : { kind: 'walkin' }); setLines([])
+    setCustomer(null); setLines([])
     setPay({ method: lastChoice('payment.method', 'mpesa'), amount: '', reference: '', overpay: 'refund', receipt: false })
     setPayMode('now'); setDueOn(''); setValidUntil(''); setResult(null); setErrors({}); setWizard(0); setError(null); setSaveKey(newKey()); setWithVat(false)
-    setShowProfiles(false); setProfileQuery(''); setNewCust(false)
+    setProfileQuery(''); setNewCust(false)
   }
 
   const steps = quotation ? ['Customer', 'Items', 'Details', 'Review'] : ['Customer', 'Items', 'Payment', 'Review']
 
-  if (wizard === 4 && result) {
+  if (wizard === 5 && result) {
     const doc = result.quotation || result.invoice
     return (
       <>
@@ -263,28 +248,37 @@ export default function Sell({ mode }) {
     )
   }
 
+  // Wizard steps: 0 choose customer type, 1 pick profile customer, 2 items, 3 payment, 4 review, 5 saved.
+  const stepIndex = wizard <= 1 ? 0 : wizard - 1
+  const go = (n) => { setWizard(n); window.scrollTo(0, 0) }
+  const pickWalkIn = () => { setCustomer({ kind: 'walkin' }); setErrors({}); go(2) }
+  const pickCustomer = (c) => { setCustomer({ kind: 'existing', customer: c }); setErrors({}); go(2) }
+  const goBack = () => {
+    if (wizard === 1) return go(0)
+    if (wizard === 2) return go(customer && customer.kind !== 'walkin' ? 1 : 0)
+    go(wizard - 1)
+  }
+
   const progress = (
     <div className="mb-6 flex items-center gap-2" aria-label="Progress">
       {steps.map((s, i) => (
         <div key={s} className="flex items-center gap-2">
-          <span className={`grid size-8 place-items-center rounded-full text-[13px] font-bold ${i === wizard ? 'bg-navy text-white' : i < wizard ? 'bg-blue text-white' : 'bg-paper text-muted border border-line'}`}>{i + 1}</span>
-          <span className={`hidden text-[13px] font-bold sm:inline ${i === wizard ? 'text-navy' : 'text-muted'}`}>{s}</span>
+          <span className={`grid size-8 place-items-center rounded-full text-[13px] font-bold ${i === stepIndex ? 'bg-navy text-white' : i < stepIndex ? 'bg-blue text-white' : 'bg-paper text-muted border border-line'}`}>{i + 1}</span>
+          <span className={`hidden text-[13px] font-bold sm:inline ${i === stepIndex ? 'text-navy' : 'text-muted'}`}>{s}</span>
           {i < steps.length - 1 ? <span className="mx-1 h-px w-6 bg-line sm:w-10" /> : null}
         </div>
       ))}
     </div>
   )
 
-  const nav = (
+  const nav = wizard === 0 ? null : (
     <div className="mt-6 mb-24 flex flex-wrap items-center justify-between gap-3 lg:mb-0">
-      {wizard > 0 ? <Button variant="secondary" onClick={() => setWizard(wizard - 1)}>Back</Button> : <span />}
-      {wizard < steps.length - 1 ? (
+      <Button variant="secondary" onClick={goBack}>Back</Button>
+      {wizard === 1 ? null : wizard < 4 ? (
         <Button onClick={() => {
-          if (wizard === 0 && !checkCustomer()) return
-          if (wizard === 1 && !checkItems()) return
-          if (wizard === 2 && !checkPayment()) return
-          setWizard(wizard + 1)
-          window.scrollTo(0, 0)
+          if (wizard === 2 && !checkItems()) return
+          if (wizard === 3 && !checkPayment()) return
+          go(wizard + 1)
         }}>Next</Button>
       ) : (
         <Button onClick={save} loading={busy}>{quotation ? 'Save quotation' : 'Save sale'}</Button>
@@ -303,101 +297,120 @@ export default function Sell({ mode }) {
       {progress}
 
       {wizard === 0 && (
-        <Card className="grid gap-4">
-          <h2 className="text-[18px]">1. Customer</h2>
-          <div className="grid grid-cols-2 gap-3">
-            <button type="button" onClick={() => { setCustomer({ kind: 'walkin' }); setShowProfiles(false) }} className={`flex min-h-16 items-center justify-center rounded-[var(--radius-control)] border-2 px-4 py-3 text-[15px] font-bold ${customer?.kind === 'walkin' && !showProfiles ? 'border-navy bg-navy text-white' : 'border-line bg-white text-navy hover:border-navy'}`}>
-              Walk-in customer
+        <div className="grid gap-5">
+          <div className="grid max-w-xl grid-cols-2 gap-3 sm:gap-4">
+            <button type="button" onClick={pickWalkIn} className="flex aspect-square flex-col justify-between gap-3 rounded-[var(--radius-card)] border-2 border-navy/20 bg-white p-3 text-left transition-colors duration-150 hover:border-blue hover:bg-pale sm:p-5">
+              <span className="grid size-10 place-items-center rounded-full bg-navy text-white sm:size-12" aria-hidden="true">
+                <svg viewBox="0 0 24 24" className="size-5 sm:size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6" /></svg>
+              </span>
+              <span>
+                <span className="block font-display text-[17px] font-bold leading-tight text-navy sm:text-[22px]">Walk-in customer</span>
+                <span className="mt-1 block text-[11px] leading-snug text-muted sm:text-sm">Pays now. No account kept. Goes straight to items.</span>
+              </span>
             </button>
-            <button type="button" onClick={() => { setShowProfiles(true); if (customer?.kind === 'walkin') setCustomer(null) }} className={`flex min-h-16 items-center justify-center rounded-[var(--radius-control)] border-2 px-4 py-3 text-[15px] font-bold ${showProfiles ? 'border-navy bg-navy text-white' : 'border-line bg-white text-navy hover:border-navy'}`}>
-              Profile customer
+            <button type="button" onClick={() => { setNewCust(false); go(1) }} className="flex aspect-square flex-col justify-between gap-3 rounded-[var(--radius-card)] border-2 border-navy/20 bg-white p-3 text-left transition-colors duration-150 hover:border-blue hover:bg-pale sm:p-5">
+              <span className="grid size-10 place-items-center rounded-full border-2 border-navy bg-white text-navy sm:size-12" aria-hidden="true">
+                <svg viewBox="0 0 24 24" className="size-5 sm:size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5" /><circle cx="8.5" cy="11" r="2" /><path d="M5.5 16c.6-1.6 1.7-2.3 3-2.3s2.4.7 3 2.3" /><path d="M14.5 9.5H19M14.5 13H19" /></svg>
+              </span>
+              <span>
+                <span className="block font-display text-[17px] font-bold leading-tight text-navy sm:text-[22px]">Profile customer</span>
+                <span className="mt-1 block text-[11px] leading-snug text-muted sm:text-sm">Pick a saved customer, or add a new one.</span>
+              </span>
             </button>
           </div>
 
-          {customer?.kind === 'walkin' && !showProfiles && (
-            <div className="rounded-[var(--radius-control)] border border-navy bg-paper px-4 py-3 text-[15px] font-bold">Walk-in: pays now, no account kept.</div>
-          )}
-
-          {customer?.kind === 'existing' && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border border-navy bg-paper px-4 py-3">
-              <div>
-                <div className="font-bold">{customer.customer.name}</div>
-                <div className="text-sm text-muted">{customer.customer.phone || customer.customer.email || 'No contact saved'}</div>
+          {customer ? (
+            <div className="flex max-w-xl flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border-2 border-navy/15 bg-white p-4">
+              <div className="min-w-0">
+                <div className="text-[12px] font-bold uppercase tracking-[0.08em] text-muted">Chosen customer</div>
+                <div className="truncate font-bold">{customer.kind === 'walkin' ? 'Walk-in customer' : customer.kind === 'existing' ? customer.customer.name : customer.fields?.name}</div>
+                <div className="text-sm text-muted">{customer.kind === 'walkin' ? 'Pays now, no account kept.' : customer.kind === 'existing' ? (customer.customer.phone || customer.customer.email || 'No contact saved') : (customer.fields?.phone || 'New customer')}</div>
               </div>
-              <Button variant="secondary" onClick={() => setCustomer(null)}>Change</Button>
-            </div>
-          )}
-
-          {customer?.kind === 'new' && (
-            <div className="grid gap-3 rounded-[var(--radius-control)] border border-line bg-white p-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-[17px]">New customer</h3>
-                <Button variant="quiet" onClick={() => setCustomer(null)}>Cancel</Button>
-              </div>
-              <Field label="Name" error={errors.name}>
-                {(p) => <Input {...p} value={newCustFields.name} onChange={(e) => setNewCustFields({ ...newCustFields, name: e.target.value })} autoComplete="off" maxLength={160} />}
-              </Field>
-              <Field label="Phone" optional>
-                {(p) => <Input {...p} type="tel" inputMode="tel" value={newCustFields.phone} onChange={(e) => setNewCustFields({ ...newCustFields, phone: e.target.value })} />}
-              </Field>
-              <Button variant="secondary" onClick={() => {
-                if (!newCustFields.name.trim()) { setErrors({ name: 'Name is required.' }); return }
-                setCustomer({ kind: 'new', fields: { ...newCustFields, billing: newCustFields.billing || 'per_sale' } })
-                setNewCust(false)
-              }}>Use this customer</Button>
-            </div>
-          )}
-
-          {showProfiles && customer?.kind !== 'existing' && customer?.kind !== 'new' && (
-            <div className="grid gap-3">
-              <Input type="search" placeholder="Search (optional)" value={profileQuery} onChange={(e) => setProfileQuery(e.target.value)} />
-              <div className="grid grid-cols-2 gap-3">
-                {filteredCustomers.map((c) => (
-                  <button key={c.id} type="button" onClick={() => { setCustomer({ kind: 'existing', customer: c }); setShowProfiles(false) }} className="flex min-h-16 w-full items-center justify-between gap-3 rounded-[var(--radius-control)] border-2 border-line bg-white px-4 py-3 text-left hover:border-blue hover:bg-pale">
-                    <span className="min-w-0"><span className="block truncate font-bold">{c.name}</span><span className="text-sm text-muted">{c.phone || c.email || 'No contact saved'}</span></span>
-                    {c.balance?.balance > 0 ? <span className="text-sm font-bold tnum text-warn">Owes {kes(c.balance.balance)}</span> : null}
-                  </button>
-                ))}
-                {!filteredCustomers.length ? <p className="m-0 text-muted">No customer matches.</p> : null}
-              </div>
-              <Button variant="secondary" onClick={() => { setNewCust(true); setNewCustFields({ name: profileQuery.trim(), phone: '', email: '', billing: 'per_sale' }) }}>Add new customer</Button>
-            </div>
-          )}
-
-          {newCust && (
-            <div className="grid gap-3 rounded-[var(--radius-control)] border border-line bg-white p-4">
-              <h3 className="text-[17px]">New customer</h3>
-              <Field label="Name">
-                {(p) => <Input {...p} value={newCustFields.name} onChange={(e) => setNewCustFields({ ...newCustFields, name: e.target.value })} autoComplete="off" maxLength={160} />}
-              </Field>
-              <Field label="Phone" optional>
-                {(p) => <Input {...p} type="tel" inputMode="tel" value={newCustFields.phone} onChange={(e) => setNewCustFields({ ...newCustFields, phone: e.target.value })} />}
-              </Field>
               <div className="flex gap-2">
-                <Button variant="secondary" onClick={() => {
-                  if (!newCustFields.name.trim()) return
-                  setCustomer({ kind: 'new', fields: { ...newCustFields, billing: 'per_sale' } })
-                  setNewCust(false)
-                }}>Use this customer</Button>
-                <Button variant="quiet" onClick={() => setNewCust(false)}>Cancel</Button>
+                <Button variant="secondary" onClick={() => setCustomer(null)}>Change</Button>
+                <Button onClick={() => go(2)}>Continue</Button>
               </div>
             </div>
-          )}
-
+          ) : null}
           {errors.customer ? <p className="m-0 text-danger">{errors.customer}</p> : null}
-        </Card>
+        </div>
       )}
 
       {wizard === 1 && (
+        <div className="grid max-w-2xl gap-4">
+          {newCust ? (
+            <Card className="grid gap-4">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-[18px]">New customer</h2>
+                <Button variant="quiet" onClick={() => { setNewCust(false); setErrors({}) }}>Back to list</Button>
+              </div>
+              <Field label="Name" error={errors.name}>
+                {(p) => <Input {...p} value={newCustFields.name} onChange={(e) => setNewCustFields({ ...newCustFields, name: e.target.value })} autoComplete="off" maxLength={160} autoFocus />}
+              </Field>
+              <Field label="Phone" optional>
+                {(p) => <Input {...p} type="tel" inputMode="tel" value={newCustFields.phone} onChange={(e) => setNewCustFields({ ...newCustFields, phone: e.target.value })} />}
+              </Field>
+              <Button onClick={() => {
+                if (!newCustFields.name.trim()) { setErrors({ name: 'Name is required.' }); return }
+                setErrors({})
+                setCustomer({ kind: 'new', fields: { ...newCustFields, billing: 'per_sale' } })
+                setNewCust(false)
+                go(2)
+              }}>Use this customer</Button>
+            </Card>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h2 className="text-[20px] font-bold text-navy">Pick a profile customer</h2>
+                  <p className="m-0 text-sm text-muted">Search by name or phone.</p>
+                </div>
+                <Button variant="secondary" onClick={() => { setErrors({}); setNewCustFields({ name: profileQuery.trim(), phone: '', email: '', billing: 'per_sale' }); setNewCust(true) }}>New customer</Button>
+              </div>
+              <Input type="search" placeholder="Search by name or phone" aria-label="Search customers" value={profileQuery} onChange={(e) => setProfileQuery(e.target.value)} autoFocus />
+              {!customers ? <p className="m-0 text-muted">Loading customers…</p> : null}
+              <ul className="grid gap-2.5">
+                {filteredCustomers.map((c) => (
+                  <li key={c.id}>
+                    <button type="button" onClick={() => pickCustomer(c)} className="flex min-h-[64px] w-full items-center justify-between gap-3 rounded-[var(--radius-card)] border-2 border-navy/15 bg-white px-4 py-3 text-left transition-colors duration-150 hover:border-blue hover:bg-pale">
+                      <span className="min-w-0">
+                        <span className="block truncate text-[16px] font-bold text-navy">{c.name}</span>
+                        <span className="block text-sm text-muted">{c.phone || c.email || 'No contact saved'}</span>
+                      </span>
+                      {c.balance?.balance > 0 ? <span className="shrink-0 rounded-full border border-gold/40 bg-gold-bg px-2 py-0.5 text-xs font-bold tnum text-warn">Owes {kes(c.balance.balance)}</span> : null}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {customers && !filteredCustomers.length ? <p className="m-0 text-muted">No customer matches. Press New customer to add them.</p> : null}
+            </>
+          )}
+        </div>
+      )}
+
+      {wizard === 2 && (
         <div className="grid gap-6">
           <Card className="grid gap-4">
             <h2 className="text-[18px]">2. Items</h2>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
               {productList.filter((p) => p.active).map((p) => (
-                <button key={p.id} type="button" onClick={() => addProduct(p)} disabled={p.on_hand <= 0} className="flex min-h-[96px] flex-col items-center justify-center gap-1 rounded-[var(--radius-control)] border border-line bg-white p-3 text-center hover:border-blue hover:bg-pale disabled:cursor-not-allowed disabled:opacity-55">
-                  <span className="font-bold">{p.name}</span>
-                  <span className="text-sm text-muted">{kes(p.price)} per {p.unit}</span>
-                  <span className="text-xs text-muted">{p.on_hand} left</span>
+                <button key={p.id} type="button" onClick={() => addProduct(p)} disabled={p.on_hand <= 0} className="flex flex-col overflow-hidden rounded-[var(--radius-card)] border-2 border-navy/25 bg-white text-left shadow-[0_1px_3px_rgba(16,36,61,0.08)] transition-[border-color,box-shadow] duration-150 hover:border-blue hover:shadow-[0_4px_12px_rgba(16,36,61,0.14)] disabled:cursor-not-allowed disabled:opacity-55">
+                  <span className="block aspect-[4/3] w-full overflow-hidden border-b-2 border-navy/10 bg-paper">
+                    {p.photo ? (
+                      <img src={productPhotoUrl(p)} alt="" loading="lazy" className="size-full object-cover" />
+                    ) : (
+                      <span className="grid size-full place-items-center" aria-hidden="true">
+                        <span className="grid size-12 place-items-center rounded-full border border-navy/15 bg-white text-muted">
+                          <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8.5" cy="9.5" r="1.5" /><path d="M21 16l-5-5-9 9" /></svg>
+                        </span>
+                      </span>
+                    )}
+                  </span>
+                  <span className="grid flex-1 content-start gap-1 p-3">
+                    <span className="line-clamp-2 min-h-[2.5em] font-bold leading-snug text-navy">{p.name}</span>
+                    <span className="text-sm font-bold text-navy tnum">{kes(p.price)} <span className="font-normal text-muted">per {p.unit}</span></span>
+                    <span className={`text-xs font-bold ${p.on_hand <= 0 ? 'text-danger' : p.on_hand <= p.reorder_level ? 'text-warn' : 'text-ok'}`}>{p.on_hand <= 0 ? 'Out of stock' : `${p.on_hand} left`}</span>
+                  </span>
                 </button>
               ))}
             </div>
@@ -442,13 +455,13 @@ export default function Sell({ mode }) {
                 <div className="text-[12px] font-bold uppercase tracking-[0.1em] text-white/70">{lines.length} item{lines.length === 1 ? '' : 's'}</div>
                 <div className="font-display text-[20px] font-bold text-[var(--color-gold-bright)] tnum">{kes(totals.total)}</div>
               </div>
-              <Button onClick={() => { if (checkItems()) { setWizard(2); window.scrollTo(0, 0) } }}>Continue</Button>
+              <Button onClick={() => { if (checkItems()) go(3) }}>Continue</Button>
             </div>
           ) : null}
         </div>
       )}
 
-      {wizard === 2 && (
+      {wizard === 3 && (
         quotation ? (
           <Card className="grid gap-4">
             <h2 className="text-[18px]">3. Valid until</h2>
@@ -498,7 +511,7 @@ export default function Sell({ mode }) {
         )
       )}
 
-      {wizard === 3 && (
+      {wizard === 4 && (
         <Card className="grid gap-4">
           <h2 className="text-[18px]">4. Review</h2>
           <div className="grid gap-2">

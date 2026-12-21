@@ -105,6 +105,7 @@ export const put = (path, body) => api(path, { method: 'PUT', body })
 export const pdfUrl = (id) => `${BASE}/documents/${id}/pdf/`
 export const qrUrl = () => `${BASE}/qr.png`
 export const uploadUrl = (id, kind) => `${BASE}/uploads/${id}/${kind}/`
+export const productPhotoUrl = (p) => (p?.photo ? `${BASE}/products/${p.id}/photo/?v=${encodeURIComponent(p.photo.split('/').pop().replace(/\.jpg$/, ''))}` : '')
 export const reportFileUrl = (id) => `${BASE}/reports/${id}/download/`
 
 // POST that returns a PDF (statements); opens it in a new tab.

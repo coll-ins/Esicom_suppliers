@@ -157,6 +157,8 @@ class Product(models.Model):
     # itself. pack_size 1 (the default) means stock always arrives loose, no pack to name.
     pack_size = models.PositiveIntegerField(default=1)
     pack_label = models.CharField(max_length=30, blank=True)
+    # Stored file name of the product photo (empty when the product has none).
+    photo = models.CharField(max_length=300, blank=True)
     active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 

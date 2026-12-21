@@ -540,3 +540,25 @@ def test_quick_sale_endpoint_is_just_a_normal_walk_in_sale(staff_client, paper):
     )
     assert r.status_code == 201, r.content
     assert r.json()["invoice"]["status"] == "paid"
+
+
+def test_product_photo_upload_get_and_remove(owner_client, staff_client, paper):
+    import base64
+
+    from PIL import Image
+
+    buf = BytesIO()
+    Image.new("RGB", (2000, 1500), "navy").save(buf, format="PNG")
+    data = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+    r = post(owner_client, f"/api/ledger/products/{paper.pk}/photo/", {"photo": data})
+    assert r.status_code == 200 and r.json()["photo"]
+    g = owner_client.get(f"/api/ledger/products/{paper.pk}/photo/")
+    assert g.status_code == 200 and g["Content-Type"] == "image/jpeg"
+    img = Image.open(BytesIO(g.content))
+    assert max(img.size) == 1000
+    assert post(staff_client, f"/api/ledger/products/{paper.pk}/photo/", {"photo": data}).status_code == 400
+    bad = post(owner_client, f"/api/ledger/products/{paper.pk}/photo/", {"photo": "data:image/png;base64,bm90IGFuIGltYWdl"})
+    assert bad.status_code == 400
+    d = owner_client.delete(f"/api/ledger/products/{paper.pk}/photo/")
+    assert d.status_code == 200 and d.json()["photo"] == ""
+    assert owner_client.get(f"/api/ledger/products/{paper.pk}/photo/").status_code == 404

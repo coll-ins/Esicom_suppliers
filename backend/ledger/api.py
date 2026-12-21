@@ -1,9 +1,11 @@
 """Dashboard API under /api/ledger/. Every endpoint needs a logged-in owner or staff user,
 except login, CSRF and password reset."""
 
+import base64
 import hashlib
 import json
 import logging
+import uuid
 from datetime import date, timedelta
 from functools import wraps
 from io import BytesIO
@@ -14,6 +16,8 @@ from django.contrib.auth import authenticate, get_user_model, logout
 from django.contrib.auth.password_validation import validate_password
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
 from django.core.serializers.json import DjangoJSONEncoder
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
@@ -300,6 +304,7 @@ def product_json(p, on_hand: int, owner: bool):
         "reorder_level": p.reorder_level,
         "pack_size": p.pack_size,
         "pack_label": p.pack_label,
+        "photo": p.photo or "",
         "active": p.active,
         "on_hand": on_hand,
         "status": status,
@@ -1458,6 +1463,66 @@ def product_detail(request, pk):
             ],
         }
     )
+
+
+def _clean_photo(data_url) -> bytes:
+    """Turn a photo data URL into a small JPEG (max 1000px) so the list stays fast on phones."""
+    from PIL import Image, ImageOps, UnidentifiedImageError
+
+    if not isinstance(data_url, str) or not data_url.startswith("data:image/"):
+        raise ValueError("Choose a photo first.")
+    try:
+        raw = base64.b64decode(data_url.split(",", 1)[1])
+    except Exception:  # noqa: BLE001 bad base64 from the client
+        raise ValueError("That photo could not be read. Try another one.")
+    if len(raw) > 10 * 1024 * 1024:
+        raise ValueError("That photo is too big. Use one under 10 MB.")
+    try:
+        img = Image.open(BytesIO(raw))
+        img = ImageOps.exif_transpose(img)
+        img = img.convert("RGB")
+    except (UnidentifiedImageError, OSError):
+        raise ValueError("That file is not a photo. Use a JPG, PNG or WebP image.")
+    img.thumbnail((1000, 1000))
+    out = BytesIO()
+    img.save(out, format="JPEG", quality=82, optimize=True)
+    return out.getvalue()
+
+
+@ledger_view(["GET", "POST", "DELETE"], perm="sale.record")
+def product_photo(request, pk):
+    p = get_object_or_404(Product, pk=pk)
+    if request.method == "GET":
+        if not p.photo:
+            return Response({"detail": "No photo yet."}, status=404)
+        try:
+            with default_storage.open(p.photo, "rb") as f:
+                data = f.read()
+        except (FileNotFoundError, OSError):
+            return Response({"detail": "This photo is no longer stored. Add it again."}, status=404)
+        resp = HttpResponse(data, content_type="image/jpeg")
+        resp["Cache-Control"] = "private, max-age=604800"
+        return resp
+    if not is_admin_or_owner(request.user):
+        raise ValueError("Only the owner or admin can change product photos.")
+    old = p.photo
+    if request.method == "DELETE":
+        p.photo = ""
+        summary = f"Removed photo for {p.name}"
+    else:
+        raw = _clean_photo(body(request).get("photo"))
+        name = f"products/{p.pk}-{uuid.uuid4().hex[:10]}.jpg"
+        p.photo = default_storage.save(name, ContentFile(raw))
+        summary = f"Changed photo for {p.name}"
+    with transaction.atomic():
+        p.save(update_fields=["photo"])
+        services.audit(request.user, "update", "product", p.pk, summary)
+    if old and old != p.photo:
+        try:
+            default_storage.delete(old)
+        except OSError:
+            pass
+    return Response(product_json(p, p.on_hand(), permissions.has_permission(request.user, "cost.view")))
 
 
 @ledger_view(["POST"], perm="stock.receive")
