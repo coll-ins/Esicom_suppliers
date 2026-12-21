@@ -1399,6 +1399,10 @@ def products(request):
         opening = whole_qty(data.get("opening_qty", 0), "Starting stock", minimum=0)
         p = services.add_product(request.user, opening_qty=opening, **fields)
         return Response(product_json(p, opening, can_cost), status=201)
+    try:
+        seed_products()
+    except Exception:  # noqa: BLE001  seeding must never break the product list
+        pass
     qs = Product.objects.all()
     q = request.query_params.get("q", "").strip()
     if q:
@@ -2928,6 +2932,73 @@ def seed_services():
         ("Typing", "page", 0),
     ]:
         Service.objects.create(name=name, unit=unit, price=price)
+
+
+# Product photos and product names taken from the public website, so the ledger starts
+# with the same range the business sells. Prices start at 0 (editable) and stock at 0.
+WEBSITE_PRODUCTS = [
+    ("bulk-print-materials.jpg", "Bulk print materials", "piece", 0),
+    ("computer-consumables.jpg", "Computer consumables", "piece", 0),
+    ("computer-printer-supplies.jpg", "Computer and printer supplies", "piece", 0),
+    ("esicom-asset-tags.jpg", "Esicom asset tags", "piece", 0),
+    ("esicom-branded-diary.jpg", "Esicom branded diary", "piece", 0),
+    ("esicom-business-cards.jpg", "Esicom business cards", "piece", 0),
+    ("esicom-notebook-ivory.jpg", "Esicom notebook (ivory)", "piece", 0),
+    ("esicom-polo-reference.jpg", "Esicom polo shirt", "piece", 0),
+    ("notebook-design-reference.jpeg", "Notebook design reference", "piece", 0),
+    ("office-printers.jpg", "Office printers", "piece", 0),
+    ("office-stationery.jpg", "Office stationery", "piece", 0),
+    ("paper-filing.jpg", "Paper and filing", "piece", 0),
+    ("print-business-cards.jpg", "Printed business cards", "piece", 0),
+]
+
+
+def seed_products(force=False):
+    """Create ledger products from the website photos. Idempotent by name."""
+    from pathlib import Path
+
+    from django.core.files.base import ContentFile
+    from django.core.files.storage import default_storage
+
+    from .models import Product
+
+    if not force and Product.objects.exists():
+        return
+    photo_dir = Path(__file__).resolve().parent / "fixtures" / "product_photos"
+    for filename, name, unit, price in WEBSITE_PRODUCTS:
+        product = Product.objects.filter(name__iexact=name).first()
+        if product is None:
+            product = Product.objects.create(name=name, unit=unit, price=price, reorder_level=5)
+        # Fill in the photo when the product has none and the image file is available.
+        if not product.photo:
+            src = photo_dir / filename
+            if not src.is_file():
+                continue
+            try:
+                from io import BytesIO
+
+                from PIL import Image, ImageOps
+
+                raw_bytes = src.read_bytes()
+                if len(raw_bytes) > 10 * 1024 * 1024:
+                    continue
+                img = Image.open(BytesIO(raw_bytes))
+                img = ImageOps.exif_transpose(img)
+                img = img.convert("RGB")
+                img.thumbnail((1000, 1000))
+                out = BytesIO()
+                img.save(out, format="JPEG", quality=82, optimize=True)
+                processed = out.getvalue()
+            except Exception:  # noqa: BLE001  skip unreadable images
+                continue
+            try:
+                saved_name = default_storage.save(
+                    f"products/{product.pk}-website.jpg", ContentFile(processed)
+                )
+                product.photo = saved_name
+                product.save(update_fields=["photo"])
+            except Exception:  # noqa: BLE001  storage may be read-only in tests
+                continue
 
 
 def expense_json(e):
