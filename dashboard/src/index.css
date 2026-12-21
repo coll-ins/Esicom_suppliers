@@ -40,6 +40,7 @@
   a { text-underline-offset: 3px; }
   :focus-visible { outline: 2px solid var(--color-blue); outline-offset: 2px; }
   [hidden] { display: none !important; }
+  button:not(:disabled), a[href], [role="button"], select, summary { cursor: pointer; }
 }
 
 @utility tnum { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -47,8 +48,81 @@
 .sidebar-scroll { scrollbar-width: none; }
 .sidebar-scroll::-webkit-scrollbar { display: none; }
 
+/* ---------- Micro-interactions ---------- */
+
+/* Arrow relay: one arrow leaves, the next one follows. */
+.arrow-relay { position: relative; display: inline-block; width: 1.25em; height: 1.25em; overflow: hidden; flex-shrink: 0; }
+.arrow-relay svg { position: absolute; inset: 0; width: 100%; height: 100%; transition: transform .32s var(--ease-soft); }
+.arrow-relay .arrow-a { transform: translateX(0); }
+.arrow-relay .arrow-b { transform: translateX(-160%); }
+.group:hover .arrow-relay .arrow-a, .group:focus-visible .arrow-relay .arrow-a { transform: translateX(160%); }
+.group:hover .arrow-relay .arrow-b, .group:focus-visible .arrow-relay .arrow-b { transform: translateX(0); }
+.arrow-relay.arrow-left .arrow-a { transform: translateX(0); }
+.arrow-relay.arrow-left .arrow-b { transform: translateX(160%); }
+.group:hover .arrow-relay.arrow-left .arrow-a, .group:focus-visible .arrow-relay.arrow-left .arrow-a { transform: translateX(-160%); }
+.group:hover .arrow-relay.arrow-left .arrow-b, .group:focus-visible .arrow-relay.arrow-left .arrow-b { transform: translateX(0); }
+@keyframes arrow-send { 0% { transform: translateX(0); opacity: 1; } 100% { transform: translateX(260%); opacity: 0; } }
+.send:active .arrow-relay .arrow-b { animation: arrow-send .24s var(--ease-soft) forwards; }
+
+/* Letter roll: letters roll up to the next copy on hover. */
+.roll { display: inline-flex; overflow: hidden; line-height: 1.2; vertical-align: bottom; }
+.roll-char { position: relative; display: inline-block; height: 1.2em; overflow: hidden; }
+.roll-in, .roll-out { display: block; height: 1.2em; line-height: 1.2; transition: transform .34s var(--ease-soft); transition-delay: var(--d, 0ms); }
+.roll-out { position: absolute; left: 0; top: 1.2em; }
+.group:hover .roll-in, .group:focus-visible .roll-in, a:hover .roll-in, a:focus-visible .roll-in { transform: translateY(-1.2em); }
+.group:hover .roll-out, .group:focus-visible .roll-out, a:hover .roll-out, a:focus-visible .roll-out { transform: translateY(-1.2em); }
+
+/* Square fill: background rises from the bottom on hover. */
+.sq-fill { position: relative; overflow: hidden; z-index: 0; transition: color .2s var(--ease-soft), border-color .2s var(--ease-soft); }
+.sq-fill::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--color-navy); transform: scaleY(0); transform-origin: bottom; transition: transform .28s var(--ease-soft); }
+.sq-fill:hover, .sq-fill:focus-visible { color: #fff; border-color: var(--color-navy); }
+.sq-fill:hover::before, .sq-fill:focus-visible::before { transform: scaleY(1); }
+
+/* Tracing outline: a line draws around the card on hover. */
+.trace { position: relative; }
+.trace-line { pointer-events: none; position: absolute; inset: -1px; width: calc(100% + 2px); height: calc(100% + 2px); overflow: visible; }
+.trace-line rect { width: 100%; height: 100%; fill: none; stroke: var(--color-blue); stroke-width: 2; stroke-dasharray: 100; stroke-dashoffset: 100; rx: 13px; transition: stroke-dashoffset .45s var(--ease-soft); }
+@media (hover: hover) {
+  .trace:hover > .trace-line rect { stroke-dashoffset: 0; transition-duration: .6s; }
+}
+.trace:focus-visible > .trace-line rect { stroke-dashoffset: 0; transition-duration: .6s; }
+
+/* Lift and tilt: cards rise a little and tip on hover. */
+.lift { transition: transform .28s var(--ease-soft), box-shadow .28s var(--ease-soft); }
+@media (hover: hover) {
+  .lift:hover { transform: translateY(-3px) rotate(-0.5deg); box-shadow: 0 8px 14px -10px rgba(11, 11, 12, .45); }
+}
+.lift:active { transform: translateY(0) rotate(0deg); }
+
+/* Closing brackets: [ ] slide in around a row on hover. */
+.brackets { position: relative; }
+.brackets::before, .brackets::after { content: ""; position: absolute; top: 7px; bottom: 7px; width: 10px; border: 2px solid var(--color-blue); opacity: 0; pointer-events: none; transition: transform .24s var(--ease-soft), opacity .24s var(--ease-soft); }
+.brackets::before { left: 4px; border-right: 0; transform: translateX(-8px); }
+.brackets::after { right: 4px; border-left: 0; transform: translateX(8px); }
+.brackets:hover::before, .brackets:hover::after, .brackets:focus-visible::before, .brackets:focus-visible::after { opacity: 1; transform: translateX(0); }
+
+/* Selection hop: the chosen item jumps a little. */
+@keyframes hop { 0% { transform: translateY(0); } 35% { transform: translateY(-6px) scale(1.03); } 65% { transform: translateY(1px) scale(.99); } 100% { transform: translateY(0); } }
+.hop { animation: hop .36s var(--ease-soft); }
+
+/* Plus to cross: the plus turns 45 degrees into a cross. */
+.plus { transition: transform .24s var(--ease-soft), background-color .2s, border-color .2s, color .2s; }
+.plus.is-on { transform: rotate(45deg); }
+
+/* Underline: a thick blue line draws in under links on hover. */
+a.underline { background-image: linear-gradient(var(--color-blue), var(--color-blue)); background-repeat: no-repeat; background-position: 0 100%; background-size: 0% 2px; transition: background-size .28s var(--ease-soft); }
+a.underline:hover, a.underline:focus-visible { background-size: 100% 2px; }
+.ul-draw { background-image: linear-gradient(var(--color-blue), var(--color-blue)); background-repeat: no-repeat; background-position: 0 100%; background-size: 0% 2px; transition: background-size .28s var(--ease-soft); padding-bottom: 1px; }
+a:hover > .ul-draw, a:focus-visible > .ul-draw, .group:hover .ul-draw { background-size: 100% 2px; }
+
+/* Cursor ring: a soft blue ring follows the pointer on desktop. */
+.cursor-ring { position: fixed; left: 0; top: 0; z-index: 60; width: 28px; height: 28px; border-radius: 9999px; border: 1.5px solid var(--color-blue); background: transparent; pointer-events: none; opacity: 0; transition: opacity .2s, background-color .2s; will-change: transform; }
+.cursor-ring[data-big="1"] { background: rgba(31, 78, 216, .1); }
+@media (hover: none), (pointer: coarse) { .cursor-ring { display: none; } }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
+  .cursor-ring { display: none; }
 }
 
 @media print {

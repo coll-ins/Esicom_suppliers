@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import Share from '../components/Share'
 import {
@@ -40,6 +40,7 @@ export default function Sell({ mode }) {
   const [result, setResult] = useState(null)
   const [lead, setLead] = useState(null)
   const [saveKey, setSaveKey] = useState(newKey)
+  const touchStart = useRef(null)
 
   useEffect(() => {
     if (!quotation || !leadId) return
@@ -259,6 +260,23 @@ export default function Sell({ mode }) {
     if (wizard === 2) return go(customer && customer.kind !== 'walkin' ? 1 : 0)
     go(wizard - 1)
   }
+  const nextStep = () => {
+    if ((wizard === 2 || wizard === 3) && !checkItems()) return
+    if (!quotation && wizard === 4 && !checkPayment()) return
+    go(wizard + 1)
+  }
+  // Swipe left for the next step, right for the step before.
+  const onTouchStart = (e) => { const t = e.touches[0]; touchStart.current = { x: t.clientX, y: t.clientY } }
+  const onTouchEnd = (e) => {
+    const s = touchStart.current
+    touchStart.current = null
+    if (!s || busy || wizard === 0 || wizard > lastStep) return
+    const t = e.changedTouches[0]
+    const dx = t.clientX - s.x
+    const dy = t.clientY - s.y
+    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.6) return
+    if (dx < 0) { if (wizard < lastStep) nextStep() } else goBack()
+  }
 
   const selectedQty = (p) => {
     const l = lines.find((x) => x.productId === p.id && !x.asPack)
@@ -324,7 +342,7 @@ export default function Sell({ mode }) {
     <div className="mb-6 flex items-center gap-1 sm:gap-2" aria-label="Progress">
       {steps.map((s, i) => (
         <div key={s} className="flex items-center gap-1 sm:gap-2">
-          <span className={`grid size-8 shrink-0 place-items-center rounded-full text-[13px] font-bold ${i === stepIndex ? 'bg-navy text-white' : i < stepIndex ? 'bg-blue text-white' : 'bg-paper text-muted border border-line'}`}>{i + 1}</span>
+          <span className={`grid size-8 shrink-0 place-items-center rounded-full text-[13px] font-bold ${i === stepIndex ? 'hop bg-navy text-white' : i < stepIndex ? 'bg-blue text-white' : 'bg-paper text-muted border border-line'}`}>{i + 1}</span>
           <span className={`hidden text-[13px] font-bold lg:inline ${i === stepIndex ? 'text-navy' : 'text-muted'}`}>{s}</span>
           {i < steps.length - 1 ? <span className="mx-0.5 h-px w-4 shrink-0 bg-line sm:w-8 lg:w-10" /> : null}
         </div>
@@ -334,15 +352,11 @@ export default function Sell({ mode }) {
 
   const nav = wizard === 0 ? null : (
     <div className="mt-6 mb-24 flex flex-wrap items-center justify-between gap-3 lg:mb-0">
-      <Button variant="secondary" onClick={goBack}>Back</Button>
+      <Button variant="secondary" onClick={goBack} arrow="left">Back</Button>
       {wizard === 1 ? null : wizard < lastStep ? (
-        <Button onClick={() => {
-          if ((wizard === 2 || wizard === 3) && !checkItems()) return
-          if (!quotation && wizard === 4 && !checkPayment()) return
-          go(wizard + 1)
-        }}>Next</Button>
+        <Button onClick={nextStep} arrow="right">Next</Button>
       ) : (
-        <Button onClick={save} loading={busy}>{quotation ? 'Save quotation' : 'Save sale'}</Button>
+        <Button onClick={save} loading={busy} arrow="right">{quotation ? 'Save quotation' : 'Save sale'}</Button>
       )}
     </div>
   )
@@ -355,6 +369,7 @@ export default function Sell({ mode }) {
       <ErrorBox error={error} />
       {lead ? <Notice tone="info">From website lead: {lead.name}. They asked for: {lead.needs}</Notice> : null}
 
+      <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
       {progress}
 
       {wizard === 0 && (
@@ -389,7 +404,7 @@ export default function Sell({ mode }) {
               </div>
               <div className="flex gap-2">
                 <Button variant="secondary" onClick={() => setCustomer(null)}>Change</Button>
-                <Button onClick={() => go(2)}>Continue</Button>
+                <Button onClick={() => go(2)} arrow="right">Continue</Button>
               </div>
             </div>
           ) : null}
@@ -433,7 +448,7 @@ export default function Sell({ mode }) {
               <ul className="grid gap-2.5">
                 {filteredCustomers.map((c) => (
                   <li key={c.id}>
-                    <button type="button" onClick={() => pickCustomer(c)} className="flex min-h-[64px] w-full items-center justify-between gap-3 rounded-[var(--radius-card)] border-2 border-navy/15 bg-white px-4 py-3 text-left transition-colors duration-150 hover:border-blue hover:bg-pale">
+                    <button type="button" onClick={() => pickCustomer(c)} className="brackets flex min-h-[64px] w-full items-center justify-between gap-3 rounded-[var(--radius-card)] border-2 border-navy/15 bg-white px-4 py-3 text-left transition-colors duration-150 hover:border-blue hover:bg-pale">
                       <span className="min-w-0">
                         <span className="block truncate text-[16px] font-bold text-navy">{c.name}</span>
                         <span className="block text-sm text-muted">{c.phone || c.email || 'No contact saved'}</span>
@@ -457,7 +472,10 @@ export default function Sell({ mode }) {
               {productList.filter((p) => p.active).map((p) => {
                 const picked = selectedQty(p)
                 return (
-                <button key={p.id} type="button" onClick={() => addProduct(p)} disabled={p.on_hand <= 0} className={`flex aspect-square flex-col justify-between gap-2 rounded-[var(--radius-card)] border-2 bg-white p-3 text-left transition-colors duration-150 hover:border-blue hover:bg-pale disabled:cursor-not-allowed disabled:opacity-55 sm:gap-3 sm:p-4 ${picked ? 'border-navy' : 'border-navy/20'}`}>
+                <button key={p.id} type="button" onClick={() => addProduct(p)} disabled={p.on_hand <= 0} className={`lift relative flex aspect-square flex-col justify-between gap-2 rounded-[var(--radius-card)] border-2 bg-white p-3 text-left transition-colors duration-150 hover:border-blue hover:bg-pale disabled:cursor-not-allowed disabled:opacity-55 sm:gap-3 sm:p-4 ${picked ? 'hop border-navy' : 'border-navy/20'}`}>
+                  <span className={`plus ${picked ? 'is-on border-navy bg-navy text-white' : 'border-navy/30 bg-white text-navy'} absolute left-1.5 top-1.5 z-10 grid size-6 place-items-center rounded-full border`} aria-hidden="true">
+                    <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+                  </span>
                   <span className="relative block min-h-0 w-full flex-1 overflow-hidden rounded-[calc(var(--radius-card)-6px)] border border-navy/10 bg-paper">
                     {picked ? <span className="absolute right-1.5 top-1.5 z-10 grid min-w-6 place-items-center rounded-full bg-navy px-1.5 py-0.5 text-[11px] font-bold leading-none text-white tnum">{picked}</span> : null}
                     {p.photo ? (
@@ -539,6 +557,7 @@ export default function Sell({ mode }) {
       {wizard === lastStep && reviewCard(`${lastStep}. Review`)}
 
       {nav}
+      </div>
     </>
   )
 }

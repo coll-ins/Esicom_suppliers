@@ -53,8 +53,8 @@ export default function Documents() {
         <ul className="divide-y divide-line overflow-hidden rounded-[var(--radius-card)] border border-line bg-white">
           {docs.map((d) => (
             <li key={d.id}>
-              <Link to={`/documents/${d.id}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-paper sm:grid-cols-[180px_minmax(0,1fr)_120px_140px_110px]">
-                <span className="font-bold">{d.number}</span>
+              <Link to={`/documents/${d.id}`} className="brackets group relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-paper sm:grid-cols-[180px_minmax(0,1fr)_120px_140px_110px]">
+                <span className="ul-draw w-fit font-bold">{d.number}</span>
                 <span className="order-3 col-span-2 truncate text-sm text-muted sm:order-none sm:col-span-1 sm:text-base sm:text-navy">{d.customer.name}</span>
                 <span className="hidden text-muted sm:block">{dateText(d.issued_on)}</span>
                 <span className="text-right font-bold tnum">

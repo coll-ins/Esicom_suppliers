@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { RefundDueTable } from '../components/RefundDue'
-import { Empty, ErrorBox, Loading, PageHeader, Stat, Table, dateText, useLoad } from '../components/ui'
+import { Empty, ErrorBox, Loading, PageHeader, Stat, Table, TraceLine, dateText, useLoad } from '../components/ui'
 import { get } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { can } from '../lib/permissions'
@@ -10,12 +10,13 @@ const METHOD = { mpesa: 'M-Pesa', cash: 'Cash', bank: 'Bank' }
 
 function Queue({ label, count, to, detail }) {
   return (
-    <Link to={to} className="flex aspect-square flex-col justify-between gap-2 rounded-[var(--radius-card)] border border-line bg-white p-3 transition-colors duration-150 hover:border-blue sm:p-[18px]">
+    <Link to={to} className="trace lift relative flex aspect-square flex-col justify-between gap-2 rounded-[var(--radius-card)] border border-line bg-white p-3 transition-colors duration-150 hover:border-blue sm:p-[18px]">
       <span className="text-[13px] font-bold leading-tight sm:text-[15px]">{label}</span>
       <span>
         <span className={`block font-display text-[26px] font-bold leading-none tnum sm:text-[38px] ${count ? 'text-navy' : 'text-muted'}`}>{count}</span>
         {detail ? <span className="mt-1 block text-[11px] leading-snug text-muted sm:mt-1.5 sm:text-[13px]">{detail}</span> : null}
       </span>
+      <TraceLine />
     </Link>
   )
 }

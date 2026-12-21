@@ -4,34 +4,70 @@ import { kes, num } from '../lib/money'
 
 const ease = 'transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-soft)]'
 
-export function Button({ variant = 'primary', loading, children, className = '', ...props }) {
+// Arrow relay: one arrow leaves and the next follows it.
+export function ArrowRelay({ dir = 'right' }) {
+  const d = dir === 'left' ? 'M15 18l-6-6 6-6' : 'M9 18l6-6-6-6'
+  return (
+    <span className={`arrow-relay${dir === 'left' ? ' arrow-left' : ''}`} aria-hidden="true">
+      <svg viewBox="0 0 24 24" className="arrow-a" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+      <svg viewBox="0 0 24 24" className="arrow-b" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+    </span>
+  )
+}
+
+// Letter roll: letters roll up to the next copy on hover.
+export function Roll({ text }) {
+  return (
+    <span className="roll" aria-label={text}>
+      {[...text].map((ch, i) => (
+        <span key={i} className="roll-char" style={{ '--d': `${i * 22}ms` }} aria-hidden="true">
+          <span className="roll-in">{ch === ' ' ? '\u00a0' : ch}</span>
+          <span className="roll-out">{ch === ' ' ? '\u00a0' : ch}</span>
+        </span>
+      ))}
+    </span>
+  )
+}
+
+// Tracing outline: a line draws around a card on hover.
+export function TraceLine() {
+  return (
+    <svg className="trace-line" aria-hidden="true">
+      <rect pathLength="100" />
+    </svg>
+  )
+}
+
+export function Button({ variant = 'primary', loading, children, className = '', arrow, ...props }) {
   const styles = {
     primary: 'bg-navy text-white border border-navy hover:border-blue hover:bg-blue',
-    secondary: 'bg-white text-navy border border-navy/25 hover:border-navy hover:bg-paper',
+    secondary: 'sq-fill bg-white text-navy border border-navy/25 hover:border-navy',
     danger: 'bg-white text-danger border border-danger/40 hover:bg-danger-bg',
     quiet: 'text-blue hover:bg-pale',
   }
   return (
     <button
-      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-control)] px-4 py-2.5 text-[15px] font-bold active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-55 ${ease} ${styles[variant]} ${className}`}
+      className={`group inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-control)] px-4 py-2.5 text-[15px] font-bold active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-55 ${arrow ? 'send' : ''} ${ease} ${styles[variant]} ${className}`}
       {...props}
       disabled={loading || props.disabled}
       aria-busy={loading || undefined}
     >
       {loading ? <Spinner /> : null}
-      {children}
+      {typeof children === 'string' ? <Roll text={children} /> : children}
+      {arrow ? <ArrowRelay dir={arrow} /> : null}
     </button>
   )
 }
 
-export function ButtonLink({ to, href, variant = 'secondary', children, className = '', ...props }) {
+export function ButtonLink({ to, href, variant = 'secondary', children, className = '', arrow, ...props }) {
   const styles = {
     primary: 'bg-navy text-white border border-navy hover:border-blue hover:bg-blue',
-    secondary: 'bg-white text-navy border border-navy/25 hover:border-navy hover:bg-paper',
+    secondary: 'sq-fill bg-white text-navy border border-navy/25 hover:border-navy',
   }
-  const cls = `inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-control)] px-4 py-2.5 text-[15px] font-bold no-underline ${ease} ${styles[variant]} ${className}`
-  if (href) return <a href={href} className={cls} {...props}>{children}</a>
-  return <Link to={to} className={cls} {...props}>{children}</Link>
+  const cls = `group inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-control)] px-4 py-2.5 text-[15px] font-bold no-underline ${ease} ${styles[variant]} ${className}`
+  const inner = <>{typeof children === 'string' ? <Roll text={children} /> : children}{arrow ? <ArrowRelay dir={arrow} /> : null}</>
+  if (href) return <a href={href} className={cls} {...props}>{inner}</a>
+  return <Link to={to} className={cls} {...props}>{inner}</Link>
 }
 
 export function Spinner() {
@@ -45,10 +81,10 @@ export function BackLink({ to, label }) {
     <button
       type="button"
       onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(to))}
-      className={`no-print -ml-2 mb-2 inline-flex min-h-11 items-center gap-1.5 rounded-[var(--radius-control)] px-2 text-[15px] font-bold text-navy hover:bg-pale hover:text-blue ${ease}`}
+      className={`no-print group -ml-2 mb-2 inline-flex min-h-11 items-center gap-1.5 rounded-[var(--radius-control)] px-2 text-[15px] font-bold text-navy hover:bg-pale hover:text-blue ${ease}`}
     >
-      <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
-      Back to {label}
+      <ArrowRelay dir="left" />
+      <Roll text={`Back to ${label}`} />
     </button>
   )
 }
@@ -71,7 +107,7 @@ export function PageHeader({ title, back, actions, children }) {
 
 export function Card({ children, className = '', ...props }) {
   const pad = /(^|\s)p-\d/.test(className) ? '' : 'p-5'
-  return <section className={`rounded-[var(--radius-card)] border border-line border-t-2 border-t-navy bg-white ${pad} ${className}`} {...props}>{children}</section>
+  return <section className={`trace relative rounded-[var(--radius-card)] border border-line border-t-2 border-t-navy bg-white ${pad} ${className}`} {...props}>{children}<TraceLine /></section>
 }
 
 // Square figure card: label, big value, optional note. Cards sit side by side (2 on a phone).
@@ -87,7 +123,7 @@ export function Stat({ label, value, sub, to, tone, className = '' }) {
   )
   const cls = `block aspect-square rounded-[var(--radius-card)] border border-line bg-white p-3 sm:p-[18px] ${className}`
   return to ? (
-    <Link to={to} className={`${cls} transition-colors duration-150 hover:border-blue`}>{body}</Link>
+    <Link to={to} className={`${cls} trace lift relative transition-colors duration-150 hover:border-blue`}>{body}<TraceLine /></Link>
   ) : (
     <div className={cls}>{body}</div>
   )
@@ -177,7 +213,7 @@ export function Choice({ value, onChange, options, label }) {
           aria-checked={value === o.value}
           disabled={o.disabled}
           onClick={() => onChange(o.value)}
-          className={`min-h-11 whitespace-nowrap rounded-[var(--radius-control)] px-2 text-[14px] font-bold disabled:opacity-40 sm:px-3 sm:text-[15px] ${ease} ${value === o.value ? 'bg-navy text-white' : 'text-navy hover:bg-white'}`}
+          className={`min-h-11 whitespace-nowrap rounded-[var(--radius-control)] px-2 text-[14px] font-bold disabled:opacity-40 sm:px-3 sm:text-[15px] ${ease} ${value === o.value ? 'hop bg-navy text-white' : 'sq-fill text-navy'}`}
         >
           {o.label}
         </button>
