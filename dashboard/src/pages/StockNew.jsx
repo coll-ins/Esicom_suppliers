@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { emptyProduct, productBody, productErrors } from '../components/StockForms'
 import { BackLink, Button, Card, Check, ErrorBox, Field, Input, Notice, PageHeader } from '../components/ui'
 import { post } from '../lib/api'
+import { photoDataUrl } from '../lib/photo'
 import { useAuth } from '../lib/auth'
 import { kes } from '../lib/money'
 
@@ -25,7 +26,26 @@ export default function StockNew() {
   const [errors, setErrors] = useState({})
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [photo, setPhoto] = useState('')
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const [photoError, setPhotoError] = useState(null)
+  const photoInput = useRef(null)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+
+  const pickPhoto = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setPhotoBusy(true)
+    setPhotoError(null)
+    try {
+      setPhoto(await photoDataUrl(file))
+    } catch (ex) {
+      setPhotoError(ex)
+    } finally {
+      setPhotoBusy(false)
+    }
+  }
 
   const next = () => {
     const all = productErrors(f, true)
@@ -54,6 +74,13 @@ export default function StockNew() {
     setError(null)
     try {
       const p = await post('/products/', productBody(f, { owner, canVat: me.can_set_vat_exempt, isNew: true }))
+      if (photo) {
+        try {
+          await post(`/products/${p.id}/photo/`, { photo })
+        } catch {
+          // The product is saved. The photo can be added again on the product page.
+        }
+      }
       navigate(`/stock/${p.id}`)
     } catch (err) {
       setError(err)
@@ -109,6 +136,22 @@ export default function StockNew() {
               ))}
             </div>
             {errors.unit ? <span className="text-sm text-danger">{errors.unit}</span> : null}
+          </div>
+          <div className="grid gap-2 justify-self-start">
+            <span className="text-[15px] font-bold">Photo <span className="font-normal text-muted">(optional, shows when you pick items in a sale)</span></span>
+            <ErrorBox error={photoError} />
+            <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={pickPhoto} />
+            {photo ? (
+              <div className="grid gap-2">
+                <img src={photo} alt="Product photo preview" className="aspect-[4/3] w-[200px] rounded-[var(--radius-control)] border-2 border-line object-cover" />
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="secondary" loading={photoBusy} onClick={() => photoInput.current?.click()}>Change photo</Button>
+                  <Button variant="danger" disabled={photoBusy} onClick={() => setPhoto('')}>Remove</Button>
+                </div>
+              </div>
+            ) : (
+              <Button variant="secondary" loading={photoBusy} onClick={() => photoInput.current?.click()}>Add photo</Button>
+            )}
           </div>
         </Card>
       )}
@@ -190,7 +233,9 @@ export default function StockNew() {
               <div className="flex justify-between gap-3"><dt className="text-muted">Cost price</dt><dd className="m-0 font-bold tnum">{kes(Number(f.cost_price) || 0)}</dd></div>
             ) : null}
             <div className="flex justify-between gap-3"><dt className="text-muted">VAT</dt><dd className="m-0 font-bold">{f.vat_exempt ? 'Exempt' : 'Charged'}</dd></div>
+            <div className="flex justify-between gap-3"><dt className="text-muted">Photo</dt><dd className="m-0 font-bold">{photo ? 'Added' : 'None'}</dd></div>
           </dl>
+          {photo ? <img src={photo} alt="Product photo preview" className="aspect-[4/3] w-[200px] rounded-[var(--radius-control)] border-2 border-line object-cover" /> : null}
           <Notice tone="info">Save this product? Stock starts at {f.opening_qty} {f.unit}.</Notice>
         </Card>
       )}

@@ -390,33 +390,34 @@ export default function Sell({ mode }) {
 
       {wizard === 2 && (
         <div className="grid gap-6">
-          <Card className="grid gap-4 p-3 sm:p-5">
-            <h2 className="text-[18px]">2. Items</h2>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="grid gap-5">
+            <h2 className="m-0 text-[20px] font-bold text-navy">2. Items</h2>
+            <div className="grid max-w-4xl grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
               {productList.filter((p) => p.active).map((p) => (
-                <button key={p.id} type="button" onClick={() => addProduct(p)} disabled={p.on_hand <= 0} className="flex flex-col overflow-hidden rounded-[var(--radius-card)] border-2 border-navy/25 bg-white text-left shadow-[0_1px_3px_rgba(16,36,61,0.08)] transition-[border-color,box-shadow] duration-150 hover:border-blue hover:shadow-[0_4px_12px_rgba(16,36,61,0.14)] disabled:cursor-not-allowed disabled:opacity-55">
-                  <span className="block aspect-[4/3] w-full overflow-hidden border-b-2 border-navy/10 bg-paper">
+                <button key={p.id} type="button" onClick={() => addProduct(p)} disabled={p.on_hand <= 0} className="flex aspect-square flex-col justify-between gap-2 rounded-[var(--radius-card)] border-2 border-navy/20 bg-white p-3 text-left transition-colors duration-150 hover:border-blue hover:bg-pale disabled:cursor-not-allowed disabled:opacity-55 sm:gap-3 sm:p-4">
+                  <span className="relative block min-h-0 w-full flex-1 overflow-hidden rounded-[calc(var(--radius-card)-6px)] border border-navy/10 bg-paper">
                     {p.photo ? (
                       <img src={productPhotoUrl(p)} alt="" loading="lazy" className="size-full object-cover" />
                     ) : (
                       <span className="grid size-full place-items-center" aria-hidden="true">
-                        <span className="grid size-12 place-items-center rounded-full border border-navy/15 bg-white text-muted">
-                          <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8.5" cy="9.5" r="1.5" /><path d="M21 16l-5-5-9 9" /></svg>
+                        <span className="hidden size-10 place-items-center rounded-full border-2 border-navy bg-white text-navy sm:grid sm:size-12">
+                          <svg viewBox="0 0 24 24" className="size-5 sm:size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8.5" cy="9.5" r="1.5" /><path d="M21 16l-5-5-9 9" /></svg>
                         </span>
+                        <svg viewBox="0 0 24 24" className="size-7 text-muted sm:hidden" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8.5" cy="9.5" r="1.5" /><path d="M21 16l-5-5-9 9" /></svg>
                       </span>
                     )}
                   </span>
-                  <span className="grid flex-1 content-start gap-1 p-3">
-                    <span className="line-clamp-2 min-h-[2.5em] font-bold leading-snug text-navy">{p.name}</span>
-                    <span className="text-sm font-bold text-navy tnum">{kes(p.price)} <span className="font-normal text-muted">per {p.unit}</span></span>
-                    <span className={`text-xs font-bold ${p.on_hand <= 0 ? 'text-danger' : p.on_hand <= p.reorder_level ? 'text-warn' : 'text-ok'}`}>{p.on_hand <= 0 ? 'Out of stock' : `${p.on_hand} left`}</span>
+                  <span className="grid shrink-0 gap-0.5">
+                    <span className="line-clamp-2 font-display text-[14px] font-bold leading-tight text-navy sm:text-[16px]">{p.name}</span>
+                    <span className="text-[12px] font-bold text-navy tnum sm:text-sm">{kes(p.price)} <span className="font-normal text-muted">per {p.unit}</span></span>
+                    <span className={`text-[11px] font-bold sm:text-xs ${p.on_hand <= 0 ? 'text-danger' : p.on_hand <= p.reorder_level ? 'text-warn' : 'text-ok'}`}>{p.on_hand <= 0 ? 'Out of stock' : `${p.on_hand} left`}</span>
                   </span>
                 </button>
               ))}
             </div>
             {errors.lines ? <p className="m-0 text-danger">{errors.lines}</p> : null}
             {errors.stock ? <p className="m-0 text-danger">{errors.stock}</p> : null}
-          </Card>
+          </div>
 
           {lines.length ? (
             <Card className="grid gap-3">
