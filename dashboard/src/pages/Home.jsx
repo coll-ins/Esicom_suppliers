@@ -154,7 +154,7 @@ export default function Home() {
             </div>
           ) : null}
 
-          <div className="grid max-w-[704px] grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid max-w-4xl grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
             <Stat
               label="Money collected today"
               value={kes(data.cash_collected)}
