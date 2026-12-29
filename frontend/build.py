@@ -560,18 +560,19 @@ html,body{overflow-x:clip}
 .menu-btn,.header .menu-btn{font-size:0!important}
 body{font-size:15px}
 .wrap{width:min(1240px,calc(100% - 48px))}
-.hero{min-height:0!important;padding:44px 0 40px!important;background:#173a31!important;color:#fffefb!important;overflow:visible!important}
+.hero{position:relative!important;display:flex!important;align-items:center;min-height:clamp(440px,50vw,600px)!important;padding:clamp(64px,7vw,104px) 0!important;background:#173a31!important;color:#fffefb!important;overflow:hidden!important}
 .hero:before,.hero:after{display:none!important}
-.hero-grid{display:block!important;min-height:0!important;width:min(1200px,calc(100% - 48px))!important;max-width:none!important;margin:0 auto!important;padding:0!important}
-.hero-grid>div:first-child{position:static!important;z-index:auto!important;width:auto!important;min-height:0!important;margin:0!important;padding:0 0 26px!important;pointer-events:auto!important}
+.hero-grid{position:relative!important;z-index:2!important;display:block!important;min-height:0!important;width:min(1200px,calc(100% - 48px))!important;max-width:none!important;margin:0 auto!important;padding:0!important}
+.hero-grid>div:first-child{position:relative!important;z-index:2!important;width:auto!important;min-height:0!important;margin:0!important;padding:0!important;pointer-events:auto!important}
 .hero .hero-grid h1{max-width:820px;margin:14px 0!important;font-size:clamp(34px,5.2vw,60px)!important;line-height:1.03!important;letter-spacing:-.03em!important;color:#fffefb!important}
 .hero .lead{max-width:540px;margin:0;color:#e9ede4!important;font-size:15px!important;line-height:1.7!important}
 .hero .actions{margin-top:22px}
 .hero .mockup-label{color:#e4d7bc!important}
-.hero .hero-visual{position:relative!important;inset:auto!important;z-index:auto!important;display:block!important;width:100%!important;max-width:none!important;height:clamp(240px,44vw,460px)!important;margin:0!important;padding:0!important;overflow:hidden!important;border-radius:14px!important;background:#102e27!important}
+.hero .hero-visual{position:absolute!important;inset:0!important;z-index:0!important;display:block!important;width:100%!important;max-width:none!important;height:100%!important;margin:0!important;padding:0!important;overflow:hidden!important;border-radius:0!important;background:#102e27!important}
 .hero .hero-visual:before{display:none!important}
-.hero .hero-visual:after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(0deg,rgba(11,30,25,.62),transparent 46%)!important}
-.hero .hero-visual img,.hero .hero-carousel img{position:absolute!important;inset:0;width:100%!important;height:100%!important;object-fit:cover!important;object-position:center 48%!important;border:0!important;border-radius:0!important;transform:none!important;opacity:1}
+.hero .hero-visual:after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(90deg,rgba(11,30,25,.9) 0%,rgba(11,30,25,.72) 44%,rgba(11,30,25,.4) 100%),linear-gradient(0deg,rgba(11,30,25,.45),transparent 50%)!important}
+.hero .hero-visual img,.hero .hero-carousel img{position:absolute!important;inset:0;width:100%!important;height:100%!important;object-fit:cover!important;object-position:center 48%!important;border:0!important;border-radius:0!important;transform:none!important;opacity:0;transition:opacity 1s ease!important}
+.hero .hero-visual img:first-child,.hero .hero-carousel img:first-child{opacity:1}
 .hero .hero-slide-link{position:absolute!important;inset:0;z-index:0;display:block}
 .hero .hero-carousel .floating-note{z-index:2!important;top:14px!important;left:14px!important;right:auto!important;border:0!important;border-radius:999px!important;background:rgba(15,42,34,.78)!important;color:#fffefb!important;padding:8px 12px!important;font-size:9px!important;letter-spacing:.14em!important;backdrop-filter:blur(6px)}
 .hero .hero-carousel .visual-caption{z-index:2!important;left:14px!important;right:auto!important;bottom:12px!important;max-width:calc(100% - 28px)!important;background:transparent!important;border:0!important;padding:0!important;text-align:left!important}
@@ -583,6 +584,7 @@ body{font-size:15px}
 .hero .hero-carousel-controls [data-hero-dots]{gap:4px!important}
 .hero .hero-carousel-controls [data-hero-dots] button{width:8px!important;height:8px!important;min-width:8px!important;border-radius:50%!important;background:#ffffff80!important}
 .hero .hero-carousel-controls [data-hero-dots] button[aria-current=true]{width:20px!important;border-radius:6px!important;background:#e1bd83!important}
+.hero .hero-carousel .floating-note,.hero .hero-carousel .visual-caption,.hero .hero-carousel-controls,.hero .hero-slide-more{display:none!important}
 .page-hero{padding:clamp(36px,5vw,68px) 0!important;background:#ecece3!important}
 .page-hero h1{font-size:clamp(34px,5.4vw,62px)!important;line-height:1.03!important;letter-spacing:-.03em!important;margin:12px 0!important}
 .page-hero p{font-size:14px!important;line-height:1.7!important;max-width:520px}
@@ -607,13 +609,13 @@ body{font-size:15px}
   .navrow{min-height:64px!important}
   .brand-logo{width:44px!important;height:44px!important;flex-basis:44px!important}
   .brand-name{font-size:13px!important}
-  .hero{padding:26px 0 28px!important}
+  .hero{padding:44px 0 48px!important;min-height:420px!important}
   .hero-grid{width:calc(100% - 28px)!important}
-  .hero-grid>div:first-child{padding:0 0 20px!important}
+  .hero-grid>div:first-child{padding:0!important}
   .hero .hero-grid h1{font-size:clamp(28px,8.6vw,38px)!important;line-height:1.08!important;margin:10px 0 12px!important}
   .hero .lead{font-size:14px!important;line-height:1.6!important}
   .hero .actions{margin-top:18px}
-  .hero .hero-visual{height:clamp(220px,68vw,320px)!important;border-radius:12px!important}
+  .hero .hero-visual{height:100%!important;border-radius:0!important}
   .hero .hero-carousel .floating-note{display:none!important}
   .hero .hero-carousel-controls{top:8px!important;right:8px!important;padding:3px!important}
   .hero .hero-carousel-controls button{width:38px!important;height:38px!important}
@@ -782,7 +784,7 @@ const applyVisualEdits=edits=>{
   for(const edit of edits){
     if(edit.page!==pageKey&&edit.page!=='global')continue;
     const target=document.querySelector(edit.selector);
-    if(!target)continue;
+    if(!target||target.closest('.brand'))continue;
     rememberOriginal(target);
     if(edit.text!==null)setDirectText(target,edit.text);
     if(edit.image&&target instanceof HTMLImageElement)target.src=imageUrl(edit.image);
@@ -903,7 +905,6 @@ let homePageImage='';
 let visualEditsCache=[];
 const showHeroSlide=index=>{
   if(!heroCarousel||!carouselSlides.length)return;
-  const image=heroCarousel.querySelector('[data-hero-slide-image]');
   const slideLink=heroCarousel.querySelector('[data-hero-slide-link]');
   const slideMore=heroCarousel.querySelector('[data-hero-slide-more]');
   const category=heroCarousel.querySelector('[data-hero-slide-category]');
@@ -911,21 +912,34 @@ const showHeroSlide=index=>{
   const dots=heroCarousel.querySelector('[data-hero-dots]');
   carouselActive=(index+carouselSlides.length)%carouselSlides.length;
   const slide=carouselSlides[carouselActive];
-  image.classList.add('is-changing');
-  window.clearTimeout(carouselTransition);
-  const renderSlide=()=>{
-    image.src=siteImage(slide.image);
-    image.alt=slide.alt;
-    slideLink.href=slide.href;
-    slideMore.href=slide.href;
-    category.textContent=slide.category;
-    title.textContent=slide.title;
-    image.classList.remove('is-changing');
-    if(heroCarousel){heroCarousel.querySelectorAll('[style]').forEach(el=>{el.style.fontFamily='';el.style.fontSize='';el.style.color='';el.style.display='';});}
-    if(carouselActive===0&&heroCarousel){applyVisualEdits(visualEditsCache.filter(e=>{const t=document.querySelector(e.selector);return t&&heroCarousel.contains(t);}));}
-  };
-  if(visualEditorMode)renderSlide();
-  else carouselTransition=window.setTimeout(renderSlide,150);
+  const previous=slideLink.querySelector('[data-hero-slide-image]');
+  const nextSource=siteImage(slide.image);
+  slideLink.href=slide.href;
+  slideMore.href=slide.href;
+  category.textContent=slide.category;
+  title.textContent=slide.title;
+  if(previous&&previous.getAttribute('src')===nextSource){
+    previous.alt=slide.alt;
+  }else{
+    const nextImage=document.createElement('img');
+    nextImage.setAttribute('data-hero-slide-image','');
+    nextImage.alt=slide.alt;
+    nextImage.decoding='async';
+    if(previous)nextImage.style.opacity='0';
+    nextImage.src=nextSource;
+    slideLink.append(nextImage);
+    if(previous){
+      let shown=false;
+      const reveal=()=>{
+        if(shown)return;
+        shown=true;
+        requestAnimationFrame(()=>{nextImage.style.opacity='1';});
+        window.setTimeout(()=>previous.remove(),1200);
+      };
+      if(nextImage.decode)nextImage.decode().then(reveal).catch(reveal);else nextImage.addEventListener('load',reveal,{once:true});
+      window.setTimeout(reveal,900);
+    }
+  }
   for(const [dotIndex,button] of [...dots.children].entries()){
     button.setAttribute('aria-current',String(dotIndex===carouselActive));
     button.setAttribute('aria-label','Show photo '+(dotIndex+1)+' of '+carouselSlides.length);
@@ -969,8 +983,6 @@ if(heroCarousel){
   heroCarousel.querySelector('[data-hero-previous]').addEventListener('click',()=>showHeroSlide(carouselActive-1));
   heroCarousel.querySelector('[data-hero-next]').addEventListener('click',()=>showHeroSlide(carouselActive+1));
   heroCarousel.querySelector('[data-hero-toggle]').addEventListener('click',()=>setHeroPaused(!carouselPaused));
-  heroCarousel.addEventListener('mouseenter',()=>window.clearInterval(carouselTimer));
-  heroCarousel.addEventListener('mouseleave',()=>{if(!carouselPaused&&carouselSlides.length>1)carouselTimer=window.setInterval(()=>showHeroSlide(carouselActive+1),5500)});
 }
 startHeroCarousel([]);
 const editableSection=section=>{
@@ -1096,7 +1108,7 @@ def header(path):
     return f'''<div class="topline"><div class="wrap"><span>Quality Supplies. Greater Productivity.</span><span>Chaka Place Building · Nairobi, Kenya &nbsp; | &nbsp; <a href="mailto:esicomsuppliers@gmail.com">esicomsuppliers@gmail.com</a></span></div></div><header class="header"><div class="wrap navrow"><a class="brand" href="/" aria-label="Esicom Suppliers home"><img class="brand-logo" src="/images/brand/esicom-logo.png?v=2" alt="" width="54" height="54" decoding="async"><span><span class="brand-name">ESICOM</span><span class="brand-sub">Suppliers</span></span></a><nav class="navlinks" aria-label="Main navigation">{links}</nav><div class="nav-actions"><a class="btn btn-primary quote-btn" href="/contact/">Request a quote ↗</a><button class="menu-btn" type="button" data-menu-button aria-controls="mobile-navigation" aria-expanded="false" aria-label="Open navigation"><span class="menu-icon" aria-hidden="true"><span></span><span></span><span></span></span></button></div></div></header><button class="mobile-nav-backdrop" data-menu-backdrop type="button" aria-label="Close navigation" aria-hidden="true" tabindex="-1"></button><nav class="mobile-nav" id="mobile-navigation" data-mobile-nav aria-label="Mobile navigation" aria-hidden="true"><button class="mobile-nav-close" data-menu-close type="button" aria-label="Close navigation">×</button>{home_link}{links}<a href="/contact/">Request a quote ↗</a></nav>'''
 
 def footer():
-    return '''<footer class="footer"><div class="wrap"><div class="footer-grid"><div><a class="brand" href="/" style="color:white"><img class="brand-logo" src="/images/brand/esicom-logo.png?v=2" alt="" width="54" height="54" decoding="async"><span><span class="brand-name">ESICOM</span><span class="brand-sub" style="color:#b9c8d8">Suppliers</span></span></a><p style="max-width:290px;line-height:1.8">Office essentials, computer consumables, bulk printing and corporate branding.</p><p style="font:800 18px Manrope,sans-serif;color:white">Quality Supplies. Greater Productivity.</p><p style="font:600 14px 'DM Sans',sans-serif;color:#b9c8d8;margin:6px 0 0">Branding that works.</p></div><div><h3>Supplies</h3><div class="footer-links"><a href="/office-supplies/">Office supplies</a><a href="/paper-filing/">Paper & filing</a><a href="/computer-consumables/">Computer consumables</a></div></div><div><h3>Services</h3><div class="footer-links"><a href="/bulk-printing/">Bulk printing</a><a href="/branding/">Corporate branding</a><a href="/business-cards/">Business cards</a><a href="/branded-apparel/">Branded apparel</a><a href="/diaries-asset-tags/">Diaries & asset tags</a></div></div><div><h3>Contact</h3><div class="footer-links"><a href="mailto:esicomsuppliers@gmail.com">esicomsuppliers@gmail.com</a><a href="https://wa.me/254728942669?text=Hello%20Esicom%20Suppliers%2C%20I%20have%20an%20enquiry." target="_blank" rel="noopener noreferrer">WhatsApp · 0728 942 669</a><p>Chaka Place Building,<br>Argwings Kodhek Road,<br>Nairobi, Kenya</p><a href="https://www.google.com/maps/search/?api=1&query=Chaka+Place+Building%2C+Argwings+Kodhek+Road%2C+Nairobi%2C+Kenya" target="_blank" rel="noopener noreferrer">Open location in Maps ↗</a></div></div></div><section class="footer-location" aria-labelledby="footer-location-title"><div class="footer-location-copy"><div class="eyebrow">VISIT ESICOM SUPPLIERS</div><h2 id="footer-location-title">Find us at Chaka Place.</h2><p>Chaka Place Building, Argwings Kodhek Road, Nairobi, Kenya</p><a class="footer-map-link" href="https://www.google.com/maps/search/?api=1&amp;query=Chaka+Place+Building%2C+Argwings+Kodhek+Road%2C+Nairobi%2C+Kenya" target="_blank" rel="noopener noreferrer">Open directions ↗</a></div><div class="footer-map-frame"><iframe title="Map to Esicom Suppliers at Chaka Place, Nairobi" src="https://maps.google.com/maps?q=Chaka%20Place%20Building%2C%20Argwings%20Kodhek%20Road%2C%20Nairobi%2C%20Kenya&amp;z=16&amp;output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe></div></section><div class="footer-bottom"><span>© <span data-year></span> Esicom Suppliers. All rights reserved.</span><span>Product availability and quotations confirmed on enquiry.</span></div></div></footer><a class="whatsapp" href="https://wa.me/254728942669?text=Hello%20Esicom%20Suppliers%2C%20I%20would%20like%20to%20make%20an%20enquiry." target="_blank" rel="noopener noreferrer" aria-label="Chat with Esicom Suppliers on WhatsApp">◉ WhatsApp us</a><script>document.querySelector('[data-year]').textContent=new Date().getFullYear()</script><script src="/site.js?v=8" defer></script>'''
+    return '''<footer class="footer"><div class="wrap"><div class="footer-grid"><div><a class="brand" href="/" style="color:white"><img class="brand-logo" src="/images/brand/esicom-logo.png?v=2" alt="" width="54" height="54" decoding="async"><span><span class="brand-name">ESICOM</span><span class="brand-sub" style="color:#b9c8d8">Suppliers</span></span></a><p style="max-width:290px;line-height:1.8">Office essentials, computer consumables, bulk printing and corporate branding.</p><p style="font:800 18px Manrope,sans-serif;color:white">Quality Supplies. Greater Productivity.</p><p style="font:600 14px 'DM Sans',sans-serif;color:#b9c8d8;margin:6px 0 0">Branding that works.</p></div><div><h3>Supplies</h3><div class="footer-links"><a href="/office-supplies/">Office supplies</a><a href="/paper-filing/">Paper & filing</a><a href="/computer-consumables/">Computer consumables</a></div></div><div><h3>Services</h3><div class="footer-links"><a href="/bulk-printing/">Bulk printing</a><a href="/branding/">Corporate branding</a><a href="/business-cards/">Business cards</a><a href="/branded-apparel/">Branded apparel</a><a href="/diaries-asset-tags/">Diaries & asset tags</a></div></div><div><h3>Contact</h3><div class="footer-links"><a href="mailto:esicomsuppliers@gmail.com">esicomsuppliers@gmail.com</a><a href="https://wa.me/254728942669?text=Hello%20Esicom%20Suppliers%2C%20I%20have%20an%20enquiry." target="_blank" rel="noopener noreferrer">WhatsApp · 0728 942 669</a><p>Chaka Place Building,<br>Argwings Kodhek Road,<br>Nairobi, Kenya</p><a href="https://www.google.com/maps/search/?api=1&query=Chaka+Place+Building%2C+Argwings+Kodhek+Road%2C+Nairobi%2C+Kenya" target="_blank" rel="noopener noreferrer">Open location in Maps ↗</a></div></div></div><section class="footer-location" aria-labelledby="footer-location-title"><div class="footer-location-copy"><div class="eyebrow">VISIT ESICOM SUPPLIERS</div><h2 id="footer-location-title">Find us at Chaka Place.</h2><p>Chaka Place Building, Argwings Kodhek Road, Nairobi, Kenya</p><a class="footer-map-link" href="https://www.google.com/maps/search/?api=1&amp;query=Chaka+Place+Building%2C+Argwings+Kodhek+Road%2C+Nairobi%2C+Kenya" target="_blank" rel="noopener noreferrer">Open directions ↗</a></div><div class="footer-map-frame"><iframe title="Map to Esicom Suppliers at Chaka Place, Nairobi" src="https://maps.google.com/maps?q=Chaka%20Place%20Building%2C%20Argwings%20Kodhek%20Road%2C%20Nairobi%2C%20Kenya&amp;z=16&amp;output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe></div></section><div class="footer-bottom"><span>© <span data-year></span> Esicom Suppliers. All rights reserved.</span><span>Product availability and quotations confirmed on enquiry.</span></div></div></footer><a class="whatsapp" href="https://wa.me/254728942669?text=Hello%20Esicom%20Suppliers%2C%20I%20would%20like%20to%20make%20an%20enquiry." target="_blank" rel="noopener noreferrer" aria-label="Chat with Esicom Suppliers on WhatsApp">◉ WhatsApp us</a><script>document.querySelector('[data-year]').textContent=new Date().getFullYear()</script><script src="/site.js?v=9" defer></script>'''
 
 def quote_form():
     return '''<form class="quote-form" data-quote-form><h2>Let’s start with your brief</h2><p>Tell us a little about what your team needs. We’ll follow up to talk through the details.</p><div class="form-grid"><label class="field">Full name *<input name="name" required minlength="2" maxlength="120" autocomplete="name" placeholder="Your full name"></label><label class="field">Organisation<input name="company" maxlength="160" autocomplete="organization" placeholder="Company or organisation"></label><label class="field">Phone number *<input name="phone" required maxlength="40" autocomplete="tel" placeholder="Your best contact number"></label><label class="field">Email address<input name="email" type="email" maxlength="254" autocomplete="email" placeholder="you@example.com"></label><label class="field full">What do you need? *<select name="service" required><option value="Office supplies">Office supplies</option><option value="Computer consumables">Computer consumables</option><option value="Bulk printing">Bulk printing</option><option value="Corporate branding">Corporate branding</option><option value="Business cards">Business cards</option><option value="Branded apparel">Branded apparel</option><option value="Diaries and asset tags">Diaries and asset tags</option><option value="Other requirement">Other requirement</option></select></label><label class="field">Estimated quantity<input name="quantity" maxlength="100" placeholder="If known"></label><label class="field">Required date<input name="date" type="date"></label><label class="field full">Tell us more *<textarea name="details" required minlength="8" maxlength="5000" placeholder="Add product names, quantities, specifications, artwork or timing."></textarea></label></div><button type="submit" class="btn btn-primary" style="width:100%;margin-top:20px">Send your enquiry ↗</button><a class="btn btn-light" style="width:100%;margin-top:10px" href="https://wa.me/254728942669?text=Hello%20Esicom%20Suppliers%2C%20I%20would%20like%20a%20quote." target="_blank" rel="noopener noreferrer">Continue on WhatsApp ↗</a><div class="form-status" data-form-status role="status" aria-live="polite"></div><p style="margin-top:12px;font-size:11px">Prefer email? <a href="mailto:esicomsuppliers@gmail.com"><b>esicomsuppliers@gmail.com</b></a></p></form>'''
@@ -1108,7 +1120,7 @@ def card(href, image, title, desc, label='Explore details', credit=None):
 def home_content():
     products=card('/office-supplies/','/images/products/office-stationery.jpg','Office stationery','Pens, notebooks, folders and everyday desk essentials for your team.')+card('/computer-consumables/','/images/products/computer-printer-supplies.jpg','Computer consumables','Toners, cartridges and printer supplies for business equipment.')+card('/paper-filing/','/images/products/paper-filing.jpg','Paper & filing','Copy paper, files and folders for organised everyday work.')+card('/computer-consumables/','/images/products/office-printers.jpg','Office printers','Explore office printers and multifunction machines for your team.')
     services='''<a class="service-feature" href="/bulk-printing/"><img src="/images/products/bulk-print-materials.jpg" alt="Stacks of brochures, booklets and printed materials prepared for a bulk print run" loading="lazy"><div><h3>Bulk printing</h3><p>Business documents and printed materials, planned around your brief.</p><span class="link" style="color:#fff">Explore printing</span></div></a><a class="service-feature" href="/branding/"><img src="/images/products/esicom-polo-reference.jpg" alt="Esicom Suppliers branded polo shirt shown in the supplied product reference" loading="lazy"><div><h3>Corporate branding</h3><p>Business cards, apparel, diaries and the details that carry your identity.</p><span class="link" style="color:#fff">Explore branding</span></div></a><a class="service-feature" href="/about/"><img src="/images/products/office-stationery.jpg" alt="A curated assortment of office stationery and supplies" loading="lazy"><div><h3>One helpful point of contact</h3><p>Office supplies, printing and branding brought together in Nairobi.</p><span class="link" style="color:#fff">Get to know Esicom</span></div></a>'''
-    branded=card('/business-cards/','/images/products/esicom-business-cards.jpg','Esicom business cards','Esiscom colourways with serif, sans-serif and bold wordmark styles.')+card('/branded-apparel/','/images/products/esicom-polo-reference.jpg','Branded apparel','Esicom polo shirt sample for team apparel enquiries.')+card('/diaries-asset-tags/','/images/products/esicom-notebook-ivory.jpg','Esicom ivory notebook','Ivory notebook with the Esicom Suppliers name printed on the cover.')+card('/diaries-asset-tags/','/images/products/notebook-design-reference.jpeg','Notebook design reference','Original supplied photo of navy notebooks and matching pens.')+card('/diaries-asset-tags/','/images/products/esicom-asset-tags.jpg','Esicom asset tags','Asset tags and labels with the Esicom Suppliers name.')+card('/diaries-asset-tags/','/images/products/esicom-branded-diary.jpg','Esicom branded diaries','Forest-green and ivory diary designs with contrasting type sizes.')
+    branded=card('/business-cards/','/images/products/esicom-business-cards.jpg','Esicom business cards','Esicom colourways with serif, sans-serif and bold wordmark styles.')+card('/branded-apparel/','/images/products/esicom-polo-reference.jpg','Branded apparel','Esicom polo shirt sample for team apparel enquiries.')+card('/diaries-asset-tags/','/images/products/esicom-notebook-ivory.jpg','Esicom ivory notebook','Ivory notebook with the Esicom Suppliers name printed on the cover.')+card('/diaries-asset-tags/','/images/products/notebook-design-reference.jpeg','Notebook design reference','Original supplied photo of navy notebooks and matching pens.')+card('/diaries-asset-tags/','/images/products/esicom-asset-tags.jpg','Esicom asset tags','Asset tags and labels with the Esicom Suppliers name.')+card('/diaries-asset-tags/','/images/products/esicom-branded-diary.jpg','Esicom branded diaries','Forest-green and ivory diary designs with contrasting type sizes.')
     return f'''<main><section class="hero"><div class="wrap hero-grid"><div><div class="eyebrow" data-copy-eyebrow>A Nairobi supplier for the workday</div><h1 data-copy-heading>Everything your office<br><span data-copy-highlight>needs.</span></h1><p class="lead" data-copy-intro>Everyday stationery, printing supplies and branded merchandise. Tell us what you need; we’ll take it from there.</p><div class="actions"><a class="btn btn-primary" href="/contact/">Tell us what you need ↗</a></div><div style="margin-top:25px"><span class="mockup-label">Chaka Place · Nairobi, Kenya</span></div></div><div class="hero-visual"><div class="floating-note">Your local business supplier</div><img data-copy-image src="/images/hero/hero-office-supplies.webp" alt="Esicom Suppliers branded notebooks and business cards on a forest-green desk" fetchpriority="high" decoding="async"><div class="visual-caption">Office essentials. Printing. Your brand.</div></div></div></section><section class="strip"><div class="wrap strip-grid"><div class="strip-item"><b>01</b><span>Office & workplace</span></div><div class="strip-item"><b>02</b><span>Computer essentials</span></div><div class="strip-item"><b>03</b><span>Business printing</span></div><div class="strip-item"><b>04</b><span>Corporate branding</span></div></div></section><section class="section"><div class="wrap"><div class="section-head"><div><div class="eyebrow">SUPPLY · THE EVERYDAY ESSENTIALS</div><h2>The things every office runs on.</h2></div><p>Boxes of pens, reams of paper and the essentials your team reaches for every day. Tell us what you need and we’ll put together a quote.</p></div><div class="cards cards-compact" data-featured-products>{products}</div></div></section><section class="section dark"><div class="wrap"><div class="section-head"><div><div class="eyebrow">PRINT · BRAND · YOUR BRIEF</div><h2>Printing, branding and merchandise.</h2></div><p>Send us your artwork, list or logo. We’ll help you work through the details.</p></div><div class="service-panel premium-services">{services}</div></div></section><section class="section white"><div class="wrap"><div class="section-head"><div><div class="eyebrow">BRAND · THE LITTLE THINGS</div><h2>Put your name on something useful.</h2></div><p>From shirts and diaries to everyday stationery, ask us about branded items for your team.</p></div><div class="cards cards-compact">{branded}</div></div></section><section class="section"><div class="wrap"><div class="cta-band"><div><div class="eyebrow">A simpler next step</div><h2>Have a list or a logo?</h2><p style="margin:0;color:var(--muted)">Send it over. We’ll help you take it from there.</p></div><a class="btn btn-primary" href="/contact/">Start a conversation ↗</a></div></div></section></main>'''
 
 def detail_content(path,data):
@@ -1150,7 +1162,7 @@ def page_html(path,data):
             business['url']=SITE_ORIGIN
             business['logo']=SITE_ORIGIN.rstrip('/')+'/images/brand/esicom-logo.png'
         business_data='<script type="application/ld+json">'+json.dumps(business,ensure_ascii=False,separators=(',',':'))+'</script>'
-    return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="{NAVY}"><meta name="description" content="{desc}"><meta property="og:type" content="website"><meta property="og:site_name" content="Esicom Suppliers"><meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{desc}">{social_url}{canonical}<title>{esc(title)}</title><link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml"><link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" href="/images/brand/esicom-logo.png?v=2" type="image/png" sizes="512x512"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2"><link rel="stylesheet" href="/styles.css?v=7"><script src="/site-config.js?v=3"></script>{business_data}</head><body>{header(path)}{content}{footer()}</body></html>'''
+    return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="{NAVY}"><meta name="description" content="{desc}"><meta property="og:type" content="website"><meta property="og:site_name" content="Esicom Suppliers"><meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{desc}">{social_url}{canonical}<title>{esc(title)}</title><link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml"><link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" href="/images/brand/esicom-logo.png?v=2" type="image/png" sizes="512x512"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2"><link rel="stylesheet" href="/styles.css?v=8"><script src="/site-config.js?v=3"></script>{business_data}</head><body>{header(path)}{content}{footer()}</body></html>'''
 
 def build_dashboard():
     """The staff ledger dashboard (React, ../dashboard) is served from this site at /dashboard/."""
@@ -1211,7 +1223,7 @@ def main():
     if (DIST/'catalogue').exists() or (DIST/'send-file').exists() or (DIST/'file-qr').exists():
         raise SystemExit('BUILD FAILED: removed catalogue, send-file or file-qr pages are back in the build')
     if missing: raise SystemExit('BUILD FAILED: missing files: '+', '.join(missing))
-    bad=['10+ years','500+ clients','same-day delivery','nationwide delivery','SME support','authorized distributor','certifications','arwings','recieve','seperate']
+    bad=['10+ years','500+ clients','same-day delivery','nationwide delivery','SME support','authorized distributor','certifications', 'arwings','recieve','seperate','esiscom']
     content='\n'.join(p.read_text(errors='ignore') for p in DIST.rglob('*.html')).lower()
     found=[x for x in bad if x in content]
     if found: raise SystemExit('BUILD FAILED: unsupported claims found: '+', '.join(found))
