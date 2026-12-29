@@ -433,10 +433,12 @@ def create_quote(request):
     source = str(payload.get('source', 'website')).strip()[:40] or 'website'
     if len(name) < 2 or len(name) > 120:
         return JsonResponse({'detail': 'Enter your name (at least 2 characters).'}, status=400)
-    if not phone or len(phone) > 40 or not re.fullmatch(r'[+()\-\d\s.]{5,40}', phone):
+    if phone and (len(phone) > 40 or not re.fullmatch(r'[+()\-\d\s.]{5,40}', phone)):
         return JsonResponse({'detail': 'Enter a valid phone number.'}, status=400)
     if email and (len(email) > 254 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email)):
         return JsonResponse({'detail': 'Enter a valid email address.'}, status=400)
+    if not phone and not email:
+        return JsonResponse({'detail': 'Enter a phone number or an email address.'}, status=400)
     if len(needs) < 8 or len(needs) > 5000:
         return JsonResponse({'detail': 'Please describe what you need (8–5000 characters).'}, status=400)
     if len(company) > 160 or len(quantity) > 100:
@@ -453,7 +455,7 @@ def create_quote(request):
     subject = f'New Esicom website quotation request #{quote.pk}'
     body = '\n'.join([
         f'Enquiry reference: #{quote.pk}', f'Name: {name}', f'Company: {company or "Not provided"}',
-        f'Phone: {phone}', f'Email: {email or "Not provided"}', f'Quantity: {quantity or "Not provided"}',
+        f'Phone: {phone or "Not provided"}', f'Email: {email or "Not provided"}', f'Quantity: {quantity or "Not provided"}',
         f'Required date: {required_date or "Not provided"}', '', 'Request details:', needs,
     ])
     try:
