@@ -616,7 +616,7 @@ body{font-size:15px}
   .hero .lead{font-size:14px!important;line-height:1.6!important}
   .hero .actions{margin-top:18px}
   .hero .hero-visual{height:100%!important;border-radius:0!important;background:#102e27!important}
-  .hero .hero-visual img,.hero .hero-carousel img{object-fit:contain!important;object-position:center center!important}
+  .hero .hero-visual img,.hero .hero-carousel img{object-fit:cover!important;object-position:center center!important}
   .hero .hero-visual:after{background:linear-gradient(90deg,rgba(11,30,25,.9) 0%,rgba(11,30,25,.8) 55%,rgba(11,30,25,.62) 100%)!important}
   .hero .hero-carousel .floating-note{display:none!important}
   .hero .hero-carousel-controls{top:8px!important;right:8px!important;padding:3px!important}
@@ -1183,7 +1183,7 @@ def page_html(path,data):
             business['url']=SITE_ORIGIN
             business['logo']=SITE_ORIGIN.rstrip('/')+'/images/brand/esicom-logo.png'
         business_data='<script type="application/ld+json">'+json.dumps(business,ensure_ascii=False,separators=(',',':'))+'</script>'
-    return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="{NAVY}"><meta name="description" content="{desc}"><meta property="og:type" content="website"><meta property="og:site_name" content="Esicom Suppliers"><meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{desc}">{social_url}{canonical}<title>{esc(title)}</title><link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml"><link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" href="/images/brand/esicom-logo.png?v=2" type="image/png" sizes="512x512"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2"><link rel="stylesheet" href="/styles.css?v=12"><script src="/site-config.js?v=3"></script>{business_data}</head><body>{header(path)}{content}{footer()}</body></html>'''
+    return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="{NAVY}"><meta name="description" content="{desc}"><meta property="og:type" content="website"><meta property="og:site_name" content="Esicom Suppliers"><meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{desc}">{social_url}{canonical}<title>{esc(title)}</title><link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml"><link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" href="/images/brand/esicom-logo.png?v=2" type="image/png" sizes="512x512"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2"><link rel="stylesheet" href="/styles.css?v=13"><script src="/site-config.js?v=3"></script>{business_data}</head><body>{header(path)}{content}{footer()}</body></html>'''
 
 def build_dashboard():
     """The staff ledger dashboard (React, ../dashboard) is served from this site at /dashboard/."""
