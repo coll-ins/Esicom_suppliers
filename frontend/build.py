@@ -663,6 +663,7 @@ body{font-size:15px}
 .cards .card .card-body{display:flex;flex-direction:column;flex:1}
 .cards .card .card-body .link{margin-top:auto;padding-top:10px}
 .cards .card>.photo-credit{margin-top:auto}
+@media(max-width:600px){.cards .card img{object-fit:cover!important;background:#e9ebe8!important}}
 
 '''
 
@@ -1182,7 +1183,7 @@ def page_html(path,data):
             business['url']=SITE_ORIGIN
             business['logo']=SITE_ORIGIN.rstrip('/')+'/images/brand/esicom-logo.png'
         business_data='<script type="application/ld+json">'+json.dumps(business,ensure_ascii=False,separators=(',',':'))+'</script>'
-    return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="{NAVY}"><meta name="description" content="{desc}"><meta property="og:type" content="website"><meta property="og:site_name" content="Esicom Suppliers"><meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{desc}">{social_url}{canonical}<title>{esc(title)}</title><link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml"><link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" href="/images/brand/esicom-logo.png?v=2" type="image/png" sizes="512x512"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2"><link rel="stylesheet" href="/styles.css?v=11"><script src="/site-config.js?v=3"></script>{business_data}</head><body>{header(path)}{content}{footer()}</body></html>'''
+    return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="{NAVY}"><meta name="description" content="{desc}"><meta property="og:type" content="website"><meta property="og:site_name" content="Esicom Suppliers"><meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{desc}">{social_url}{canonical}<title>{esc(title)}</title><link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml"><link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" href="/images/brand/esicom-logo.png?v=2" type="image/png" sizes="512x512"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2"><link rel="stylesheet" href="/styles.css?v=12"><script src="/site-config.js?v=3"></script>{business_data}</head><body>{header(path)}{content}{footer()}</body></html>'''
 
 def build_dashboard():
     """The staff ledger dashboard (React, ../dashboard) is served from this site at /dashboard/."""
