@@ -241,6 +241,52 @@ class QuoteAPITests(TestCase):
         public_edit = self.client.get('/api/site-content/').json()['visual_edits'][0]
         self.assertTrue(public_edit['image'].startswith('/media/pages/'))
 
+    def test_editor_photo_is_kept_in_database_storage_when_enabled(self):
+        from unittest.mock import patch
+
+        from config.storage import DatabaseStorage
+        from ledger.models import StoredFile
+        user = get_user_model().objects.create_user(
+            username='site-editor',
+            password='test-password',
+            is_staff=True,
+        )
+        self.client.force_login(user)
+        image_data = BytesIO()
+        Image.new('RGB', (8, 8), (20, 90, 50)).save(image_data, format='PNG')
+        selector = (
+            'main[data-content-page="home"] > section:nth-of-type(1) > '
+            'div:nth-of-type(1) > div:nth-of-type(2) > img:nth-of-type(1)'
+        )
+        db_storage = {
+            'default': {'BACKEND': 'config.storage.DatabaseStorage'},
+            'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+        }
+        image_field = VisualEdit._meta.get_field('image')
+        with override_settings(STORAGES=db_storage, DATABASE_STORAGE=True), \
+                patch.object(image_field, 'storage', DatabaseStorage()):
+            response = self.client.post('/api/visual-edits/home/', {
+                'selector': selector,
+                'text_enabled': 'false',
+                'font_family': '',
+                'font_size': '',
+                'text_color': '',
+                'hidden': 'false',
+                'image': SimpleUploadedFile('new-photo.png', image_data.getvalue(), content_type='image/png'),
+            })
+            self.assertEqual(response.status_code, 200)
+            edit = VisualEdit.objects.get(page='home', selector=selector)
+            self.assertTrue(edit.image.name.startswith('pages/'))
+            self.assertTrue(StoredFile.objects.filter(name=edit.image.name).exists())
+            public_edit = self.client.get('/api/site-content/').json()['visual_edits'][0]
+            self.assertEqual(public_edit['image'], '/media/' + edit.image.name)
+            media = self.client.get(public_edit['image'])
+            self.assertEqual(media.status_code, 200)
+            self.assertEqual(b''.join(media.streaming_content), image_data.getvalue())
+            _close_file_response(media)
+            edit.delete()
+            self.assertFalse(StoredFile.objects.filter(name=edit.image.name).exists())
+
     def test_visual_edit_rejects_arbitrary_selector(self):
         user = get_user_model().objects.create_user(
             username='site-editor',

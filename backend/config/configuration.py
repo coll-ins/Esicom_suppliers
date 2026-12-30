@@ -28,6 +28,22 @@ def environment_name(environment=None) -> str:
     return raw
 
 
+def database_storage_enabled(environment=None) -> bool:
+    """Keep uploaded files in PostgreSQL when the host disk is not permanent.
+
+    An explicit ESICOM_DATABASE_STORAGE value always wins. When it is not set,
+    staging and production without a DJANGO_MEDIA_ROOT disk path use database
+    storage, because a container disk is erased on restart.
+    """
+    environment = os.environ if environment is None else environment
+    raw = (environment.get("ESICOM_DATABASE_STORAGE") or "").strip().lower()
+    if raw:
+        return raw in {"1", "true", "yes"}
+    if (environment.get("DJANGO_MEDIA_ROOT") or "").strip():
+        return False
+    return environment_name(environment) in ("staging", "production")
+
+
 def currency_code(environment=None) -> str:
     """Return the one supported transaction currency (KES). Reject anything else."""
     environment = os.environ if environment is None else environment

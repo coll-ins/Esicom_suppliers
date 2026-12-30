@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 
-from config.configuration import currency_code, environment_name
+from config.configuration import currency_code, database_storage_enabled, environment_name
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-only-change-this-before-deployment")
@@ -124,7 +124,8 @@ USE_I18N = True
 USE_TZ = True
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
-DATABASE_STORAGE = os.environ.get("ESICOM_DATABASE_STORAGE", "").lower() in {"1", "true", "yes"}
+DJANGO_MEDIA_ROOT = os.environ.get("DJANGO_MEDIA_ROOT", "").strip()
+DATABASE_STORAGE = database_storage_enabled()
 
 STORAGES = {
     "default": {
@@ -143,7 +144,7 @@ STORAGES = {
     },
 }
 MEDIA_URL = "/media/"
-MEDIA_ROOT = Path(os.environ.get("DJANGO_MEDIA_ROOT", BASE_DIR / "media")).expanduser()
+MEDIA_ROOT = Path(DJANGO_MEDIA_ROOT or BASE_DIR / "media").expanduser()
 DATA_UPLOAD_MAX_MEMORY_SIZE = 55 * 1024 * 1024
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 CORS_ALLOWED_ORIGINS = [

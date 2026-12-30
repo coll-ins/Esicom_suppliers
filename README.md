@@ -80,7 +80,7 @@ Create a Django superuser, run the backend, and sign in at `/admin/`. This is th
 
 Changes appear on the public site through the content API without rebuilding the frontend. The editor manages content inside the existing page designs; changing the layout, creating entirely new page templates, and editing form/system wording still requires a developer. For a separate frontend/backend deployment, set `ESICOM_EDITOR_PREVIEW_URL` to the website URL, point `window.ESICOM_API_BASE_URL` to Django, and allow the frontend origin in Django's `CORS_ALLOWED_ORIGINS`. Uploaded images must be JPG, PNG or WebP and no larger than 8 MB.
 
-The public site reads published content from `GET /api/site-content/`. Public editor images are served only from the `pages/` media folder. Submission files are stored under `private/` and are never returned by the public media route; staff downloads require a logged-in dashboard or admin session. On Render, attach a persistent disk and set `DJANGO_MEDIA_ROOT` as described below; without a persistent disk, uploaded files can be lost when the service restarts or deploys.
+The public site reads published content from `GET /api/site-content/`. Public editor images are served only from the `pages/` media folder. Submission files are stored under `private/` and are never returned by the public media route; staff downloads require a logged-in dashboard or admin session. On a host without a persistent disk, such as Render's free plan, editor photos are kept in PostgreSQL (see the deployment notes below), so they survive restarts and redeploys. On your own server, attach a persistent disk and set `DJANGO_MEDIA_ROOT`.
 
 ## Ledger and dashboard
 
@@ -199,7 +199,7 @@ Use a Render **Web Service** connected to this GitHub repository:
 
    Render also needs `DJANGO_DEBUG=false`, PostgreSQL, and the HTTPS public-site URL at build time because the build command runs Django. Use a distinct random secret in each environment. Do not set `DJANGO_ALLOWED_HOSTS` to `*`.
 
-   **Persistent files on the free plan:** Render persistent disks need a paid instance. To keep uploaded files and generated report files on the free plan, add `ESICOM_DATABASE_STORAGE=true`. Files are then stored in PostgreSQL in the `ledger_storedfile` table (see `backend/config/storage.py`) instead of the container disk, and survive restarts, spin-downs and redeploys. Public website photos uploaded in the editor use the same storage. Without this flag, files live on the container disk and are lost on redeploy.
+   **Persistent files on the free plan:** Render persistent disks need a paid instance. In staging and production without `DJANGO_MEDIA_ROOT`, the app stores uploaded files, report files and website editor photos in PostgreSQL in the `ledger_storedfile` table (see `backend/config/storage.py`). They survive restarts, spin-downs and redeploys. Set `ESICOM_DATABASE_STORAGE=false` only to force the container disk, and note that the disk is erased on restart. Set `DJANGO_MEDIA_ROOT` when you attach a real persistent disk.
 
 6. Deploy and confirm `https://<your-backend-host>/api/health/` returns `{"status":"ok"}`. Then open the dashboard, choose **Forgot password, or first time here?**, enter the owner email and set the password from the emailed code. For the website editor at `/admin/`, give that account staff access from Render's Shell (`python manage.py createsuperuser` also works).
 
@@ -249,7 +249,7 @@ The CI backup verifier uses synthetic records and performs a real PostgreSQL `pg
 
 See the [backend database test and recovery procedures](backend/README.md#database-tests-and-backup-verification), and Neon's documentation for [instant restore](https://neon.com/docs/postgres/backup-restore/branch-restore), the [history window](https://neon.com/docs/postgres/backup-restore/history-window), and [branching](https://neon.com/docs/introduction/branching).
 
-Uploaded customer files are stored on the backend's disk, not in the database. Attach a Render persistent disk at `/var/data` and set `DJANGO_MEDIA_ROOT=/var/data/media`, or files are lost on each deploy. Every file is also emailed to Esicom when sent.
+Uploaded customer files are stored in PostgreSQL in production (the `ledger_storedfile` table) unless `DJANGO_MEDIA_ROOT` points to a persistent disk. Every file is also emailed to Esicom when sent.
 
 ## How requests and files flow
 
