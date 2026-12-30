@@ -21,7 +21,7 @@ const MENU_GROUPS = [
   { label: 'Counter', to: ['/', '/dashboard', '/sell', '/documents', '/customers', '/payments'] },
   { label: 'Stock and jobs', to: ['/stock', '/buy-list', '/returns', '/branding', '/services'] },
   { label: 'Books', to: ['/expenses', '/day-book', '/reports'] },
-  { label: 'More', to: ['/quotations/new', '/leads', '/uploads', '/qr', '/settings', '/audit', '/account'] },
+  { label: 'More', to: ['/quotations/new', '/leads', '/admin/visual-editor/', '/uploads', '/qr', '/settings', '/audit', '/account'] },
 ]
 
 function NavList({ me, onNavigate }) {
@@ -34,7 +34,11 @@ function NavList({ me, onNavigate }) {
         return (
           <div key={g.label} className="grid gap-0.5">
             <div className="px-3 pb-1 pt-3 text-[11px] font-bold uppercase tracking-[0.1em] text-white/40">{g.label}</div>
-            {links.map((n) => (
+            {links.map((n) => n.external ? (
+              <a key={n.to} href={n.to} className={fullLinkCls({ isActive: false })} onClick={onNavigate} title={n.label}>
+                <Icon name={n.icon} /> <Roll text={n.label} />
+              </a>
+            ) : (
               <NavLink key={n.to} to={n.to} end={n.end} className={fullLinkCls} onClick={onNavigate} title={n.label}>
                 <Icon name={n.icon} /> <Roll text={n.label} />
               </NavLink>
@@ -49,7 +53,11 @@ function NavList({ me, onNavigate }) {
 function RailNav({ me }) {
   return (
     <nav aria-label="Main" className="grid gap-1 overflow-y-auto sidebar-scroll">
-      {visibleItems(NAV, me).map((n) => (
+      {visibleItems(NAV, me).map((n) => n.external ? (
+        <a key={n.to} href={n.to} className={railLinkCls({ isActive: false })} title={n.label}>
+          <Icon name={n.icon} />
+        </a>
+      ) : (
         <NavLink key={n.to} to={n.to} end={n.end} className={railLinkCls} title={n.label}>
           <Icon name={n.icon} />
         </NavLink>

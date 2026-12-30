@@ -34,12 +34,12 @@ const EXPECTED = {
   owner: [
     '/', '/dashboard', '/sell', '/documents', '/customers', '/payments', '/stock', '/services',
     '/buy-list', '/returns', '/branding', '/expenses', '/day-book', '/reports', '/quotations/new',
-    '/leads', '/uploads', '/qr', '/settings', '/audit', '/account',
+    '/leads', '/admin/visual-editor/', '/uploads', '/qr', '/settings', '/audit', '/account',
   ],
   admin: [
     '/', '/dashboard', '/sell', '/documents', '/customers', '/payments', '/stock', '/services',
     '/buy-list', '/returns', '/branding', '/expenses', '/day-book', '/reports', '/quotations/new',
-    '/leads', '/uploads', '/qr', '/audit', '/account',
+    '/leads', '/admin/visual-editor/', '/uploads', '/qr', '/audit', '/account',
   ],
   staff: [
     '/sell', '/documents', '/customers', '/payments', '/stock', '/services', '/buy-list', '/returns',
@@ -54,6 +54,7 @@ describe('dashboard navigation by role', () => {
     expect(links('owner')).toContain('/settings')
     expect(links('owner')).toContain('/expenses')
     expect(links('owner')).toContain('/dashboard')
+    expect(links('owner')).toContain('/admin/visual-editor/')
   })
 
   it('gives the admin every link except owner-only settings', () => {
@@ -63,11 +64,12 @@ describe('dashboard navigation by role', () => {
     expect(links('admin')).toContain('/returns')
     expect(links('admin')).toContain('/branding')
     expect(links('admin')).toContain('/audit')
+    expect(links('admin')).toContain('/admin/visual-editor/')
   })
 
   it('gives staff only operational links, with no reports, dashboard, expenses, audit or settings', () => {
     expect(links('staff')).toEqual(EXPECTED.staff)
-    for (const hidden of ['/', '/dashboard', '/reports', '/expenses', '/audit', '/settings']) {
+    for (const hidden of ['/', '/dashboard', '/reports', '/expenses', '/audit', '/settings', '/admin/visual-editor/']) {
       expect(links('staff')).not.toContain(hidden)
     }
     expect(links('staff')).toContain('/returns')

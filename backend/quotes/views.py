@@ -2,6 +2,7 @@ import json
 import logging
 import mimetypes
 import re
+from functools import wraps
 from io import BytesIO
 from datetime import date
 from pathlib import Path
@@ -11,12 +12,12 @@ from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.core.mail import EmailMessage, send_mail
-from django.http import FileResponse, Http404, HttpResponse, HttpResponseNotFound, JsonResponse
+from django.contrib.auth.views import redirect_to_login
+from django.http import FileResponse, Http404, HttpResponse, HttpResponseForbidden, HttpResponseNotFound, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
-from django.contrib.admin.views.decorators import staff_member_required
 from .file_conversion import convert_file
 from .models import FileSubmission, PAGE_CHOICES, PageContent, PageSection, QuoteRequest, SitePhoto, VisualEdit
 logger = logging.getLogger(__name__)
@@ -99,8 +100,27 @@ def site_content(request):
     })
 
 
-@staff_member_required
+def website_editor_required(view_func):
+    """Allow Django staff and dashboard owners/admins to edit the website."""
+    @wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        user = request.user
+        allowed = user.is_authenticated and user.is_staff
+        if user.is_authenticated and not allowed:
+            from ledger.auth import is_admin_or_owner
+            allowed = is_admin_or_owner(user)
+        if allowed:
+            return view_func(request, *args, **kwargs)
+        if not user.is_authenticated:
+            return redirect_to_login(request.get_full_path(), login_url='/admin/login/')
+        if request.path.startswith('/api/'):
+            return JsonResponse({'detail': 'Only the owner or an admin can edit the website.'}, status=403)
+        return HttpResponseForbidden('Only the owner or an admin can edit the website.')
+    return wrapper
+
+
 @ensure_csrf_cookie
+@website_editor_required
 def visual_editor(request):
     selected_page = request.GET.get('page', 'home')
     if selected_page not in dict(PAGE_CHOICES):
@@ -113,7 +133,7 @@ def visual_editor(request):
     })
 
 
-@staff_member_required
+@website_editor_required
 @require_http_methods(['GET', 'POST', 'DELETE'])
 def visual_edit_api(request, page):
     if page not in dict(PAGE_CHOICES):
@@ -174,7 +194,7 @@ def visual_edit_api(request, page):
     return JsonResponse({'ok': True})
 
 
-@staff_member_required
+@website_editor_required
 @require_POST
 def create_page_section(request, page):
     if page not in dict(PAGE_CHOICES):

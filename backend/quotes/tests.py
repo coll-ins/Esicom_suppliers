@@ -103,6 +103,41 @@ class QuoteAPITests(TestCase):
         response = self.client.post('/api/visual-edits/home/', {'selector': 'main'})
         self.assertEqual(response.status_code, 302)
 
+    def test_dashboard_owner_can_use_the_visual_editor_without_admin_flag(self):
+        from ledger.models import Profile, Role
+
+        user = get_user_model().objects.create_user(
+            username='dashboard-owner@example.com',
+            email='dashboard-owner@example.com',
+            password='test-password',
+        )
+        Profile.objects.create(user=user, role=Role.OWNER)
+        self.client.force_login(user)
+        response = self.client.get('/admin/visual-editor/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Live website preview')
+        edit = self.client.post('/api/visual-edits/home/', {
+            'selector': 'main[data-content-page="home"] > section:nth-of-type(1)',
+            'text': 'Owner edit',
+            'text_enabled': 'true',
+        })
+        self.assertEqual(edit.status_code, 200)
+
+    def test_dashboard_staff_cannot_use_the_visual_editor(self):
+        from ledger.models import Profile, Role
+
+        user = get_user_model().objects.create_user(
+            username='dashboard-staff@example.com',
+            email='dashboard-staff@example.com',
+            password='test-password',
+        )
+        Profile.objects.create(user=user, role=Role.STAFF)
+        self.client.force_login(user)
+        self.assertEqual(self.client.get('/admin/visual-editor/').status_code, 403)
+        self.assertEqual(
+            self.client.post('/api/visual-edits/home/', {'selector': 'main'}).status_code, 403
+        )
+
     def test_staff_visual_editor_renders_the_live_page_preview(self):
         user = get_user_model().objects.create_user(
             username='site-editor',

@@ -17,6 +17,7 @@ export const NAV = [
   { to: '/reports', label: 'Reports', icon: 'reports', permission: 'report.view' },
   { to: '/quotations/new', label: 'New quotation', icon: 'quote', permission: 'sale.record' },
   { to: '/leads', label: 'Website leads', icon: 'leads', permission: 'sale.record' },
+  { to: '/admin/visual-editor/', label: 'Edit website', icon: 'website', permission: 'report.view', external: true },
   { to: '/uploads', label: 'File uploads', icon: 'uploads', permission: 'sale.record' },
   { to: '/qr', label: 'Upload QR code', icon: 'qr', permission: 'sale.record' },
   { to: '/settings', label: 'Settings', icon: 'settings', permission: 'settings.manage' },
